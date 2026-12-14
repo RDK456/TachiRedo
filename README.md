@@ -3,16 +3,54 @@
 A free, open source Android reader for manga, comics and web novels.
 Requires Android 8.0 or newer.
 
+**[Download](https://github.com/RDK456/TachiRedo/releases)** - currently in beta. Most phones need the `arm64-v8a` APK.
+
+| Home | Rising | Discover |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/home.jpg" width="240" alt="Home with top fan picks"> | <img src="docs/screenshots/rising.jpg" width="240" alt="Rising titles by popularity band"> | <img src="docs/screenshots/discover.jpg" width="240" alt="Discover with filters"> |
+
+| Series | Search your sources |
+|:---:|:---:|
+| <img src="docs/screenshots/series.jpg" width="240" alt="Series page with fan response"> | <img src="docs/screenshots/search.jpg" width="240" alt="Search across sources"> |
+
+Covers shown belong to their owners.
+
 ## Features
 
-- **Sources built in**: hundreds of manga and novel sites, no extension needed. Extensions still work.
-- **Reading**: manga and comic reader, web novels, read-aloud, local files, OPDS catalogues.
-- **Library**: categories, updates, history, tracking services, suggestions, source migration.
-- **Downloads and backup**: offline chapters, scheduled backups, optional upload to your own Telegram bot.
-- **Network**: HTTP and SOCKS proxy.
-- **Look**: ink, vermilion and paper theme, floating navigation, continue-reading widget.
+### Home and Discover
+- Continue reading, top fan picks, rising by popularity band, recently completed.
+- Browse a manhwa catalogue by band, sort, tag, status and official English.
+- Updates to status, popularity and chapters.
+- Save titles and custom feeds; export and import them.
 
-Most built-in sources start turned off. Turn them on under **Browse → filter**.
+### Sources
+- Hundreds of manga and novel sites built in, no extension needed. Extensions still work.
+- Source presets; global search asks reliable sources first.
+- Local files and OPDS catalogues.
+
+### Reading
+- Manga and comic reader, web novels, read-aloud.
+- Page bookmarks.
+- Offline downloads.
+
+### Library
+- Categories, updates, history, statistics.
+- Tracking services, related titles and recommendations, source migration.
+- Restores Kotatsu and Komikku/Mihon backups.
+- Scheduled backups, optional upload to your own Telegram bot.
+- Library shelf and continue-reading widgets.
+
+### App
+- Aeon dark theme and more, floating navigation.
+- HTTP and SOCKS proxy.
+- Updates in-app: stable only, or betas too (About).
+
+Most built-in sources start turned off. Turn them on under **Browse -> filter**.
+
+## Not yet in TachiRedo
+
+From Kotatsu-Redo: the Explore screen, personalised suggestions from your reading, community ratings and comments,
+hiding images in the reader, and offline neural voices.
 
 ## Help
 

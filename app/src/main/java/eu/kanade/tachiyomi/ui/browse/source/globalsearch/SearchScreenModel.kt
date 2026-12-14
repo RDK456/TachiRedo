@@ -148,6 +148,8 @@ abstract class SearchScreenModel(
     fun shouldPinnedSourcesHidden() {
         if (!hasPinnedSources()) {
             preferences.globalSearchPinnedState.set(SourceFilter.All)
+            // The preference's collector may not have run yet when a search follows
+            mutableState.update { it.copy(sourceFilter = SourceFilter.All) }
         }
     }
     // KMK <--
