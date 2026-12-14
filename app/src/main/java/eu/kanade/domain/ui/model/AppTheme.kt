@@ -9,6 +9,7 @@ enum class AppTheme(val titleRes: StringResource?) {
     MONET(MR.strings.theme_monet),
 
     // KMK -->
+    AEON(KMR.strings.theme_aeon),
     TACHIREDO(KMR.strings.theme_tachiredo),
     // KMK <--
 
