@@ -14,6 +14,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.graphics.createBitmap
 import androidx.core.os.LocaleListCompat
+import app.tachiredo.parsers.ParserUpdates
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -59,9 +60,11 @@ object KotatsuContext : MangaLoaderContext() {
     private val network: NetworkHelper by lazy { Injekt.get() }
     private val parserCache = ConcurrentHashMap<String, MangaParser>()
 
+    // The app's own parsers, or newer downloaded ones; unit tests have no app to look in
     @OptIn(DirectParsersAccess::class)
-    override val parsers: ParsersBundle
-        get() = ParsersBundleImpl
+    override val parsers: ParsersBundle by lazy {
+        runCatching { ParserUpdates.startup() }.getOrElse { ParsersBundleImpl }
+    }
 
     override val cookieJar: CookieJar
         get() = network.cookieJar

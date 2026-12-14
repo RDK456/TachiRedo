@@ -42,6 +42,10 @@ TachiRedo hosts no content and is not affiliated with any content provider or so
 
 GPL-3.0, see [LICENSE](LICENSE). Parts from Komikku remain under Apache-2.0, see [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0).
 
+## Source updates
+
+On Android 8 and later, built-in sources update between releases from the signed files [Kotatsu-Redo publishes](https://github.com/Kotatsu-Redo/kotatsu-parsers-redo). This downloads and runs their code; turn it off under Settings > Browse.
+
 ## Credits
 
 TachiRedo is built on the work of others, with changes made in December 2026:
