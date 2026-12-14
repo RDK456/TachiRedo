@@ -234,6 +234,31 @@ class SearchScreenModelTest {
     }
 
     @Test
+    fun `only so many sources are asked at once`() = runBlocking<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        val asked = AtomicInteger()
+        val model = TestSearchScreenModel(
+            createSources { _, _ ->
+                asked.incrementAndGet()
+                gate.await()
+            },
+        )
+        model.parallelSearches = 24
+
+        model.updateSearchQuery("query")
+        model.search()
+        withTimeout(10.seconds) {
+            while (asked.get() < 24) delay(10)
+        }
+        delay(200)
+        asked.get() shouldBe 24
+        gate.complete(Unit)
+        withTimeout(10.seconds) {
+            model.state.first { it.progress == SOURCE_COUNT }
+        }
+    }
+
+    @Test
     fun `disabled sources are left out, and a pinned source counts only while it is enabled`() {
         val sources = createSources { _, _ -> }
         val pinned = sources.filter { it.pinned }
@@ -298,6 +323,9 @@ class SearchScreenModelTest {
         getManga = mockk(),
         preferences = preferences,
     ) {
+        // Most tests need every source in flight at once
+        override var parallelSearches = SOURCE_COUNT
+
         val sortCount = AtomicInteger()
 
         // Runs inside update {}, on the thread writing the items, before they are sorted
@@ -372,6 +400,8 @@ class SearchScreenModelTest {
                 every { disabledSources } returns preference(disabledIds)
                 every { pinnedSources } returns preference(pinnedIds)
                 every { globalSearchFilterState } returns preference(false)
+                every { hideAdultSources } returns preference(false)
+                every { showNsfwSource } returns preference(true)
                 every { globalSearchPinnedState } returns preference(SourceFilter.All)
             }
 

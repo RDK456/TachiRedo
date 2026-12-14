@@ -43,6 +43,8 @@ class UiPreferences(
 
     val tabletUiMode: Preference<TabletUiMode> = preferenceStore.getEnum("tablet_ui_mode", TabletUiMode.AUTOMATIC)
 
+    val highRefreshRate: Preference<Boolean> = preferenceStore.getBoolean("pref_high_refresh_rate", true)
+
     val imagesInDescription: Preference<Boolean> = preferenceStore.getBoolean("pref_render_images_description", true)
 
     // SY -->

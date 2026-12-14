@@ -15,6 +15,9 @@ object SourceRank {
     private const val PRIOR = 0.5
     private const val PIVOT = 10.0
 
+    /** Big catalogues that answer quickly: asked first while there is nothing learnt about the others. */
+    val WELL_STOCKED = listOf("MangaDex", "Weeb Central", "ComicK", "MangaBuddy", "MangaKatana")
+
     private val serializer = MapSerializer(Long.serializer(), Tally.serializer())
 
     private val preference by lazy {

@@ -59,6 +59,8 @@ class TrackPreferences(
         AutoTrackState.ALWAYS,
     )
 
+    val autoTrackNewEntries: Preference<Boolean> = preferenceStore.getBoolean("pref_auto_track_new_entries", true)
+
     // SY -->
     val resolveUsingSourceMetadata: Preference<Boolean> = preferenceStore.getBoolean(
         "pref_resolve_using_source_metadata_key",

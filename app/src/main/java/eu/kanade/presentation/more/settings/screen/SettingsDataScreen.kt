@@ -3,6 +3,7 @@ package eu.kanade.presentation.more.settings.screen
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.core.net.toUri
+import app.tachiredo.backup.TelegramChatDialog
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.google.zxing.client.android.Intents
@@ -330,16 +332,25 @@ object SettingsDataScreen : SearchableSettings {
                     title = stringResource(KMR.strings.pref_telegram_token),
                     subtitle = stringResource(KMR.strings.pref_telegram_summary),
                 ),
-                Preference.PreferenceItem.EditTextPreference(
-                    preference = backupPreferences.telegramChatId,
-                    title = stringResource(KMR.strings.pref_telegram_chat),
-                ),
+                getTelegramChatPreference(backupPreferences),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = backupPreferences.showRestoringProgressBanner,
                     title = stringResource(KMR.strings.pref_show_restoring_progress_banner),
                 ),
                 // KMK <--
             ),
+        )
+    }
+
+    @Composable
+    private fun getTelegramChatPreference(preferences: BackupPreferences): Preference.PreferenceItem.TextPreference {
+        val chat by preferences.telegramChatId.collectAsState()
+        var open by remember { mutableStateOf(false) }
+        if (open) TelegramChatDialog(preferences, onDismissRequest = { open = false })
+        return Preference.PreferenceItem.TextPreference(
+            title = stringResource(KMR.strings.pref_telegram_chat),
+            subtitle = chat.ifEmpty { stringResource(KMR.strings.tachiredo_telegram_not_connected) },
+            onClick = { open = true },
         )
     }
 
@@ -654,8 +665,9 @@ object SettingsDataScreen : SearchableSettings {
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(SYMR.strings.pref_google_drive_sign_in),
                 onClick = {
-                    val intent = googleDriveSync.getSignInIntent()
-                    context.startActivity(intent)
+                    // The sign-in key is not in every build
+                    runCatching { context.startActivity(googleDriveSync.getSignInIntent()) }
+                        .onFailure { context.toast(KMR.strings.tachiredo_drive_not_set_up, Toast.LENGTH_LONG) }
                 },
             ),
             getGoogleDrivePurge(),

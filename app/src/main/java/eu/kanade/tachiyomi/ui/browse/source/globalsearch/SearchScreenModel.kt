@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.produceState
 import app.tachiredo.search.SourceRank
+import app.tachiredo.source.KotatsuSource
+import app.tachiredo.source.adultSourceIds
+import app.tachiredo.source.hidesAdult
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.source.service.SourcePreferences
@@ -23,11 +26,15 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.QuerySanitizer.sanitize
@@ -40,6 +47,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 abstract class SearchScreenModel(
     initialState: State = State(),
@@ -51,7 +59,12 @@ abstract class SearchScreenModel(
     private val preferences: SourcePreferences = Injekt.get(),
 ) : StateScreenModel<SearchScreenModel.State>(initialState) {
 
-    private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
+    // Hundreds of sources are enabled, many of them dead or slow: ask a good number at once and give up on
+    // one that does not answer, so that it cannot hold back the rest. The built-in sources far outnumber installed
+    // extensions, so each kind queues on its own and neither waits behind the other
+    internal open val parallelSearches = PARALLEL_SEARCHES
+    private val builtInSlots by lazy { Semaphore(parallelSearches) }
+    private val extensionSlots by lazy { Semaphore(parallelSearches) }
     private var searchJob: Job? = null
 
     // KMK -->
@@ -106,6 +119,13 @@ abstract class SearchScreenModel(
                 mutableState.update { it.copy(onlyShowHasResults = state) }
             }
         }
+        screenModelScope.launch {
+            // Searches again when 18+ sources are hidden or shown; what already answered is kept
+            preferences.hideAdultSources.changes().drop(1).collectLatest {
+                lastSourceFilter = null
+                search()
+            }
+        }
         // KMK -->
         screenModelScope.launch {
             preferences.globalSearchPinnedState.changes().collectLatest { state ->
@@ -127,9 +147,10 @@ abstract class SearchScreenModel(
     }
 
     open fun getEnabledSources(): List<Source> {
+        val adult = if (preferences.hidesAdult()) adultSourceIds() else emptySet()
         return sourceManager.getVisibleSources()
             // KMK -->
-            .filter { it.lang in enabledLanguages && it.id !in disabledSourceIds }
+            .filter { it.lang in enabledLanguages && it.id !in disabledSourceIds && it.id !in adult }
             // KMK <--
             .sortedWith(
                 compareBy(
@@ -204,7 +225,13 @@ abstract class SearchScreenModel(
         ranks = SourceRank.load()
         // Reliable sources are asked first
         val sources = getSelectedSources()
-            .sortedWith(compareBy({ !it.isPinned }, { -SourceRank.score(ranks[it.id]) }))
+            .sortedWith(
+                compareBy(
+                    { !it.isPinned },
+                    { -SourceRank.score(ranks[it.id]) },
+                    { it.name !in SourceRank.WELL_STOCKED },
+                ),
+            )
         val outcomes = ConcurrentHashMap<Long, Boolean>()
 
         // Reuse previous results if possible
@@ -242,8 +269,11 @@ abstract class SearchScreenModel(
                     }
 
                     try {
-                        val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query.sanitize(), source.getFilterList())
+                        // The clock starts once it is this source's turn
+                        val page = (if (source is KotatsuSource) builtInSlots else extensionSlots).withPermit {
+                            withTimeout(SEARCH_TIMEOUT) {
+                                source.getSearchManga(1, query.sanitize(), source.getFilterList())
+                            }
                         }
 
                         val titles = page.mangas
@@ -380,6 +410,8 @@ abstract class SearchScreenModel(
 
     // KMK -->
     internal companion object {
+        private const val PARALLEL_SEARCHES = 24
+        private val SEARCH_TIMEOUT = 10.seconds
         val RESULTS_BATCH_INTERVAL = 200.milliseconds
     }
     // KMK <--

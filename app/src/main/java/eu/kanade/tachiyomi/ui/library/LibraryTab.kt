@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
+import app.tachiredo.doctor.LibraryDoctorScreen
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
@@ -172,6 +173,7 @@ data object LibraryTab : Tab {
                             }
                         }
                     },
+                    onClickDoctor = { navigator.push(LibraryDoctorScreen()) },
                     onClickSyncNow = {
                         if (!SyncDataJob.isRunning(context)) {
                             SyncDataJob.startNow(context, manual = true)

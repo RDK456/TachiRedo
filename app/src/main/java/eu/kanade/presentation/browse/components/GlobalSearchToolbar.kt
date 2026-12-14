@@ -24,15 +24,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 @Composable
 fun GlobalSearchToolbar(
@@ -143,6 +150,14 @@ fun GlobalSearchToolbar(
                 label = {
                     Text(text = stringResource(MR.strings.has_results))
                 },
+            )
+
+            val hideAdult = remember { Injekt.get<SourcePreferences>().hideAdultSources }
+            val hidden by hideAdult.collectAsState()
+            FilterChip(
+                selected = hidden,
+                onClick = { hideAdult.set(!hidden) },
+                label = { Text(text = stringResource(KMR.strings.tachiredo_hide_adult)) },
             )
         }
 

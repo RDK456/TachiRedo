@@ -1,5 +1,7 @@
 package eu.kanade.domain.source.interactor
 
+import app.tachiredo.source.adultSourceIds
+import app.tachiredo.source.hidesAdult
 import eu.kanade.domain.source.service.SourcePreferences
 import exh.source.BlacklistedSources
 import kotlinx.coroutines.flow.Flow
@@ -17,7 +19,7 @@ class GetEnabledSources(
 ) {
 
     fun subscribe(): Flow<List<Source>> {
-        return combine(
+        val all = combine(
             preferences.pinnedSources.changes(),
             combine(
                 preferences.enabledLanguages.changes(),
@@ -77,6 +79,11 @@ class GetEnabledSources(
                     // SY <--
                     toFlatten
                 }
+        }
+        return combine(all, preferences.hideAdultSources.changes()) { sources, _ ->
+            if (!preferences.hidesAdult()) return@combine sources
+            val adult = adultSourceIds()
+            sources.filterNot { it.id in adult }
         }
             .distinctUntilChanged()
     }

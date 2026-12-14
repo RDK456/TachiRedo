@@ -134,6 +134,11 @@ object SettingsTrackingScreen : SearchableSettings {
 
         return listOf(
             Preference.PreferenceItem.SwitchPreference(
+                preference = trackPreferences.autoTrackNewEntries,
+                title = stringResource(KMR.strings.tachiredo_auto_track),
+                subtitle = stringResource(KMR.strings.tachiredo_auto_track_summary),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.trackOnAddingToLibrary,
                 title = stringResource(KMR.strings.pref_track_on_add_library),
             ),

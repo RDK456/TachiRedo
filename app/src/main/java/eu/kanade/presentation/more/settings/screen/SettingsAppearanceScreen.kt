@@ -240,6 +240,11 @@ object SettingsAppearanceScreen : SearchableSettings {
                         if (currentLanguage.isNotEmpty() && !currentLanguage.startsWith("en")) " (App Language)" else "",
                     onClick = { navigator.push(AppLanguageScreen()) },
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.highRefreshRate,
+                    title = stringResource(KMR.strings.tachiredo_refresh_rate),
+                    subtitle = stringResource(KMR.strings.tachiredo_refresh_rate_summary),
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = uiPreferences.tabletUiMode,
                     entries = TabletUiMode.entries

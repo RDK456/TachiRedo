@@ -1,14 +1,20 @@
 package eu.kanade.domain.track.interactor
 
 import android.app.Application
+import app.tachiredo.doctor.Replacement
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
+import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
@@ -18,10 +24,12 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.coroutines.cancellation.CancellationException
 
 class AddTracks(
     private val insertTrack: InsertTrack,
@@ -91,7 +99,37 @@ class AddTracks(
         }
     }
 
+    /** Title searches are slow: they must not hold up adding to the library. */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Tracks the entry on every signed-in service that lists it under the same name, and returns how many were
+     * added. Only an exact name counts: a wrong entry on someone's list is worse than a missing one.
+     */
+    suspend fun bindByTitle(manga: Manga): Int = withIOContext {
+        val tracked = Injekt.get<GetTracks>().await(manga.id).map { it.trackerId }.toSet()
+        trackerManager.loggedInTrackers()
+            .filter { it !is EnhancedTracker && it.id !in tracked }
+            .count { service ->
+                try {
+                    val match = service.search(manga.ogTitle)
+                        .firstOrNull { Replacement.sameTitle(it.title, manga.ogTitle) }
+                        ?: return@count false
+                    service.register(match, manga.id)
+                    true
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    logcat(LogPriority.WARN, e) { "Could not track ${manga.title} on ${service.name}" }
+                    false
+                }
+            }
+    }
+
     suspend fun bindEnhancedTrackers(manga: Manga, source: Source) = withNonCancellableContext {
+        // Every way into the library comes through here
+        if (Injekt.get<TrackPreferences>().autoTrackNewEntries.get()) {
+            background.launch { bindByTitle(manga) }
+        }
         withIOContext {
             trackerManager.loggedInTrackers()
                 .filterIsInstance<EnhancedTracker>()

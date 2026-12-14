@@ -33,6 +33,7 @@ Covers shown belong to their owners.
 ### Sources
 - Hundreds of manga and novel sites built in, no extension needed. Extensions still work.
 - Source presets; global search asks reliable sources first.
+- Chapter count and newest chapter on search covers; one tap hides 18+ sources.
 - Local files and OPDS catalogues.
 
 ### Reading
@@ -45,13 +46,16 @@ Covers shown belong to their owners.
 ### Library
 - Categories, updates, history, statistics.
 - Tracking services, related titles and recommendations, source migration.
+- Scan and fix the library: repair covers, move dead entries to a working source.
+- Automatic and whole-library tracking.
 - Restores Kotatsu and Komikku/Mihon backups.
-- Scheduled backups, optional upload to your own Telegram bot.
+- Scheduled backups, optional upload to your own Telegram bot (finds the chat for you).
 - Library shelf and continue-reading widgets.
 
 ### App
 - Aeon dark theme and more, floating navigation with History.
 - HTTP and SOCKS proxy.
+- High refresh rate, off in battery saver.
 - Updates in-app: stable only, or betas too (About).
 
 All built-in sources are on. Turn off any under **Browse -> filter**.

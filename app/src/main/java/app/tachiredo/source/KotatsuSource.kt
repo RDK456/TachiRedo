@@ -59,6 +59,7 @@ class KotatsuSource(private val source: ParserMangaSource) : HttpSource(), Confi
     override val name: String = source.title
     override val lang: String = source.locale.ifEmpty { "all" }
     override val supportsLatest = true
+    val isAdult: Boolean get() = source.contentType == ContentType.HENTAI
     override val supportsRelatedMangas get() = true
 
     private val parser: MangaParser by lazy { KotatsuContext.parser(source) }

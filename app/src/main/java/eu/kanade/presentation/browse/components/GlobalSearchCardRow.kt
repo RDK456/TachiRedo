@@ -3,6 +3,7 @@ package eu.kanade.presentation.browse.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAny
+import app.tachiredo.search.ChapterBadges
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.library.components.CommonMangaItemDefaults
 import eu.kanade.presentation.library.components.MangaComfortableGridItem
@@ -58,6 +60,7 @@ fun GlobalSearchCardRow(
                 isFavorite = title.favorite,
                 onClick = { onClick(title) },
                 onLongClick = { onLongClick(title) },
+                coverBadgeEnd = { ChapterBadges(title) },
                 // KMK -->
                 isSelected = selection.fastAny { selected -> selected.id == title.id },
                 // KMK <--
@@ -73,6 +76,7 @@ internal fun MangaItem(
     isFavorite: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    coverBadgeEnd: @Composable (RowScope.() -> Unit)? = null,
     // KMK -->
     isSelected: Boolean = false,
     usePanoramaCover: Boolean? = null,
@@ -96,6 +100,7 @@ internal fun MangaItem(
             coverBadgeStart = {
                 InLibraryBadge(enabled = isFavorite)
             },
+            coverBadgeEnd = coverBadgeEnd,
             // KMK -->
             isSelected = isSelected,
             coverRatio = coverRatio,

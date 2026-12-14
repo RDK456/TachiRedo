@@ -1,7 +1,6 @@
 package tachiyomi.core.common
 
 object Constants {
-    const val SPONSOR = "https://github.com/sponsors/cuong-tran"
 
     const val URL_HELP = "https://github.com/RDK456/TachiRedo#help"
     const val URL_HELP_UPCOMING = "https://github.com/RDK456/TachiRedo#help"
