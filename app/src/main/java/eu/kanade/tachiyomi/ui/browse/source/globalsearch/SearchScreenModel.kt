@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.browse.source.globalsearch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.produceState
+import app.tachiredo.search.SourceRank
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.source.service.SourcePreferences
@@ -78,6 +79,9 @@ abstract class SearchScreenModel(
         get() = sourceSortNames.getOrPut(this) { "${name.lowercase()} ($lang)" }
     // KMK <--
 
+    // Read once per search, so the order does not shift while its results arrive
+    private var ranks = SourceRank.load()
+
     private var lastQuery: String? = null
     private var lastSourceFilter: SourceFilter? = null
 
@@ -88,6 +92,7 @@ abstract class SearchScreenModel(
             { (map[it] as? SearchItemResult.Success)?.isEmpty ?: true },
             // KMK -->
             { !it.isPinned },
+            { -SourceRank.score(ranks[it.id]) },
             { it.sortName },
             // toSortedMap() drops keys that compare equal, so sources sharing a name and language need a unique tie-breaker
             { it.id },
@@ -194,7 +199,11 @@ abstract class SearchScreenModel(
         val searchId = ++lastSearchId
         // KMK <--
 
+        ranks = SourceRank.load()
+        // Reliable sources are asked first
         val sources = getSelectedSources()
+            .sortedWith(compareBy({ !it.isPinned }, { -SourceRank.score(ranks[it.id]) }))
+        val outcomes = ConcurrentHashMap<Long, Boolean>()
 
         // Reuse previous results if possible
         if (sameQuery) {
@@ -242,6 +251,7 @@ abstract class SearchScreenModel(
 
                         if (isActive) {
                             // KMK -->
+                            outcomes[source.id] = true
                             results.send(source to SearchItemResult.Success(titles))
                             // KMK <--
                         }
@@ -260,6 +270,7 @@ abstract class SearchScreenModel(
                         // KMK <--
                         if (isActive) {
                             // KMK -->
+                            outcomes[source.id] = false
                             results.send(source to SearchItemResult.Error(e))
                             // KMK <--
                         }
@@ -269,6 +280,7 @@ abstract class SearchScreenModel(
                 .awaitAll()
             // KMK -->
             results.close()
+            SourceRank.record(outcomes)
             // KMK <--
         }
     }
