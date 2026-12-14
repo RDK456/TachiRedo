@@ -293,11 +293,4 @@
     <string name="tachiredo_fan_response">Fan response</string>
     <string name="tachiredo_fan_why">Fan rank compares how many readers favourited a title with how many read it, adjusted for audience size.</string>
     <string name="tachiredo_include_title">Include title</string>
-    <string name="tachiredo_builtin_sources">Built-in sources</string>
-    <string name="tachiredo_parser_updates">Update sources between app releases</string>
-    <string name="tachiredo_parser_updates_summary">Downloads signed code from Kotatsu-Redo and runs it. Applied at the next launch.</string>
-    <string name="tachiredo_parser_check">Check for source updates</string>
-    <string name="tachiredo_parser_revision">In use: %s</string>
-    <string name="tachiredo_parser_current">Sources are up to date</string>
-    <string name="tachiredo_parser_downloaded">Downloaded %s. Restart the app to use it.</string>
 </resources>

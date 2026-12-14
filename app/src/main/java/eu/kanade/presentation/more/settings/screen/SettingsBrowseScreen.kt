@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
-import app.tachiredo.parsers.ParserUpdates
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.core.preference.asState
@@ -18,9 +17,7 @@ import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
 import eu.kanade.tachiyomi.ui.category.sources.SourceCategoryScreen
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
-import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.launch
 import mihon.domain.extension.interactor.GetExtensionStoreCountAsFlow
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -58,37 +55,7 @@ object SettingsBrowseScreen : SearchableSettings {
         // KMK -->
         val relatedMangasInOverflow by uiPreferences.expandRelatedMangas.collectAsState()
         // KMK <--
-        val parserCheckScope = rememberCoroutineScope()
-        return listOfNotNull(
-            Preference.PreferenceGroup(
-                title = stringResource(KMR.strings.tachiredo_builtin_sources),
-                preferenceItems = persistentListOf(
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = ParserUpdates.enabled,
-                        title = stringResource(KMR.strings.tachiredo_parser_updates),
-                        subtitle = stringResource(KMR.strings.tachiredo_parser_updates_summary),
-                    ),
-                    Preference.PreferenceItem.TextPreference(
-                        title = stringResource(KMR.strings.tachiredo_parser_check),
-                        subtitle = stringResource(KMR.strings.tachiredo_parser_revision, ParserUpdates.inUse),
-                        onClick = {
-                            parserCheckScope.launch {
-                                runCatching { ParserUpdates.check() }
-                                    .onSuccess {
-                                        context.toast(
-                                            if (it == null) {
-                                                context.stringResource(KMR.strings.tachiredo_parser_current)
-                                            } else {
-                                                context.stringResource(KMR.strings.tachiredo_parser_downloaded, it)
-                                            },
-                                        )
-                                    }
-                                    .onFailure { context.toast(it.message) }
-                            }
-                        },
-                    ),
-                ),
-            ).takeIf { ParserUpdates.isSupported },
+        return listOf(
             // SY -->
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.label_sources),
