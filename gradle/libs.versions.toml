@@ -141,7 +141,7 @@ haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
 image-decoder = { module = "com.github.mihonapp:image-decoder", version.ref = "image-decoder" }
 injekt = { module = "com.github.mihonapp:injekt", version.ref = "injekt" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
-kotatsu-parsers = { module = "com.github.clquwu:kotatsu-parsers-redo", version = "5f2e793e97" }
+kotatsu-parsers = { module = "com.github.clquwu:kotatsu-parsers-redo", version = "d036a84e90" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 kotest-assertions = { module = "io.kotest:kotest-assertions-core", version.ref = "kotest-assertions" }
