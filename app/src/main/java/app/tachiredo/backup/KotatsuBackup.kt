@@ -17,6 +17,13 @@ import tachiyomi.data.MemoColumnAdapter
 import java.io.InputStream
 import java.util.zip.ZipInputStream
 
+@Serializable
+data class Mark(
+    @SerialName("chapter_id") val chapterId: Long,
+    val page: Int = 0,
+    @SerialName("created_at") val createdAt: Long = 0,
+)
+
 /** Reading state Kotatsu keeps by chapter id, waiting until the chapter list is fetched. */
 @Serializable
 data class PendingProgress(
@@ -25,7 +32,7 @@ data class PendingProgress(
     val finished: Boolean = false,
     val readAt: Long = 0,
     val duration: Long = 0,
-    val bookmarks: Set<Long> = emptySet(),
+    val bookmarks: List<Mark> = emptyList(),
 )
 
 class KotatsuImport(val backup: Backup, val pending: Map<Pair<Long, String>, PendingProgress>)
@@ -79,9 +86,6 @@ object KotatsuBackup {
     )
 
     @Serializable
-    private class Mark(@SerialName("chapter_id") val chapterId: Long)
-
-    @Serializable
     private class Bookmarks(val manga: Manga, val bookmarks: List<Mark> = emptyList())
 
     @Serializable
@@ -121,7 +125,7 @@ object KotatsuBackup {
         val entriesOut = manga.values.map { item ->
             val source = sourceId(item.source)
             val read = history[item.id]
-            val marks = bookmarks[item.id]?.bookmarks.orEmpty().mapTo(HashSet()) { it.chapterId }
+            val marks = bookmarks[item.id]?.bookmarks.orEmpty()
             if (read != null || marks.isNotEmpty()) {
                 pending[source to item.url] = PendingProgress(
                     chapter = read?.chapterId ?: 0,

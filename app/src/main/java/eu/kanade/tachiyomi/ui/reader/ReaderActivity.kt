@@ -58,6 +58,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.tachiredo.bookmark.PageBookmark
+import app.tachiredo.bookmark.PageBookmarks
 import app.tachiredo.reader.ReadAloud
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.google.android.material.transition.platform.MaterialContainerTransform
@@ -427,6 +429,7 @@ class ReaderActivity : BaseActivity() {
                     ReaderPageActionsDialog(
                         // KMK -->
                         onReadAloud = if (ReadAloud.canRead(page)) ({ readAloud.toggle(page) }) else null,
+                        onBookmarkPage = { bookmarkPage(page) },
                         // KMK <--
                         onDismissRequest = onDismissRequest,
                         onSetAsCover = viewModel::setAsCover,
@@ -528,6 +531,25 @@ class ReaderActivity : BaseActivity() {
      * Called when the activity is destroyed. Cleans up the viewer, configuration and any view.
      */
     // KMK -->
+    private fun bookmarkPage(page: ReaderPage) {
+        val manga = viewModel.manga ?: return
+        val chapter = page.chapter.chapter
+        PageBookmarks.add(
+            listOf(
+                PageBookmark(
+                    source = manga.source,
+                    mangaUrl = manga.url,
+                    chapterUrl = chapter.url,
+                    page = page.index,
+                    title = manga.title,
+                    chapter = chapter.name,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            ),
+        )
+        toast(KMR.strings.tachiredo_bookmark_added)
+    }
+
     private val readAloud by lazy { ReadAloud(applicationContext) }
     // KMK <--
 

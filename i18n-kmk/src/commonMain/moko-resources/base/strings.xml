@@ -255,4 +255,11 @@
     <string name="pref_telegram_chat">Telegram backup: chat ID</string>
     <string name="action_read_aloud">Read aloud / stop</string>
     <string name="reading_time_left">About %1$d h %2$d min left to read</string>
+    <string name="tachiredo_source_presets">Source presets</string>
+    <string name="tachiredo_preset_name">Save current sources as</string>
+    <string name="tachiredo_bookmark_page">Bookmark this page</string>
+    <string name="tachiredo_bookmark_added">Page bookmarked</string>
+    <string name="tachiredo_page_bookmarks">Page bookmarks</string>
+    <string name="tachiredo_no_bookmarks">No page bookmarks yet</string>
+    <string name="tachiredo_bookmark_missing">Open this manga once to reload its chapters</string>
 </resources>

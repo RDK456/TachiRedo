@@ -1,5 +1,7 @@
 package app.tachiredo.backup
 
+import app.tachiredo.bookmark.PageBookmark
+import app.tachiredo.bookmark.PageBookmarks
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -34,7 +36,7 @@ object KotatsuProgress {
             val isTarget = chapter.id == target?.id
             // sourceOrder 0 is the newest, so anything above the target's was read before it
             val read = (target != null && chapter.sourceOrder > target.sourceOrder) || (isTarget && progress.finished)
-            val bookmark = chapter.kotatsuId() in progress.bookmarks
+            val bookmark = progress.bookmarks.any { it.chapterId == chapter.kotatsuId() }
             val page = progress.page.toLong().takeIf { isTarget && !progress.finished && it > 0 }
             if (!read && !bookmark && page == null) return@mapNotNull null
             ChapterUpdate(
@@ -53,6 +55,13 @@ object KotatsuProgress {
         val progress = Json.decodeFromString<PendingProgress>(stored)
         val (updates, target) = plan(chapters, progress) ?: return
         update(updates)
+        PageBookmarks.add(
+            progress.bookmarks.mapNotNull { mark ->
+                val chapter = chapters.find { (it.memo["id"] as? JsonPrimitive)?.longOrNull == mark.chapterId }
+                    ?: return@mapNotNull null
+                PageBookmark(manga.source, manga.url, chapter.url, mark.page, manga.title, chapter.name, mark.createdAt)
+            },
+        )
         if (target != null && progress.readAt > 0) {
             Injekt.get<UpsertHistory>()
                 .await(HistoryUpdate(target.id, Date(progress.readAt), progress.duration))

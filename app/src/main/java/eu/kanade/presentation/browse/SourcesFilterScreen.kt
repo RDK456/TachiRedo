@@ -4,7 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,6 +28,7 @@ import eu.kanade.tachiyomi.ui.browse.source.SourcesFilterScreenModel
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.Scroller.STICKY_HEADER_KEY_PREFIX
@@ -46,6 +51,13 @@ fun SourcesFilterScreen(
     // KMK -->
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     // KMK <--
+    var showPresets by rememberSaveable { mutableStateOf(false) }
+    if (showPresets) {
+        SourcePresetsDialog(
+            allIds = state.items.values.flatten().mapTo(HashSet()) { "${it.id}" },
+            onDismiss = { showPresets = false },
+        )
+    }
     Scaffold(
         topBar = { scrollBehavior ->
             // KMK -->
@@ -54,6 +66,11 @@ fun SourcesFilterScreen(
                 onChangeSearchQuery = { query = it },
                 titleContent = { AppBarTitle(stringResource(MR.strings.label_sources)) },
                 navigateUp = navigateUp,
+                actions = {
+                    IconButton(onClick = { showPresets = true }) {
+                        Icon(Icons.Outlined.Bookmarks, stringResource(KMR.strings.tachiredo_source_presets))
+                    }
+                },
                 scrollBehavior = scrollBehavior,
             )
             // KMK <--

@@ -42,6 +42,7 @@ fun ReaderPageActionsDialog(
     // SY <--
     // KMK -->
     onReadAloud: (() -> Unit)? = null,
+    onBookmarkPage: () -> Unit = {},
     // KMK <--
 ) {
     var showSetCoverDialog by remember { mutableStateOf(false) }
@@ -127,6 +128,15 @@ fun ReaderPageActionsDialog(
                 )
             }
             // KMK -->
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onBookmarkPage()
+                    onDismissRequest()
+                },
+            ) {
+                Text(stringResource(KMR.strings.tachiredo_bookmark_page))
+            }
             if (onReadAloud != null) {
                 TextButton(
                     modifier = Modifier.fillMaxWidth(),
