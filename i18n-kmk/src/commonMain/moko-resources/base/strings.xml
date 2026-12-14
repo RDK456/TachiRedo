@@ -293,4 +293,6 @@
     <string name="tachiredo_fan_response">Fan response</string>
     <string name="tachiredo_fan_why">Fan rank compares how many readers favourited a title with how many read it, adjusted for audience size.</string>
     <string name="tachiredo_include_title">Include title</string>
+    <string name="tachiredo_beta_updates">Include beta versions</string>
+    <string name="tachiredo_beta_updates_summary">Off: only stable releases are offered</string>
 </resources>

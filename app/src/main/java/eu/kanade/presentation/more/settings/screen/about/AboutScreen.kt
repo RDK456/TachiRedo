@@ -23,12 +23,14 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.LogoHeader
+import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
 import eu.kanade.tachiyomi.data.updater.GITHUB_REPO
+import eu.kanade.tachiyomi.data.updater.betaUpdates
 import eu.kanade.tachiyomi.ui.more.ComingUpdatesScreen
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.WhatsNewScreen
@@ -55,6 +57,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.icons.CustomIcons
 import tachiyomi.presentation.core.icons.Github
+import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.time.Instant
@@ -143,6 +146,18 @@ class AboutScreen : Screen() {
                     }
                 }
 
+                if (updaterEnabled) {
+                    item {
+                        val includeBeta by betaUpdates.collectAsState()
+                        SwitchPreferenceWidget(
+                            title = stringResource(KMR.strings.tachiredo_beta_updates),
+                            subtitle = stringResource(KMR.strings.tachiredo_beta_updates_summary),
+                            checked = includeBeta,
+                            onCheckedChanged = { betaUpdates.set(it) },
+                        )
+                    }
+                }
+
                 // KMK -->
                 item {
                     TextPreferenceWidget(
@@ -181,7 +196,7 @@ class AboutScreen : Screen() {
                     )
                 }
 
-                if (isReleaseBuildType || isDebugBuildType) {
+                if (isDebugBuildType) {
                     item {
                         TextPreferenceWidget(
                             title = stringResource(KMR.strings.whats_coming),
@@ -341,7 +356,11 @@ class AboutScreen : Screen() {
                 }
 
                 else -> {
-                    val channel = if (isFossBuildType) "FOSS" else "Stable"
+                    val channel = when {
+                        isFossBuildType -> "FOSS"
+                        "-beta" in BuildConfig.VERSION_NAME -> "Beta"
+                        else -> "Stable"
+                    }
                     "$channel v${BuildConfig.VERSION_NAME}".let {
                         if (withBuildDate) {
                             "$it (${getFormattedBuildTime()})"

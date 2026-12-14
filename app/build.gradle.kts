@@ -30,8 +30,8 @@ android {
     defaultConfig {
         applicationId = "app.tachiredo"
 
-        versionCode = 82
-        versionName = "1.0.0"
+        versionCode = 83
+        versionName = "0.0.1-beta.1"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getLatestCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getLatestCommitSha()}\"")
@@ -51,6 +51,10 @@ android {
         val release = getByName("release") {
             isMinifyEnabled = Config.enableCodeShrink
             isShrinkResources = Config.enableCodeShrink
+
+            // Beta and stable must share one key, or an update cannot install over the other
+            // shortcut: this machine's debug key, a dedicated release key before others depend on it
+            signingConfig = debug.signingConfig
 
             proguardFiles("proguard-android-optimize.txt", "proguard-rules.pro")
 

@@ -24,7 +24,7 @@ class GetApplicationRelease(
         val currentVersion = arguments.currentVersion()
             ?: throw IllegalStateException("Can't parse the installed version name: ${arguments.versionName}")
         val newerReleases = service.releaseNotes(arguments)
-            .filter { !it.preRelease }
+            .filter { arguments.includeBeta || !it.preRelease }
             .mapNotNull { release ->
                 parseReleaseVersion(arguments.isPreview, release.version)
                     ?.takeIf { compareReleaseVersions(it, currentVersion) > 0 }
@@ -48,7 +48,7 @@ class GetApplicationRelease(
     suspend fun awaitReleaseNotes(arguments: Arguments): Result {
         val currentVersion = arguments.currentVersion()
         val latest = service.releaseNotes(arguments)
-            .filter { !it.preRelease }
+            .filter { arguments.includeBeta || !it.preRelease }
             .map { release -> release to parseReleaseVersion(arguments.isPreview, release.version) }
             .filter { (_, version) ->
                 // Keep every release if the installed version can't be parsed
@@ -96,6 +96,8 @@ class GetApplicationRelease(
          */
         val peek: Boolean = false,
         // KMK <--
+        /** Also offer releases marked as pre-release on GitHub */
+        val includeBeta: Boolean = false,
     )
 
     sealed interface Result {
@@ -130,10 +132,13 @@ internal fun parseReleaseVersion(isPreview: Boolean, versionTag: String): List<I
         versionTag.replace("[^\\d.]".toRegex(), "").toIntOrNull()?.let(::listOf)
     } else {
         // Removes prefixes like "v"
-        versionTag.substringBefore('-')
+        val numbers = versionTag.substringBefore('-')
             .replace("[^\\d.]".toRegex(), "")
             .split(".")
             .map { it.toIntOrNull() ?: return null }
+        // "0.0.1-beta.2" sorts below "0.0.1", as a missing number counts as 0
+        val beta = "-beta\\.(\\d+)".toRegex().find(versionTag)?.groupValues?.get(1)?.toIntOrNull()
+        if (beta == null) numbers else numbers + (beta - 10_000)
     }
 }
 

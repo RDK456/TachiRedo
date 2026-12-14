@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.util.system.isFossBuildType
 import eu.kanade.tachiyomi.util.system.isPreviewBuildType
 import exh.source.ExhPreferences
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.domain.release.service.AppUpdatePolicy
@@ -45,6 +46,7 @@ class AppUpdateChecker(
                     // "What's coming" lists all upcoming changes, real updates go one version at a time
                     peek = peekIntoPreview,
                     // KMK <--
+                    includeBeta = betaUpdates.get(),
                 ),
             )
 
@@ -90,6 +92,7 @@ class AppUpdateChecker(
                     commitCount = BuildConfig.COMMIT_COUNT.toInt(),
                     versionName = BuildConfig.VERSION_NAME,
                     repository = GITHUB_REPO,
+                    includeBeta = betaUpdates.get(),
                 ),
             )
         }
@@ -98,6 +101,11 @@ class AppUpdateChecker(
 }
 
 const val GITHUB_REPO = "RDK456/TachiRedo"
+
+/** Whether updates include betas: on by default for someone already running one. */
+val betaUpdates by lazy {
+    Injekt.get<PreferenceStore>().getBoolean("tachiredo_beta_updates", "-beta" in BuildConfig.VERSION_NAME)
+}
 
 val RELEASE_TAG: String by lazy { getReleaseTag() }
 

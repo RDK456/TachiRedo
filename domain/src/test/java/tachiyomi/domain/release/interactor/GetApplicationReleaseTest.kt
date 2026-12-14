@@ -406,4 +406,12 @@ class GetApplicationReleaseTest {
         (compareReleaseVersions(listOf(1), listOf(1, 0, 1)) < 0) shouldBe true
     }
     // KMK <--
+
+    @Test
+    fun `betas sort by number and below their stable release`() {
+        fun version(tag: String) = parseReleaseVersion(isPreview = false, versionTag = tag)!!
+        (compareReleaseVersions(version("v0.0.1-beta.2"), version("v0.0.1-beta.1")) > 0) shouldBe true
+        (compareReleaseVersions(version("v0.0.1"), version("v0.0.1-beta.2")) > 0) shouldBe true
+        (compareReleaseVersions(version("v0.0.2-beta.1"), version("v0.0.1")) > 0) shouldBe true
+    }
 }
