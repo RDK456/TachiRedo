@@ -14,6 +14,16 @@ Requires Android 8.0 or newer.
 
 Most built-in sources start turned off. Turn them on under **Browse → filter**.
 
+## Help
+
+- **Add sources**: Browse → filter to enable built-in ones; extensions live under Browse → Extensions.
+- **Storage**: pick the folder under More → Settings → Data and storage.
+- **Local files**: put `local/<title>/<chapter>.cbz` inside that folder.
+- **Tracking**: sign in under More → Settings → Tracking.
+- **Moving sources**: use Browse → Migrate.
+- **Cloudflare or loading errors**: open the source in WebView, pass the check, retry.
+- **Large update or download warning**: many requests at once can get you blocked by a site; update or download in smaller batches.
+
 ## Build
 
 Needs JDK 17 and the Android SDK.
