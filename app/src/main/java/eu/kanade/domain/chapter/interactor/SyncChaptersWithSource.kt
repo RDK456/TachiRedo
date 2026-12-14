@@ -1,5 +1,6 @@
 package eu.kanade.domain.chapter.interactor
 
+import app.tachiredo.backup.KotatsuProgress
 import eu.kanade.domain.chapter.model.copyFromSChapter
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
@@ -157,6 +158,7 @@ class SyncChaptersWithSource(
                     fetchWindow,
                 )
             }
+            applyImportedProgress(manga)
             return emptyList()
         }
 
@@ -250,7 +252,12 @@ class SyncChaptersWithSource(
         updateManga.awaitUpdateLastUpdate(manga.id)
 
         val excludedScanlators = getExcludedScanlators.await(manga.id).toHashSet()
+        applyImportedProgress(manga)
 
         return updatedToAdd.filterNot { it.url in changedOrDuplicateReadUrls || it.scanlator in excludedScanlators }
+    }
+
+    private suspend fun applyImportedProgress(manga: Manga) {
+        KotatsuProgress.apply(manga, getChaptersByMangaId.await(manga.id), updateChapter::awaitAll)
     }
 }

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.backup.restore
 
 import android.content.Context
 import android.net.Uri
+import app.tachiredo.backup.KotatsuProgress
 import eu.kanade.tachiyomi.data.backup.BackupDecoder
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
@@ -76,7 +77,9 @@ class BackupRestorer(
     }
 
     private suspend fun restoreFromFile(uri: Uri, options: RestoreOptions) {
-        val backup = BackupDecoder(context).decode(uri)
+        val decoder = BackupDecoder(context)
+        val backup = decoder.decode(uri)
+        if (options.libraryEntries) KotatsuProgress.store(decoder.kotatsuPending)
 
         // Store source mapping for error messages
         val backupMaps = backup.backupSources

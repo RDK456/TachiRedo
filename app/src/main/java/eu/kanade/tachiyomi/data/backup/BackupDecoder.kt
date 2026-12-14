@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.data.backup
 
 import android.content.Context
 import android.net.Uri
+import app.tachiredo.backup.KotatsuBackup
+import app.tachiredo.backup.PendingProgress
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -18,6 +20,10 @@ class BackupDecoder(
     private val context: Context,
     private val parser: ProtoBuf = Injekt.get(),
 ) {
+    /** Reading state of the last decoded Kotatsu backup, empty for any other kind. */
+    var kotatsuPending: Map<Pair<Long, String>, PendingProgress> = emptyMap()
+        private set
+
     /**
      * Decode a potentially-gzipped backup.
      */
@@ -29,6 +35,9 @@ class BackupDecoder(
                 require(2)
             }
             val id1id2 = peeked.readShort()
+            if (id1id2.toInt() == MAGIC_ZIP) {
+                return@use KotatsuBackup.read(source.inputStream()).also { kotatsuPending = it.pending }.backup
+            }
             val backupString = when (id1id2.toInt()) {
                 0x1f8b -> source.gzip().buffer() // 0x1f8b is gzip magic bytes
                 MAGIC_JSON_SIGNATURE1, MAGIC_JSON_SIGNATURE2, MAGIC_JSON_SIGNATURE3 -> {
@@ -46,6 +55,7 @@ class BackupDecoder(
     }
 
     companion object {
+        private const val MAGIC_ZIP = 0x504b
         private const val MAGIC_JSON_SIGNATURE1 = 0x7b7d // `{}`
         private const val MAGIC_JSON_SIGNATURE2 = 0x7b22 // `{"`
         private const val MAGIC_JSON_SIGNATURE3 = 0x7b0a // `{\n`
