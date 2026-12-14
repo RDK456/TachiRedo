@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.tachiredo.bookmark.PageBookmarksScreen
 import app.tachiredo.discover.DiscoverScreen
 import app.tachiredo.discover.PosterCard
+import app.tachiredo.erase.HiddenImagesScreen
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -129,6 +130,9 @@ class ExploreScreen : Screen() {
                             }
                             Shortcut(stringResource(KMR.strings.tachiredo_page_bookmarks)) {
                                 navigator.push(PageBookmarksScreen())
+                            }
+                            Shortcut(stringResource(KMR.strings.tachiredo_hidden_images)) {
+                                navigator.push(HiddenImagesScreen())
                             }
                             Shortcut(stringResource(MR.strings.label_download_queue)) {
                                 navigator.push(DownloadQueueScreen)

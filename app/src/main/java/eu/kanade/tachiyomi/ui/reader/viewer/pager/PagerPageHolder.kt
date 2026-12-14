@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.view.LayoutInflater
 import androidx.annotation.ColorInt
 import androidx.core.view.isVisible
+import app.tachiredo.erase.Erasing
+import app.tachiredo.erase.ShownImage
+import app.tachiredo.erase.shownImage
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
@@ -179,6 +182,7 @@ class PagerPageHolder(
 
         val streamFn = page.stream ?: return
         val streamFn2 = extraPage?.stream
+        var erasable: ShownImage? = null
 
         try {
             val (source, isAnimated, background) = withIOContext {
@@ -196,17 +200,23 @@ class PagerPageHolder(
                             mergePages(Buffer().readFrom(source), source2?.let { Buffer().readFrom(it) })
                         }
                         // SY <--
-                        val isAnimated = ImageUtil.isAnimatedAndSupported(itemSource)
+                        val (shownSource, shown) = Erasing.prepare(
+                            Erasing.pageId(page.chapter.chapter.url, page.index),
+                            itemSource,
+                        ) { scope.launch { setImage() } }
+                        val isAnimated = ImageUtil.isAnimatedAndSupported(shownSource)
                         val background = if (!isAnimated && viewer.config.automaticBackground) {
-                            ImageUtil.chooseBackground(context, itemSource.peek())
+                            ImageUtil.chooseBackground(context, shownSource.peek())
                         } else {
                             null
                         }
-                        Triple(itemSource, isAnimated, background)
+                        erasable = shown
+                        Triple(shownSource, isAnimated, background)
                     }
                 }
             }
             withUIContext {
+                shownImage = erasable
                 setImage(
                     source,
                     isAnimated,

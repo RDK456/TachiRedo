@@ -310,4 +310,9 @@
     <string name="tachiredo_morning">Good morning</string>
     <string name="tachiredo_afternoon">Good afternoon</string>
     <string name="tachiredo_evening">Good evening</string>
+    <string name="tachiredo_hide_forever">Hide forever</string>
+    <string name="tachiredo_erased">Hidden. It won\'t appear again</string>
+    <string name="tachiredo_erase_failed">This image can\'t be erased</string>
+    <string name="tachiredo_hidden_images">Hidden images</string>
+    <string name="tachiredo_erase_how">Rub your thumb from side to side over an image in the reader to hide it for good</string>
 </resources>

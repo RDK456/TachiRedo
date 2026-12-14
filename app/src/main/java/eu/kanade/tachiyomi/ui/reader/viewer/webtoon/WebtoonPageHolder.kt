@@ -10,6 +10,9 @@ import androidx.annotation.ColorInt
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
+import app.tachiredo.erase.Erasing
+import app.tachiredo.erase.ShownImage
+import app.tachiredo.erase.shownImage
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
@@ -122,6 +125,7 @@ class WebtoonPageHolder(
         loadJob = null
 
         removeErrorLayout()
+        frame.shownImage = null
         frame.recycle()
         progressIndicator.setProgress(0)
         progressContainer.isVisible = true
@@ -191,15 +195,23 @@ class WebtoonPageHolder(
     private suspend fun setImage() {
         progressIndicator.setProgress(0)
 
-        val streamFn = page?.stream ?: return
+        val current = page ?: return
+        val streamFn = current.stream ?: return
+        var erasable: ShownImage? = null
 
         try {
             val (source, isAnimated) = withIOContext {
-                val source = streamFn().use { process(Buffer().readFrom(it)) }
+                val processed = streamFn().use { process(Buffer().readFrom(it)) }
+                val (source, shown) = Erasing.prepare(
+                    Erasing.pageId(current.chapter.chapter.url, current.index),
+                    processed,
+                ) { scope.launch { setImage() } }
+                erasable = shown
                 val isAnimated = ImageUtil.isAnimatedAndSupported(source)
                 Pair(source, isAnimated)
             }
             withUIContext {
+                frame.shownImage = erasable
                 frame.setImage(
                     source,
                     isAnimated,

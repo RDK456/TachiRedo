@@ -88,6 +88,7 @@ object HomeScreen : Screen() {
         HomeTab,
         LibraryTab,
         UpdatesTab,
+        HistoryTab,
         BrowseTab,
         MoreTab,
     )

@@ -60,6 +60,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.tachiredo.bookmark.PageBookmark
 import app.tachiredo.bookmark.PageBookmarks
+import app.tachiredo.erase.EraseController
+import app.tachiredo.erase.ReaderErase
 import app.tachiredo.reader.ReadAloud
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.google.android.material.transition.platform.MaterialContainerTransform
@@ -231,6 +233,17 @@ class ReaderActivity : BaseActivity() {
         binding = ReaderActivityBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.setComposeOverlay()
+        erase = ReaderErase(
+            activity = this,
+            pages = { binding.viewerContainer },
+            title = { viewModel.manga?.title },
+            menuVisible = { viewModel.state.value.menuVisible },
+            cancelTouch = { event ->
+                val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+            },
+        )
 
         if (viewModel.needsInit()) {
             val manga = intent.extras?.getLong("manga", -1) ?: -1L
@@ -640,6 +653,16 @@ class ReaderActivity : BaseActivity() {
     /**
      * Dispatches a key event. If the viewer doesn't handle it, call the default implementation.
      */
+    private lateinit var erase: ReaderErase
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        // A scrub over an image is taken from the reader; everything else goes on as usual
+        return when (erase.onTouch(event)) {
+            EraseController.TouchResult.CONSUMED -> true
+            else -> super.dispatchTouchEvent(event)
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val handled = viewModel.state.value.viewer?.handleKeyEvent(event) ?: false
         return handled || super.dispatchKeyEvent(event)
