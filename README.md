@@ -21,7 +21,14 @@ Covers shown belong to their owners.
 - Continue reading, top fan picks, rising by popularity band, recently completed.
 - Browse a manhwa catalogue by band, sort, tag, status and official English.
 - Updates to status, popularity and chapters.
-- Save titles and custom feeds; export and import them.
+- Save titles into Planned, Reading, Finished or Dropped.
+- Similar titles, sharing, "Not interested".
+- Custom feeds with several tags and years; export and import them.
+- Arrange the Home sections your way.
+
+### Explore
+- Suggestions from your library's genres, worked out on the phone.
+- Random pick, local files, bookmarks, downloads.
 
 ### Sources
 - Hundreds of manga and novel sites built in, no extension needed. Extensions still work.
@@ -31,6 +38,8 @@ Covers shown belong to their owners.
 ### Reading
 - Manga and comic reader, web novels, read-aloud.
 - Page bookmarks.
+- Rub over an ad or banner to hide it for good.
+- Offline neural voices for read-aloud (64-bit phones, about 140 MB).
 - Offline downloads.
 
 ### Library
@@ -41,16 +50,13 @@ Covers shown belong to their owners.
 - Library shelf and continue-reading widgets.
 
 ### App
-- Aeon dark theme and more, floating navigation.
+- Aeon dark theme and more, floating navigation with History.
 - HTTP and SOCKS proxy.
 - Updates in-app: stable only, or betas too (About).
 
-Most built-in sources start turned off. Turn them on under **Browse -> filter**.
+All built-in sources are on. Turn off any under **Browse -> filter**.
 
-## Not yet in TachiRedo
-
-From Kotatsu-Redo: the Explore screen, personalised suggestions from your reading, community ratings and comments,
-hiding images in the reader, and offline neural voices.
+Not in TachiRedo: Kotatsu-Redo's community ratings and comments.
 
 ## Help
 
