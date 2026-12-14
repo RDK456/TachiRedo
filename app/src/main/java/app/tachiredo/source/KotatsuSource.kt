@@ -99,6 +99,18 @@ class KotatsuSource(private val source: ParserMangaSource) : HttpSource(), Confi
         return list(page, order, filter)
     }
 
+    /** Popular titles under the reader's favourite [genres], as far as this source has them; else just popular. */
+    suspend fun suggest(genres: List<String>): List<SManga> {
+        loadFilterOptions()
+        val tags = filterOptions?.availableTags.orEmpty()
+        val wanted = genres.mapNotNull { genre -> tags.firstOrNull { it.title.equals(genre, ignoreCase = true) } }
+        // One tag at a time: asked for together, most sources only return titles carrying all of them
+        val filters = wanted.take(if (parser.filterCapabilities.isMultipleTagsSupported) 3 else 1)
+            .map { MangaListFilter(tags = setOf(it)) }
+            .ifEmpty { listOf(MangaListFilter.EMPTY) }
+        return filters.flatMap { list(1, pick(SortOrder.POPULARITY), it).mangas }.distinctBy { it.url }
+    }
+
     private fun pick(vararg preferred: SortOrder): SortOrder =
         preferred.firstOrNull { it in parser.availableSortOrders } ?: parser.availableSortOrders.first()
 

@@ -1,6 +1,7 @@
 package app.tachiredo.discover
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -16,10 +17,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SuggestionChip
@@ -92,6 +96,10 @@ class SeriesScreen(private val id: Long) : Screen() {
         val uriHandler = LocalUriHandler.current
         var saved by remember { mutableStateOf(series.id in DiscoverStore.get().saved) }
         var fullCover by remember { mutableStateOf(false) }
+        val context = LocalContext.current
+        var hidden by remember { mutableStateOf(series.id in DiscoverStore.get().hidden) }
+        var segment by remember { mutableStateOf(DiscoverStore.get().segments[series.id]) }
+        val similar = remember(catalog, series) { CatalogQuery.similar(catalog.series, series) }
 
         Column(
             modifier = modifier
@@ -124,6 +132,36 @@ class SeriesScreen(private val id: Long) : Screen() {
                     Text(stringResource(if (saved) KMR.strings.tachiredo_saved else MR.strings.action_save))
                 }
             }
+            if (saved) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Segment.entries.forEach {
+                        FilterChip(
+                            selected = segment == it,
+                            onClick = {
+                                segment = it.takeIf { _ -> segment != it }
+                                DiscoverStore.setSegment(series.id, segment)
+                            },
+                            label = { Text(it.label) },
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = {
+                        val text = listOfNotNull(series.title, series.links?.english()?.firstOrNull()).joinToString("\n")
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                        context.startActivity(Intent.createChooser(send, series.title))
+                    },
+                ) { Text(stringResource(MR.strings.action_share)) }
+                TextButton(onClick = { hidden = DiscoverStore.toggleHidden(series.id) }) {
+                    Text(
+                        stringResource(
+                            if (hidden) KMR.strings.tachiredo_show_again else KMR.strings.tachiredo_not_interested,
+                        ),
+                    )
+                }
+            }
             Text(stringResource(KMR.strings.tachiredo_fan_response), style = MaterialTheme.typography.titleMedium)
             Text(
                 listOfNotNull(
@@ -152,6 +190,14 @@ class SeriesScreen(private val id: Long) : Screen() {
                             .clickable { uriHandler.openUri(link) }
                             .padding(vertical = 4.dp),
                     )
+                }
+            }
+            if (similar.isNotEmpty()) {
+                Text(stringResource(KMR.strings.tachiredo_similar), style = MaterialTheme.typography.titleMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(similar, key = { it.id }) {
+                        PosterCard(it.cover, it.title, Modifier.width(120.dp)) { navigator.push(SeriesScreen(it.id)) }
+                    }
                 }
             }
         }

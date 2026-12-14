@@ -86,7 +86,12 @@ data class Feed(
     val tag: Int? = null,
     val status: String? = null,
     val officialOnly: Boolean = false,
-)
+    /** A title must carry all of these. [tag] is the single one of feeds saved by earlier builds. */
+    val tags: List<Int> = emptyList(),
+    val fromYear: Int? = null,
+) {
+    fun allTags(): List<Int> = (tags + listOfNotNull(tag)).distinct()
+}
 
 object CatalogQuery {
 
@@ -103,10 +108,34 @@ object CatalogQuery {
         return (points.last().second - points.first().second) * 100.0 / points.first().second
     }
 
-    fun apply(all: List<Series>, feed: Feed, growth: Map<Long, Double>): List<Series> {
+    /** Titles sharing the most of [series]' tags, a rare tag counting for more than a common one. */
+    fun similar(all: List<Series>, series: Series, count: Int = 12): List<Series> {
+        val own = series.tagIds.toSet()
+        val uses = HashMap<Int, Int>()
+        all.forEach { other -> other.tagIds.forEach { if (it in own) uses.merge(it, 1, Int::plus) } }
+        val weight = uses.mapValues { kotlin.math.ln(1.0 + all.size.toDouble() / it.value) }
+        return all.asSequence()
+            .filter { it.id != series.id && allowed(it) }
+            .map { other -> other to other.tagIds.sumOf { weight[it] ?: 0.0 } / kotlin.math.sqrt(other.tagIds.size + 1.0) }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .take(count)
+            .map { it.first }
+            .toList()
+    }
+
+    fun apply(
+        all: List<Series>,
+        feed: Feed,
+        growth: Map<Long, Double>,
+        hidden: Set<Long> = emptySet(),
+    ): List<Series> {
         val query = feed.query.trim()
+        val tags = feed.allTags()
         val matches = all.filter { series ->
             allowed(series) &&
+                series.id !in hidden &&
+                (feed.fromYear == null || (series.year ?: 0) >= feed.fromYear) &&
                 (
                     feed.band == Band.ALL ||
                         series.analytics.popularityPercentile?.let { Math.round(it).toInt() in feed.band.range } == true
@@ -116,7 +145,7 @@ object CatalogQuery {
                         listOfNotNull(series.title, series.nativeTitle, series.romanizedTitle)
                             .any { it.contains(query, ignoreCase = true) }
                     ) &&
-                (feed.tag == null || feed.tag in series.tagIds) &&
+                series.tagIds.containsAll(tags) &&
                 (feed.status == null || series.status == feed.status) &&
                 (!feed.officialOnly || series.links?.english().orEmpty().isNotEmpty())
         }

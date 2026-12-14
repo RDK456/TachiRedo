@@ -33,4 +33,15 @@ class CatalogQueryTest {
         CatalogQuery.growth(listOf(Observation("2026-01-08", 150), Observation("2026-01-01", 100))) shouldBe 50.0
         CatalogQuery.growth(listOf(Observation("2026-01-01", 100))) shouldBe null
     }
+
+    @Test
+    fun `similar titles share rare tags first, and hidden ones stay out`() {
+        fun series(id: Long, vararg tags: Int) =
+            Series(id = id, contentRating = "safe", tagIds = tags.toList())
+        val all = listOf(series(1, 100, 200), series(2, 100), series(3, 200), series(4, 100), series(5, 300))
+
+        CatalogQuery.similar(all, all[0]).map { it.id } shouldBe listOf(3L, 2L, 4L)
+        CatalogQuery.apply(all, Feed(tags = listOf(100)), emptyMap(), hidden = setOf(2L))
+            .map { it.id } shouldBe listOf(1L, 4L)
+    }
 }

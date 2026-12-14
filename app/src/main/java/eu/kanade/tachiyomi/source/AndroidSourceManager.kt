@@ -124,7 +124,7 @@ class AndroidSourceManager(
                         put(MERGED_SOURCE_ID, MergedSource())
                         // SY <--
                         // KMK --> Built-in sources
-                        KotatsuSources.disableUnseen(sourcePreferences, Injekt.get())
+                        KotatsuSources.enableOnce(sourcePreferences, Injekt.get())
                         KotatsuSources.all.forEach { put(it.id, it) }
                         OpdsSource().let { put(it.id, it) }
                         // KMK <--

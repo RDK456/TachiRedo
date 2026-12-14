@@ -102,7 +102,9 @@ class DiscoverScreen(private val band: Band = Band.ALL, private val sort: Sort =
         var shownBand by rememberSaveable { mutableStateOf(band) }
         var shownSort by rememberSaveable { mutableStateOf(sort) }
         var query by rememberSaveable { mutableStateOf("") }
-        var tag by rememberSaveable { mutableStateOf<Int?>(null) }
+        var tags by rememberSaveable { mutableStateOf(emptyList<Int>()) }
+        var fromYear by rememberSaveable { mutableStateOf<Int?>(null) }
+        var segment by rememberSaveable { mutableStateOf<Segment?>(null) }
         var status by rememberSaveable { mutableStateOf<String?>(null) }
         var officialOnly by rememberSaveable { mutableStateOf(false) }
         var columns by rememberSaveable { mutableIntStateOf(3) }
@@ -114,7 +116,8 @@ class DiscoverScreen(private val band: Band = Band.ALL, private val sort: Sort =
             band = shownBand,
             sort = shownSort,
             query = query,
-            tag = tag,
+            tags = tags,
+            fromYear = fromYear,
             status = status,
             officialOnly = officialOnly,
         )
@@ -152,8 +155,8 @@ class DiscoverScreen(private val band: Band = Band.ALL, private val sort: Sort =
                     }
                     when (tab) {
                         0 -> {
-                            val series = remember(catalog, feed) {
-                                CatalogQuery.apply(catalog.series, feed, catalog.growth)
+                            val series = remember(catalog, feed, library.hidden) {
+                                CatalogQuery.apply(catalog.series, feed, catalog.growth, library.hidden.toSet())
                             }
                             SeriesGrid(series, columns, open) {
                                 OutlinedTextField(
@@ -168,7 +171,8 @@ class DiscoverScreen(private val band: Band = Band.ALL, private val sort: Sort =
                                 FilterRow(
                                     catalog = catalog,
                                     feed = feed,
-                                    onTag = { tag = it },
+                                    onTags = { tags = it },
+                                    onFromYear = { fromYear = it },
                                     onStatus = { status = it },
                                     onOfficialOnly = { officialOnly = it },
                                 )
@@ -177,14 +181,19 @@ class DiscoverScreen(private val band: Band = Band.ALL, private val sort: Sort =
                         }
                         1 -> ChangesList(catalog, open)
                         else -> {
-                            SeriesGrid(library.saved.mapNotNull(catalog.byId::get), columns, open) {
+                            val saved = library.saved
+                                .filter { segment == null || library.segments[it] == segment }
+                                .mapNotNull(catalog.byId::get)
+                            SeriesGrid(saved, columns, open) {
+                                ChipRow(listOf(null) + Segment.entries, segment, { it?.label ?: "All" }) { segment = it }
                                 FeedList(
                                     library = library,
                                     onOpen = {
                                         shownBand = it.band
                                         shownSort = it.sort
                                         query = it.query
-                                        tag = it.tag
+                                        tags = it.allTags()
+                                        fromYear = it.fromYear
                                         status = it.status
                                         officialOnly = it.officialOnly
                                         tab = 0
@@ -238,7 +247,8 @@ private fun <T> ChipRow(entries: List<T>, selected: T, label: (T) -> String, onS
 private fun FilterRow(
     catalog: Catalog,
     feed: Feed,
-    onTag: (Int?) -> Unit,
+    onTags: (List<Int>) -> Unit,
+    onFromYear: (Int?) -> Unit,
     onStatus: (String?) -> Unit,
     onOfficialOnly: (Boolean) -> Unit,
 ) {
@@ -254,11 +264,39 @@ private fun FilterRow(
             onClick = { onOfficialOnly(!feed.officialOnly) },
             label = { Text(stringResource(KMR.strings.tachiredo_official_english)) },
         )
+        // A chosen tag is removed by tapping it; another can always be added
+        feed.allTags().forEach { id ->
+            FilterChip(
+                selected = true,
+                onClick = { onTags(feed.allTags() - id) },
+                label = { Text(catalog.tags[id].orEmpty()) },
+            )
+        }
         FilterChip(
-            selected = feed.tag != null,
-            onClick = { if (feed.tag == null) tagDialog = true else onTag(null) },
-            label = { Text(feed.tag?.let(catalog.tags::get) ?: stringResource(KMR.strings.tachiredo_tag)) },
+            selected = false,
+            onClick = { tagDialog = true },
+            label = { Text(stringResource(KMR.strings.tachiredo_tag)) },
         )
+        Box {
+            var yearMenu by remember { mutableStateOf(false) }
+            val year = catalog.date.take(4).toIntOrNull() ?: 0
+            FilterChip(
+                selected = feed.fromYear != null,
+                onClick = { yearMenu = true },
+                label = { Text(feed.fromYear?.let { "$it+" } ?: stringResource(KMR.strings.tachiredo_year)) },
+            )
+            DropdownMenu(expanded = yearMenu, onDismissRequest = { yearMenu = false }) {
+                listOf(null, year, year - 1, year - 3, year - 5, year - 10).forEach {
+                    DropdownMenuItem(
+                        text = { Text(it?.let { from -> "$from+" } ?: stringResource(KMR.strings.tachiredo_any)) },
+                        onClick = {
+                            onFromYear(it)
+                            yearMenu = false
+                        },
+                    )
+                }
+            }
+        }
         Box {
             FilterChip(
                 selected = feed.status != null,
@@ -296,7 +334,7 @@ private fun FilterRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        onTag(matches[index].key)
+                                        onTags((feed.allTags() + matches[index].key).distinct())
                                         tagDialog = false
                                     }
                                     .padding(vertical = 10.dp),

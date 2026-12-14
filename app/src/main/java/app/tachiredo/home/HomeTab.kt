@@ -20,10 +20,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,11 +58,13 @@ import app.tachiredo.discover.CatalogContent
 import app.tachiredo.discover.CatalogQuery
 import app.tachiredo.discover.DiscoverRepository
 import app.tachiredo.discover.DiscoverScreen
+import app.tachiredo.discover.DiscoverStore
 import app.tachiredo.discover.Feed
 import app.tachiredo.discover.PosterCard
 import app.tachiredo.discover.Series
 import app.tachiredo.discover.SeriesScreen
 import app.tachiredo.discover.Sort
+import app.tachiredo.explore.ExploreScreen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
@@ -68,6 +76,7 @@ import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.flow.map
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.history.model.HistoryWithRelations
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -105,6 +114,13 @@ data object HomeTab : Tab {
         // The catalogue is a download of some 15 MB: only fetched once the user asks for it
         var wanted by remember { mutableStateOf(DiscoverRepository.isDownloaded(context)) }
 
+        var sections by remember { mutableStateOf(HomeSections.load()) }
+        var customising by remember { mutableStateOf(false) }
+        val hidden = remember(navigator.lastItem) { DiscoverStore.get().hidden.toSet() }
+        if (customising) {
+            SectionsDialog(sections, onChange = { sections = it.also(HomeSections::save) }) { customising = false }
+        }
+
         Scaffold { padding ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -121,7 +137,28 @@ data object HomeTab : Tab {
                         onSearch = { navigator.push(DiscoverScreen()) },
                     )
                 }
-                if (history.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(greeting()),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AssistChip(
+                            onClick = { navigator.push(ExploreScreen()) },
+                            label = { Text(stringResource(KMR.strings.tachiredo_explore_title)) },
+                            leadingIcon = { Icon(Icons.Outlined.Explore, null) },
+                        )
+                        IconButton(onClick = { customising = true }) {
+                            Icon(Icons.Outlined.Tune, stringResource(KMR.strings.tachiredo_customise))
+                        }
+                    }
+                }
+                if (history.isNotEmpty() && sections.any { it.first == HomeSection.CONTINUE && it.second }) {
                     item {
                         ContinueReading(
                             history = history,
@@ -141,7 +178,7 @@ data object HomeTab : Tab {
                 }
                 item {
                     if (wanted) {
-                        CatalogContent(0, Modifier.height(240.dp)) { catalog -> Discover(catalog, officialOnly) }
+                        CatalogContent(0, Modifier.height(240.dp)) { catalog -> Discover(catalog, officialOnly, sections, hidden) }
                     } else {
                         Panel {
                             Text(
@@ -160,41 +197,102 @@ data object HomeTab : Tab {
     }
 
     @Composable
-    private fun Discover(catalog: Catalog, officialOnly: Boolean) {
+    private fun Discover(
+        catalog: Catalog,
+        officialOnly: Boolean,
+        sections: List<Pair<HomeSection, Boolean>>,
+        hidden: Set<Long>,
+    ) {
         val navigator = LocalNavigator.currentOrThrow
         val open: (Series) -> Unit = { navigator.push(SeriesScreen(it.id)) }
         val base = Feed(officialOnly = officialOnly)
 
-        val picks = remember(catalog, officialOnly) {
+        val picks = remember(catalog, officialOnly, hidden) {
             val year = catalog.date.take(4).toIntOrNull()
-            CatalogQuery.apply(catalog.series, base, catalog.growth).filter { it.year == year }.take(12)
+            CatalogQuery.apply(catalog.series, base, catalog.growth, hidden).filter { it.year == year }.take(12)
         }
-        val completed = remember(catalog, officialOnly) {
-            CatalogQuery.apply(catalog.series, base.copy(status = "completed"), catalog.growth)
+        val completed = remember(catalog, officialOnly, hidden) {
+            CatalogQuery.apply(catalog.series, base.copy(status = "completed"), catalog.growth, hidden)
                 .sortedByDescending { it.published?.endDate.orEmpty() }
                 .take(20)
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            SectionTitle(stringResource(KMR.strings.tachiredo_top_picks)) { navigator.push(DiscoverScreen()) }
-            Showcase(picks, open)
-
-            SectionTitle(stringResource(KMR.strings.tachiredo_rising)) {
-                navigator.push(DiscoverScreen(sort = Sort.RISING))
-            }
-            BandPanel(catalog, base, open) { navigator.push(DiscoverScreen(band = it, sort = Sort.RISING)) }
-
-            SectionTitle(stringResource(KMR.strings.tachiredo_completed)) { navigator.push(DiscoverScreen()) }
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(completed, key = { it.id }) {
-                    PosterCard(it.cover, it.title, Modifier.width(120.dp)) { open(it) }
+            sections.filter { it.second }.forEach { (section, _) ->
+                when (section) {
+                    HomeSection.CONTINUE -> Unit
+                    HomeSection.TOP_PICKS -> {
+                        SectionTitle(stringResource(section.title)) { navigator.push(DiscoverScreen()) }
+                        Showcase(picks, open)
+                    }
+                    HomeSection.RISING -> {
+                        SectionTitle(stringResource(section.title)) {
+                            navigator.push(DiscoverScreen(sort = Sort.RISING))
+                        }
+                        BandPanel(catalog, base, open) {
+                            navigator.push(DiscoverScreen(band = it, sort = Sort.RISING))
+                        }
+                    }
+                    HomeSection.COMPLETED -> {
+                        SectionTitle(stringResource(section.title)) { navigator.push(DiscoverScreen()) }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(completed, key = { it.id }) {
+                                PosterCard(it.cover, it.title, Modifier.width(120.dp)) { open(it) }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+private fun greeting() = when (java.time.LocalTime.now().hour) {
+    in 5..11 -> KMR.strings.tachiredo_morning
+    in 12..17 -> KMR.strings.tachiredo_afternoon
+    else -> KMR.strings.tachiredo_evening
+}
+
+/** Which parts of Home are shown, and in what order. Continue reading always stays on top. */
+@Composable
+private fun SectionsDialog(
+    sections: List<Pair<HomeSection, Boolean>>,
+    onChange: (List<Pair<HomeSection, Boolean>>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(KMR.strings.tachiredo_customise)) },
+        text = {
+            Column {
+                sections.forEachIndexed { index, (section, shown) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = shown,
+                            onCheckedChange = { on ->
+                                onChange(sections.toMutableList().also { it[index] = section to on })
+                            },
+                        )
+                        Text(stringResource(section.title), modifier = Modifier.weight(1f))
+                        IconButton(
+                            enabled = index > 0,
+                            onClick = {
+                                onChange(
+                                    sections.toMutableList().also {
+                                        it.add(index - 1, it.removeAt(index))
+                                    },
+                                )
+                            },
+                        ) { Icon(Icons.Outlined.ArrowUpward, stringResource(KMR.strings.tachiredo_move_up)) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_close)) } },
+    )
 }
 
 @Composable

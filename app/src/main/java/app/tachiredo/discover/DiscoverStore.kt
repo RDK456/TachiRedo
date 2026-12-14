@@ -8,7 +8,21 @@ import uy.kohesive.injekt.api.get
 
 /** Saved series and custom feeds. Kept in preferences, so app backups carry them. */
 @Serializable
-data class DiscoverLibrary(val saved: List<Long> = emptyList(), val feeds: List<Feed> = emptyList())
+data class DiscoverLibrary(
+    val saved: List<Long> = emptyList(),
+    val feeds: List<Feed> = emptyList(),
+    /** "Not interested": left out of every list. */
+    val hidden: List<Long> = emptyList(),
+    /** Which part of my list a saved title is in. */
+    val segments: Map<Long, Segment> = emptyMap(),
+)
+
+enum class Segment(val label: String) {
+    PLANNED("Planned"),
+    READING("Reading"),
+    FINISHED("Finished"),
+    DROPPED("Dropped"),
+}
 
 object DiscoverStore {
 
@@ -30,6 +44,8 @@ object DiscoverStore {
             DiscoverLibrary(
                 saved = (own.saved + other.saved).distinct(),
                 feeds = (other.feeds + own.feeds).distinctBy { it.name },
+                hidden = (own.hidden + other.hidden).distinct(),
+                segments = other.segments + own.segments,
             ),
         )
         return true
@@ -41,6 +57,17 @@ object DiscoverStore {
         set(own.copy(saved = if (saved) listOf(id) + own.saved else own.saved - id))
         return saved
     }
+
+    fun toggleHidden(id: Long): Boolean {
+        val own = get()
+        val hidden = id !in own.hidden
+        set(own.copy(hidden = if (hidden) own.hidden + id else own.hidden - id))
+        return hidden
+    }
+
+    fun setSegment(id: Long, segment: Segment?) = set(
+        get().let { it.copy(segments = if (segment == null) it.segments - id else it.segments + (id to segment)) },
+    )
 
     fun saveFeed(feed: Feed) = set(get().let { it.copy(feeds = it.feeds.filterNot { f -> f.name == feed.name } + feed) })
 

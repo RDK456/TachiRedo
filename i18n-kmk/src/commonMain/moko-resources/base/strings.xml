@@ -295,4 +295,19 @@
     <string name="tachiredo_include_title">Include title</string>
     <string name="tachiredo_beta_updates">Include beta versions</string>
     <string name="tachiredo_beta_updates_summary">Off: only stable releases are offered</string>
+    <string name="tachiredo_explore_title">Explore</string>
+    <string name="tachiredo_random">Random from library</string>
+    <string name="tachiredo_local">Local files</string>
+    <string name="tachiredo_suggestions">Suggested for you</string>
+    <string name="tachiredo_suggestions_empty">Add titles to your library, then refresh.</string>
+    <string name="tachiredo_library_empty">Your library is empty</string>
+    <string name="tachiredo_year">Year</string>
+    <string name="tachiredo_not_interested">Not interested</string>
+    <string name="tachiredo_show_again">Show again</string>
+    <string name="tachiredo_similar">Similar titles</string>
+    <string name="tachiredo_customise">Customise home</string>
+    <string name="tachiredo_move_up">Move up</string>
+    <string name="tachiredo_morning">Good morning</string>
+    <string name="tachiredo_afternoon">Good afternoon</string>
+    <string name="tachiredo_evening">Good evening</string>
 </resources>
