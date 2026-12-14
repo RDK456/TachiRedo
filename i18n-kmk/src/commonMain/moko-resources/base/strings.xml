@@ -315,4 +315,9 @@
     <string name="tachiredo_erase_failed">This image can\'t be erased</string>
     <string name="tachiredo_hidden_images">Hidden images</string>
     <string name="tachiredo_erase_how">Rub your thumb from side to side over an image in the reader to hide it for good</string>
+    <string name="tachiredo_voices">Read-aloud voices</string>
+    <string name="tachiredo_voice_phone">Phone voice</string>
+    <string name="tachiredo_voice_downloading">Downloading voices</string>
+    <string name="tachiredo_voice_pack">Natural voices that work offline. About 140 MB, downloaded from Hugging Face.</string>
+    <string name="tachiredo_voice_unsupported">Offline voices need a 64-bit phone with Android 7 or newer.</string>
 </resources>

@@ -31,6 +31,7 @@ import app.tachiredo.bookmark.PageBookmarksScreen
 import app.tachiredo.discover.DiscoverScreen
 import app.tachiredo.discover.PosterCard
 import app.tachiredo.erase.HiddenImagesScreen
+import app.tachiredo.reader.VoicesScreen
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -133,6 +134,9 @@ class ExploreScreen : Screen() {
                             }
                             Shortcut(stringResource(KMR.strings.tachiredo_hidden_images)) {
                                 navigator.push(HiddenImagesScreen())
+                            }
+                            Shortcut(stringResource(KMR.strings.tachiredo_voices)) {
+                                navigator.push(VoicesScreen())
                             }
                             Shortcut(stringResource(MR.strings.label_download_queue)) {
                                 navigator.push(DownloadQueueScreen)

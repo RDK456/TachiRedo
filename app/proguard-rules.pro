@@ -331,3 +331,6 @@
 
 # Built-in sources
 -keep class org.koitharu.kotatsu.parsers.** { *; }
+
+# Offline voices: called from native code
+-keep class ai.onnxruntime.** { *; }

@@ -123,6 +123,8 @@ android {
 
     packaging {
         jniLibs {
+            // Offline voices are 64-bit only
+            excludes += listOf("**/armeabi-v7a/libonnxruntime*.so", "**/x86/libonnxruntime*.so")
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
                 "libarchive-jni",
@@ -188,6 +190,8 @@ kotlin {
 }
 
 dependencies {
+    // Offline read-aloud voices
+    implementation(libs.onnxruntime.android)
     implementation(projects.i18n)
     // KMK -->
     implementation(projects.i18nKmk)
