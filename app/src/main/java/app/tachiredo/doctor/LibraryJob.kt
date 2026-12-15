@@ -228,7 +228,13 @@ class LibraryJob(private val context: Context, params: WorkerParameters) : Corou
         state.approved.forEach { id ->
             val title = titles[id].orEmpty()
             begin(title)
-            val done = state.proposals.getValue(id).apply()
+            val proposal = state.proposals.getValue(id)
+            val done = proposal.apply()
+            ActivityLog.add(
+                if (proposal.chapters == null) "Cover" else "Moved",
+                title,
+                (if (done) "" else "failed, ") + "from ${proposal.source}" + (proposal.chapters?.let { ", $it chapters" } ?: ""),
+            )
             LibraryTools.update {
                 it.copy(done = it.done + 1, fixed = if (done) it.fixed + id else it.fixed, active = it.active - title)
             }
@@ -262,6 +268,7 @@ class LibraryJob(private val context: Context, params: WorkerParameters) : Corou
                         // Services tied to one source find their own entry
                         addTracks.bindEnhancedTrackers(manga, sources.getOrStub(manga.source), byTitle = false)
                         val after = getTracks.await(manga.id).size
+                        if (after == before) ActivityLog.add("Not tracked", manga.title, "no service lists it under this name")
                         LibraryTools.update {
                             it.copy(
                                 done = it.done + 1,

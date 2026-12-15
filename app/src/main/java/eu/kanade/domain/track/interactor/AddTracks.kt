@@ -122,10 +122,12 @@ class AddTracks(
                         .firstOrNull { Replacement.sameTitle(it.title, manga.ogTitle) }
                         ?: return@count false
                     service.register(match, manga.id)
+                    app.tachiredo.doctor.ActivityLog.add("Tracked", manga.title, service.name)
                     true
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     logcat(LogPriority.WARN, e) { "Could not track ${manga.title} on ${service.name}" }
+                    app.tachiredo.doctor.ActivityLog.add("Tracking failed", manga.title, "${service.name}: ${e.message}")
                     false
                 }
             }

@@ -506,6 +506,9 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                                         writeErrorToDB(manga to errorMessage)
                                         failedUpdates.add(manga to errorMessage)
                                     }
+                                    // TachiRedo: a cover that no longer loads is fetched again through a web view,
+                                    // also when the chapters could not be updated
+                                    getManga.await(manga.id)?.let { app.tachiredo.doctor.CoverFixer.repair(it) }
                                 }
                             }
                         }

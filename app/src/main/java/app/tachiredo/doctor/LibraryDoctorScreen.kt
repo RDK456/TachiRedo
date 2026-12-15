@@ -81,6 +81,9 @@ class LibraryDoctorScreen(
                     navigateUp = navigator::pop,
                     scrollBehavior = scrollBehavior,
                     actions = {
+                        TextButton(onClick = { navigator.push(app.tachiredo.doctor.ActivityLogScreen()) }) {
+                            Text(stringResource(KMR.strings.tachiredo_log))
+                        }
                         if (!state.working && state.phase != LibraryTools.Phase.START) {
                             TextButton(onClick = LibraryTools::reset) {
                                 Text(stringResource(KMR.strings.tachiredo_again))

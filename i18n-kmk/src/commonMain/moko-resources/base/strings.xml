@@ -325,6 +325,9 @@
     <string name="tachiredo_stat_incomplete">Not fully tracked</string>
     <string name="tachiredo_stat_missing">Not found</string>
     <string name="tachiredo_again">New run</string>
+    <string name="tachiredo_log">Log of fixes and tracking</string>
+    <string name="tachiredo_log_clear">Clear</string>
+    <string name="tachiredo_log_empty">Nothing yet. Fixed covers, moves to other sources and tracking are listed here.</string>
     <string name="tachiredo_all_fine">Everything works</string>
     <string name="tachiredo_import">Import</string>
     <string name="tachiredo_import_failed">That is not a Discover export</string>
