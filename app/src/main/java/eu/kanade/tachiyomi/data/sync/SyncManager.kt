@@ -15,9 +15,9 @@ import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
 import eu.kanade.tachiyomi.data.sync.service.FileSyncService
-import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
 import eu.kanade.tachiyomi.data.sync.service.SyncData
 import eu.kanade.tachiyomi.data.sync.service.SyncYomiSyncService
+import eu.kanade.tachiyomi.data.sync.service.TelegramSyncService
 import eu.kanade.tachiyomi.data.sync.service.WebDavSyncService
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -64,6 +64,7 @@ class SyncManager(
         // KMK -->
         WEB_DAV(3),
         // KMK <--
+        TELEGRAM(4),
         ;
 
         companion object {
@@ -143,13 +144,11 @@ class SyncManager(
             }
 
             SyncService.GOOGLE_DRIVE -> {
-                // A picked file needs no key; the signed-in way is for those who made their own
-                if (syncPreferences.syncFile.get().isNotEmpty()) {
-                    FileSyncService(context, json, syncPreferences, notifier)
-                } else {
-                    GoogleDriveSyncService(context, json, syncPreferences)
-                }
+                // Drive sign-in is off for now; this entry is the sync file alone
+                FileSyncService(context, json, syncPreferences, notifier)
             }
+
+            SyncService.TELEGRAM -> TelegramSyncService(context, json, syncPreferences, notifier)
 
             // KMK -->
             SyncService.WEB_DAV -> {

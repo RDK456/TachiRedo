@@ -135,6 +135,7 @@ sealed interface Page {
     data object Explore : Page
     data object Settings : Page
     data object Doctor : Page
+    data object Log : Page
     data class Details(val entry: Entry) : Page
     data class Reader(val entry: Entry, val chapters: List<MangaChapter>, val index: Int) : Page
 }
@@ -155,7 +156,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.1-beta.5", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.5/TachiRedo-v0.0.1-beta.5-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.1-beta.6", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.6/TachiRedo-v0.0.1-beta.6-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -309,7 +310,8 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit) {
                         Page.History -> HistoryPage(store, open)
                         Page.Explore -> ExplorePage(store, this@AnimatedContent, open)
                         Page.Settings -> SettingsPage(store)
-                        Page.Doctor -> DoctorPage(store)
+                        Page.Doctor -> DoctorPage(store, stack)
+                        Page.Log -> LogPage()
                         is Page.Details -> DetailsPage(store, shown.entry, this@AnimatedContent, back) { chapters, index ->
                             stack.add(Page.Reader(shown.entry, chapters, index))
                         }
@@ -431,6 +433,8 @@ private fun Heading(text: String) {
 @Composable
 private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVisibilityScope, open: (Entry) -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
+    val syncScope = rememberCoroutineScope()
+    var syncing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (Updater.available == null && Updater.status.isEmpty()) Updater.check() }
     val reading = store.entries.filter { it.lastReadAt > 0 }.sortedByDescending { it.lastReadAt }.take(12)
     val library = store.entries.filter { it.saved }.sortedBy { it.title.lowercase() }
@@ -471,6 +475,9 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 Box(Modifier.weight(1f))
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 OutlinedButton(onClick = { message = syncWithPhone(store, false) ?: message }) { Text("Sync with phone") }
+                if (Telegram.signedIn) {
+                    OutlinedButton(enabled = !syncing, onClick = { syncScope.launch { syncing = true; message = withContext(Dispatchers.IO) { syncWithTelegram(store) }; syncing = false } }) { Text("Sync with Telegram") }
+                }
                 if (store.syncFile != null) {
                     TextButton(onClick = { message = syncWithPhone(store, true) ?: message }) { Text("Change file") }
                 }
@@ -541,23 +548,35 @@ private fun syncWithPhone(store: Store, choose: Boolean): String? {
         file = File(dialog.directory ?: return null, dialog.file ?: return null)
     }
     return runCatching {
-        val byId = Sources.all.associateBy { sourceId(it.name) }
-        val before = store.entries.count { it.saved }
         val bytes = file.readBytes()
-        val (all, skipped) = importBackup(bytes, store.entries) { byId[it]?.name }
-        store.replace(all)
-        store.syncFile = file
         // A copy of the file as it was stays beside it, in case the write goes wrong
         file.copyTo(File(file.path + ".bak"), overwrite = true)
-        val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } }, System.currentTimeMillis() / 1000)
-        if (changed > 0) {
+        val result = applySync(store, bytes) { out ->
             val tmp = File(file.path + ".tmp")
             tmp.writeBytes(out)
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
-        "Synced: ${all.count { it.saved } - before} new here, $changed updated on the phone" +
-            if (skipped > 0) ", skipped $skipped from sources this app lacks" else ""
+        store.syncFile = file
+        result
     }.getOrElse { "Could not sync with that file" }
+}
+
+/** Sync through the phone's Telegram bot chat: read the pinned file, merge, and send it back if it changed. */
+private fun syncWithTelegram(store: Store): String = runCatching {
+    val bytes = Telegram.pull() ?: return@runCatching "Nothing pinned yet: sync once from the phone first."
+    applySync(store, bytes) { Telegram.push(it) }
+}.getOrElse { "Telegram sync failed: ${it.message}" }
+
+/** Takes the phone's data in, and passes [save] the new file when this app changed anything in it. */
+private fun applySync(store: Store, bytes: ByteArray, save: (ByteArray) -> Unit): String {
+    val byId = Sources.all.associateBy { sourceId(it.name) }
+    val before = store.entries.count { it.saved }
+    val (all, skipped) = importBackup(bytes, store.entries) { byId[it]?.name }
+    store.replace(all)
+    val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } }, System.currentTimeMillis() / 1000)
+    if (changed > 0) save(out)
+    return "Synced: ${all.count { it.saved } - before} new here, $changed updated on the phone" +
+        if (skipped > 0) ", skipped $skipped from sources this app lacks" else ""
 }
 
 @Composable
@@ -683,13 +702,17 @@ private fun SharedTransitionScope.DetailsPage(
                     onClick = { store.put(current.copy(saved = !current.saved)) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (current.saved) "In library" else "Add to library") }
+                EntryDoctor(store, current)
                 allTrackers.filter { it.signedIn }.forEach { tracker ->
                     var searching by remember { mutableStateOf(false) }
                     OutlinedButton(onClick = { searching = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (tracker.name in current.tracked) "Tracked on ${tracker.name}" else "Track on ${tracker.name}")
                     }
                     if (searching) {
-                        TrackDialog(tracker, current, { searching = false }) { store.put(current.copy(tracked = current.tracked + (tracker.name to it))) }
+                        TrackDialog(tracker, current, { searching = false }) {
+                            store.put(current.copy(tracked = current.tracked + (tracker.name to it)))
+                            Log.add("Tracked", current.title, "linked on ${tracker.name}")
+                        }
                     }
                 }
             }
@@ -807,7 +830,13 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     store.put(current.copy(read = current.read + chapter.url))
                     if (chapter.number >= 1f) {
                         allTrackers.filter { it.signedIn }.forEach { t ->
-                            current.tracked[t.name]?.let { runCatching { t.save(it, chapter.number.toInt()) } }
+                            current.tracked[t.name]?.let { id ->
+                                val result = runCatching { t.save(id, chapter.number.toInt()) }
+                                Log.add(
+                                    if (result.isSuccess) "Tracked" else "Tracking failed", current.title,
+                                    "${t.name}: chapter ${chapter.number.toInt()}" + (result.exceptionOrNull()?.message?.let { " ($it)" } ?: ""),
+                                )
+                            }
                         }
                     }
                 }
@@ -912,6 +941,11 @@ private fun ago(at: Long): String {
 @Composable
 private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
     val library = store.entries.filter { it.saved }
+    // Sources the library uses, then the well-stocked one, are asked for a cover that is missing
+    val repairTargets = remember(library.size) {
+        (library.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }.map { it.key } + "MANGADEX")
+            .distinct().filter { Sources.named(it) != null }.take(8)
+    }
     var attempt by remember { mutableStateOf(0) }
     val found by produceState<List<Triple<Entry, Int, String>>?>(null, attempt) {
         value = null
@@ -921,7 +955,10 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
                 async {
                     gate.withPermit {
                         runCatching {
-                            val chapters = inReadingOrder(details(entry).chapters.orEmpty()).firstOrNull()?.second.orEmpty()
+                            val manga = details(entry)
+                            val chapters = inReadingOrder(manga.chapters.orEmpty()).firstOrNull()?.second.orEmpty()
+                            val kept = Doctor.repairCover(store.get(entry), manga, repairTargets)
+                            if (kept.cover != store.get(entry).cover) store.put(kept)
                             val unread = chapters.filter { it.url !in entry.read }
                             unread.takeIf { it.isNotEmpty() }?.let { Triple(entry, it.size, it.last().name()) }
                         }.getOrNull()
@@ -994,6 +1031,7 @@ private fun TrackDialog(tracker: Tracker, entry: Entry, close: () -> Unit, bind:
 private fun SettingsPage(store: Store) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Heading("Settings") }
+        item { TelegramCard() }
         item { UpdateCard() }
         items(allTrackers, key = { it.name }) { TrackerCard(it) }
         item {
@@ -1075,7 +1113,7 @@ private fun SharedTransitionScope.ExplorePage(store: Store, visibility: Animated
 }
 
 @Composable
-private fun DoctorPage(store: Store) {
+private fun DoctorPage(store: Store, stack: MutableList<Page>) {
     val scope = rememberCoroutineScope()
     val library = store.entries.filter { it.saved }
     var full by remember { mutableStateOf(false) }
@@ -1089,7 +1127,11 @@ private fun DoctorPage(store: Store) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Heading("Scan and fix")
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Heading("Scan and fix")
+                    Box(Modifier.weight(1f))
+                    OutlinedButton(onClick = { stack.add(Page.Log) }) { Text("Log of fixes and tracking") }
+                }
                 Text("Finds titles whose source no longer works or whose cover is gone, and offers a source with the same title and as many chapters or more. Nothing changes until you approve it.", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilterChip(!full, { full = false }, { Text("Quick") })
@@ -1099,6 +1141,7 @@ private fun DoctorPage(store: Store) {
                         scanning = true
                         scope.launch {
                             Doctor.scan(library, full) { checked.add(it) }
+                            Log.add("Scan", "${checked.size} titles checked", "${checked.count { it.health != Health.FINE }} need attention")
                             scanning = false
                         }
                     }) { Text("Scan ${library.size} titles") }
@@ -1187,5 +1230,74 @@ private fun UpdateCard(exit: () -> Unit = { kotlin.system.exitProcess(0) }) {
             if (Updater.status.isNotEmpty()) Text(Updater.status, style = MaterialTheme.typography.bodySmall)
             Text("Only the files that changed are downloaded.", style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+@Composable
+private fun LogPage() {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Heading("Log of fixes and tracking")
+                Box(Modifier.weight(1f))
+                if (Log.entries.isNotEmpty()) OutlinedButton(onClick = { Log.clear() }) { Text("Clear") }
+            }
+        }
+        if (Log.entries.isEmpty()) item { Text("Nothing yet. Fixed covers, moves to other sources and tracking are listed here.") }
+        items(Log.entries.toList(), key = { "${it.at}${it.kind}${it.title}" }) {
+            Column {
+                Text(it.title, maxLines = 1)
+                Text(listOf(it.kind, it.detail).filter(String::isNotEmpty).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                Text(ago(it.at), style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+            }
+        }
+    }
+}
+
+/** Scan and fix for this one title: checks it, looks for a better source, and applies it when approved. */
+@Composable
+private fun EntryDoctor(store: Store, entry: Entry) {
+    val scope = rememberCoroutineScope()
+    var text by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var proposal by remember { mutableStateOf<Proposal?>(null) }
+    OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+        busy = true
+        proposal = null
+        text = "Checking"
+        scope.launch {
+            val checked = Doctor.checkOne(entry)
+            if (checked.health == Health.FINE) {
+                text = "Works: the source answers and the cover loads."
+            } else {
+                text = "Looking for a fix"
+                val found = Doctor.propose(checked, Doctor.targetsFor(store.entries.filter { it.saved }))
+                proposal = found
+                text = when {
+                    found == null -> "Needs attention, but no other source has it with the same chapters."
+                    found.chapters == null -> "Cover is missing. Another source has it (${found.source})."
+                    else -> "Another source has every chapter: ${found.source}, ${found.chapters} chapters."
+                }
+                Log.add("Scan", entry.title, text ?: "")
+            }
+            busy = false
+        }
+    }) { Text("Scan and fix this title") }
+    text?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    proposal?.let { p ->
+        Button(modifier = Modifier.fillMaxWidth(), onClick = { p.apply(store); proposal = null; text = "Fixed." }) { Text("Apply") }
+    }
+}
+
+@Composable
+private fun TelegramCard() {
+    var token by remember { mutableStateOf(Telegram.token) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Heading("Sync through Telegram")
+        Text(
+            "Make a bot with @BotFather, paste its token here, and send /start to it. Use the same token on the phone.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        OutlinedTextField(token, { token = it; Telegram.token = it }, label = { Text("Bot token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     }
 }

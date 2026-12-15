@@ -160,4 +160,14 @@ class StoreTest {
         assertEquals(true, Updater.newer("v0.0.1", "0.0.1-beta.9"))
         assertEquals(false, Updater.newer("v0.0.1-beta.4", "0.0.1-beta.4"))
     }
+
+    @Test
+    fun `titles that go by another name are found through the alternatives`() {
+        val mine = Replacement.names("Tycoon's Goddess Contract System", listOf("I Am a Tycoon Heir!", "A"))
+        assertEquals(true, Replacement.shareName(mine, Replacement.names("I Am a Tycoon Heir!", emptyList())))
+        assertEquals(true, Replacement.shareName(mine, Replacement.names("Other", listOf("i am a tycoon heir"))))
+        // A short alternative is not enough, and an unrelated title does not match
+        assertEquals(false, Replacement.shareName(Replacement.names("Hero", listOf("Mage")), Replacement.names("Other", listOf("Mage"))))
+        assertEquals(false, Replacement.shareName(mine, Replacement.names("Another Series", emptyList())))
+    }
 }

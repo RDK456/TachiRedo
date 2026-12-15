@@ -24,6 +24,16 @@ data class Reach(val chapters: Int, val numbers: Set<Int>, val latest: Double?) 
 }
 
 object Replacement {
+    /** The names a title goes by: its own first, then the alternatives its source listed. */
+    fun names(title: String, alternatives: Collection<String>): List<String> =
+        (listOf(title) + alternatives).distinctBy(::key).filter { key(it).isNotEmpty() }
+
+    /** Whether two lists of names share one. An alternative name needs five letters or digits: "Wolf" names many series. */
+    fun shareName(a: List<String>, b: List<String>): Boolean {
+        fun keys(all: List<String>) = all.mapIndexedNotNull { i, n -> key(n).takeIf { i == 0 || it.length >= 5 } }.toSet()
+        return keys(a).any { it in keys(b) }
+    }
+
     /** Spaces, punctuation and case differ between sites; letters and digits do not. */
     fun key(title: String) = title.filter(Char::isLetterOrDigit).lowercase()
 
@@ -49,7 +59,8 @@ object Replacement {
 
 enum class Health { FINE, NO_SOURCE, NOT_LOADING, NO_COVER }
 
-class Checked(val entry: Entry, val health: Health)
+/** [names] are what the title is called on its own source, found while checking it. */
+class Checked(val entry: Entry, val health: Health, val names: List<String> = listOf(entry.title))
 
 /** A fix waiting for approval: where it comes from, how many chapters it has there (null for a cover), and doing it. */
 class Proposal(val source: String, val chapters: Int?, val apply: (Store) -> Unit)
@@ -73,13 +84,23 @@ object Doctor {
         withContext(Dispatchers.IO) { Sources.httpClient.newCall(request).execute().use { it.isSuccessful } }
     } == true
 
+    suspend fun checkOne(entry: Entry) = check(entry)
+
+    /** Where to look for one title: the sources the library uses, then the well-stocked ones. */
+    fun targetsFor(library: List<Entry>): List<String> {
+        val used = library.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+        val stocked = listOf("MANGADEX") + WELL_STOCKED.mapNotNull { w -> Sources.all.firstOrNull { it.title.equals(w, true) }?.name }
+        return (used + stocked).distinct().filter { Sources.named(it) != null }.take(10)
+    }
+
     private suspend fun check(entry: Entry): Checked {
         if (Sources.named(entry.source) == null) return Checked(entry, Health.NO_SOURCE)
         val manga = guarded { details(entry) }
+        val names = Replacement.names(entry.title, manga?.altTitles.orEmpty())
         return when {
-            manga == null || manga.chapters.isNullOrEmpty() -> Checked(entry, Health.NOT_LOADING)
-            !coverLoads(entry.copy(cover = manga.coverUrl ?: entry.cover)) -> Checked(entry, Health.NO_COVER)
-            else -> Checked(entry, Health.FINE)
+            manga == null || manga.chapters.isNullOrEmpty() -> Checked(entry, Health.NOT_LOADING, names)
+            !coverLoads(entry.copy(cover = manga.coverUrl ?: entry.cover)) -> Checked(entry, Health.NO_COVER, names)
+            else -> Checked(entry, Health.FINE, names)
         }
     }
 
@@ -88,7 +109,7 @@ object Doctor {
      * asking a source once it has answered and takes its other titles as working.
      */
     suspend fun scan(library: List<Entry>, full: Boolean, onChecked: (Checked) -> Unit) = coroutineScope {
-        val sites = Semaphore(8)
+        val sites = Semaphore(3)
         library.groupBy { it.source }.values.map { entries ->
             async {
                 sites.withPermit {
@@ -117,8 +138,9 @@ object Doctor {
     private fun reach(manga: org.koitharu.kotatsu.parsers.model.Manga) =
         Reach.of(manga.chapters.orEmpty().map { it.number.toDouble().let { n -> if (n.isNaN()) -1.0 else n } })
 
-    private suspend fun search(title: String, from: List<String>) = coroutineScope {
-        val gate = Semaphore(8)
+    /** Each source is asked under each name until a title that shares a name turns up. */
+    private suspend fun search(names: List<String>, from: List<String>) = coroutineScope {
+        val gate = Semaphore(3)
         from.map { name ->
             async {
                 gate.withPermit {
@@ -126,8 +148,11 @@ object Doctor {
                         val source = Sources.named(name)!!
                         val parser = Sources.parser(source)
                         val order = parser.availableSortOrders.first()
-                        val hit = parser.getList(0, order, MangaListFilter(query = title)).firstOrNull { Replacement.sameTitle(it.title, title) }
-                        hit?.let { parser.getDetails(it) }
+                        names.take(3).firstNotNullOfOrNull { query ->
+                            parser.getList(0, order, MangaListFilter(query = query)).firstOrNull {
+                                Replacement.shareName(names, Replacement.names(it.title, it.altTitles))
+                            }
+                        }?.let { parser.getDetails(it) }
                     }
                 }
             }
@@ -138,13 +163,19 @@ object Doctor {
     suspend fun propose(checked: Checked, targets: List<String>): Proposal? {
         val entry = checked.entry
         if (checked.health == Health.NO_COVER) {
-            val url = search(entry.title, targets.filter { it != entry.source }).firstNotNullOfOrNull { it.coverUrl } ?: return null
-            return Proposal("another source", null) { store -> store.put(store.get(entry).copy(cover = url)) }
+            val found = search(checked.names, targets.filter { it != entry.source }).firstOrNull { it.coverUrl != null } ?: return null
+            return Proposal(found.source.name, null) { store ->
+                store.put(store.get(entry).copy(cover = found.coverUrl))
+                Log.add("Cover fixed", entry.title, "taken from ${found.source.name}")
+            }
         }
         val current = guarded { details(entry) }?.let(::reach) ?: Reach.of(emptyList())
-        val found = search(entry.title, targets.filter { it != entry.source }).map { it to reach(it) }
+        val found = search(checked.names, targets.filter { it != entry.source }).map { it to reach(it) }
         val target = Replacement.best(found, current) ?: return null
-        return Proposal(target.source.name, reach(target).chapters) { store -> move(store, entry, target) }
+        return Proposal(target.source.name, reach(target).chapters) { store ->
+            move(store, entry, target)
+            Log.add("Moved", entry.title, "to ${target.source.name} as \"${target.title}\", ${reach(target).chapters} chapters")
+        }
     }
 
     /** The new title takes over what the old one had: chapters read (matched by whole number), categories, trackers. */
@@ -159,5 +190,34 @@ object Doctor {
         )
         // The old one stays, marked, so that the phone's file does not bring it back
         store.replace(store.entries.filter { it.key != old.key && it.key != fresh.key } + old.copy(saved = false, moved = true) + fresh)
+    }
+
+    /**
+     * Run while the library is checked for updates: a cover address that has moved is taken from the fresh details, and
+     * a cover that still fails is looked for on other sources under any of the title's names. Returns the entry as it
+     * should now be kept.
+     */
+    suspend fun repairCover(entry: Entry, fresh: org.koitharu.kotatsu.parsers.model.Manga, targets: List<String>): Entry {
+        if (entry.cover != null && coverLoads(entry)) return entry
+        try {
+            fresh.coverUrl?.takeIf { it != entry.cover }?.let { url ->
+                if (coverLoads(entry.copy(cover = url))) {
+                    Log.add("Cover fixed", entry.title, "the source's cover address had changed")
+                    return entry.copy(cover = url)
+                }
+            }
+            val names = Replacement.names(entry.title, fresh.altTitles)
+            val other = search(names, targets.filter { it != entry.source }).firstOrNull { it.coverUrl != null }
+            if (other != null) {
+                Log.add("Cover fixed", entry.title, "taken from ${other.source.name}")
+                return entry.copy(cover = other.coverUrl)
+            }
+            Log.add("Cover not fixed", entry.title, "no cover on its source or on others")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.add("Cover not fixed", entry.title, e.message.orEmpty())
+        }
+        return entry
     }
 }

@@ -49,6 +49,18 @@ object CoverFixer {
     private val tried by lazy {
         Injekt.get<PreferenceStore>().getString(Preference.appStateKey("tachiredo_cover_tried"), "{}")
     }
+    // shortcut: counted per app process, not per update; a process that lives for days gets no more repairs, restart to reset
+    private const val MAX_REPAIRS_PER_RUN = 10
+    private val repairs = java.util.concurrent.atomic.AtomicInteger()
+
+    private fun onLowPower(): Boolean {
+        val context = Injekt.get<Application>()
+        val power = context.getSystemService(android.os.PowerManager::class.java)
+        val battery = context.getSystemService(android.os.BatteryManager::class.java)
+        val charging = battery.isCharging
+        return !charging && (power.isPowerSaveMode || battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) < 25)
+    }
+
     private val serializer = MapSerializer(Long.serializer(), Long.serializer())
 
     private fun attempts(): Map<Long, Long> =
@@ -72,15 +84,15 @@ object CoverFixer {
             if (loads(manga)) return true
             val now = System.currentTimeMillis()
             if (!due(attempts(), manga.id, now)) return false
+            // Opening pages is the costly part: not on a low battery or in battery saver, and only a few per run
+            if (onLowPower() || repairs.get() >= MAX_REPAIRS_PER_RUN) return false
+            repairs.incrementAndGet()
             tried.set(Json.encodeToString(serializer, attempts() + (manga.id to now)))
 
             val source = Injekt.get<SourceManager>().get(manga.source) as? HttpSource ?: return false
             val page = source.getMangaUrl(manga.toSManga())
             val found = withTimeoutOrNull(PAGE_TIMEOUT_MS) { coverFrom(page) }
-            if (found == null) {
-                ActivityLog.add("Cover not fixed", manga.title, "the page showed no cover; tried again in a week")
-                return false
-            }
+            if (found == null) return fromOtherSources(manga)
             val image = URI(page).resolve(found).toString()
             val headers = source.headers.newBuilder().set("Referer", page).build()
             source.client.newCall(GET(image, headers)).awaitSuccess().use { response ->
@@ -98,6 +110,18 @@ object CoverFixer {
             ActivityLog.add("Cover not fixed", manga.title, e.message.orEmpty())
             return false
         }
+    }
+
+    /** The same title, under any of its names, on another source: its cover is taken. */
+    private suspend fun fromOtherSources(manga: Manga): Boolean {
+        val doctor = LibraryDoctor()
+        val proposal = doctor.cover(manga, doctor.searchSources(emptyList()))
+        if (proposal != null && proposal.apply()) {
+            ActivityLog.add("Cover fixed", manga.title, "taken from ${proposal.source}")
+            return true
+        }
+        ActivityLog.add("Cover not fixed", manga.title, "no cover on its page or on other sources; tried again in a week")
+        return false
     }
 
     // The page's own claim of its picture, else the biggest picture that is taller than wide

@@ -47,6 +47,7 @@ fun MangaToolbar(
     onClickEditCategory: (() -> Unit)?,
     onClickRefresh: () -> Unit,
     onClickMigrate: (() -> Unit)?,
+    onClickScanFix: (() -> Unit)?,
     onClickEditNotes: () -> Unit,
     // SY -->
     onClickEditInfo: (() -> Unit)?,
@@ -173,6 +174,14 @@ fun MangaToolbar(
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.action_migrate),
                                 onClick = onClickMigrate,
+                            ),
+                        )
+                    }
+                    if (onClickScanFix != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(tachiyomi.i18n.kmk.KMR.strings.tachiredo_scan_fix_entry),
+                                onClick = onClickScanFix,
                             ),
                         )
                     }

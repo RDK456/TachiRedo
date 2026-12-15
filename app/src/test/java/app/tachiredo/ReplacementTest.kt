@@ -3,6 +3,9 @@ package app.tachiredo
 import app.tachiredo.doctor.Reach
 import app.tachiredo.doctor.Replacement
 import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Test
 
 class ReplacementTest {
@@ -28,5 +31,16 @@ class ReplacementTest {
         Replacement.reaches(chapters(1..1), Reach.of(emptyList())) shouldBe true
         // No numbers to compare: the count decides
         Replacement.reaches(Reach.of(listOf(-1.0, -1.0)), Reach.of(listOf(-1.0, -1.0, -1.0))) shouldBe false
+    }
+
+    @Test
+    fun `a title is found under another of its names`() {
+        val memo = JsonObject(mapOf("altTitles" to JsonArray(listOf(JsonPrimitive("I Am a Tycoon Heir!")))))
+        val mine = Replacement.names("Tycoon's Goddess Contract System", memo)
+        (Replacement.shareName(mine, Replacement.names("I Am a Tycoon Heir!", JsonObject(emptyMap())))) shouldBe true
+        (Replacement.shareName(mine, Replacement.names("Another Series", JsonObject(emptyMap())))) shouldBe false
+        // An alternative of four letters is too common to match on
+        val short = JsonObject(mapOf("altTitles" to JsonArray(listOf(JsonPrimitive("Mage")))))
+        (Replacement.shareName(Replacement.names("A", short), Replacement.names("B", short))) shouldBe false
     }
 }

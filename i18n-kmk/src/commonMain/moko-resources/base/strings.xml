@@ -289,7 +289,11 @@
     <string name="tachiredo_layout_detail">Detail view</string>
     <string name="tachiredo_layout_grid">Feed view</string>
     <string name="tachiredo_layout_list">Feed list</string>
-    <string name="tachiredo_sync_file_new">Create sync file in Drive (no setup)</string>
+    <string name="tachiredo_sync_file_title">Sync file</string>
+    <string name="tachiredo_telegram">Telegram</string>
+    <string name="tachiredo_telegram_token">Telegram bot token</string>
+    <string name="tachiredo_telegram_how">Make a bot with @BotFather in Telegram, paste its token here, then send /start to your bot. The same token on the PC app keeps both in step.</string>
+    <string name="tachiredo_sync_file_new">Create a sync file (in Drive or any folder)</string>
     <string name="tachiredo_sync_file_new_how">No key or sign-in: in the picker choose Drive, then Save. Then tap Sync now.</string>
     <string name="tachiredo_sync_file_old">Use a sync file I already have</string>
     <string name="tachiredo_sync_file_old_how">On a second phone: pick the file the first one made</string>
@@ -327,6 +331,7 @@
     <string name="tachiredo_again">New run</string>
     <string name="tachiredo_log">Log of fixes and tracking</string>
     <string name="tachiredo_log_clear">Clear</string>
+    <string name="tachiredo_scan_fix_entry">Scan and fix this entry</string>
     <string name="tachiredo_log_empty">Nothing yet. Fixed covers, moves to other sources and tracking are listed here.</string>
     <string name="tachiredo_all_fine">Everything works</string>
     <string name="tachiredo_import">Import</string>

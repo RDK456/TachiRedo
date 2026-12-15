@@ -369,6 +369,10 @@ class MangaScreen(
             }.takeIf {
                 successState.manga.favorite /* SY --> */ && successState.manga.source != MERGED_SOURCE_ID /* SY <-- */
             },
+            // TachiRedo: scan and fix this one entry
+            onScanFixClicked = {
+                navigator.push(app.tachiredo.doctor.LibraryDoctorScreen(listOf(successState.manga.id)))
+            }.takeIf { successState.manga.favorite && successState.manga.source != MERGED_SOURCE_ID },
             // SY -->
             previewsRowCount = successState.previewsRowCount,
             onMetadataViewerClicked = {

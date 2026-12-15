@@ -27,6 +27,9 @@ class SyncPreferences(
     // KMK <--
 
     /** The sync file picked in Google Drive or elsewhere. The right to it belongs to this device alone. */
+    // Kept out of backups (and so out of sync): the token is a secret
+    val telegramToken: Preference<String> = preferenceStore.getString(Preference.appStateKey("telegram_token"), "")
+    val telegramChat: Preference<String> = preferenceStore.getString(Preference.appStateKey("telegram_chat"), "")
     val syncFile: Preference<String> = preferenceStore.getString(Preference.appStateKey("sync_file"), "")
 
     val googleDriveAccessToken: Preference<String> = preferenceStore.getString(

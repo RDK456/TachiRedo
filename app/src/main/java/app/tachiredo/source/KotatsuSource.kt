@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -254,6 +255,8 @@ class KotatsuSource(private val source: ParserMangaSource) : HttpSource(), Confi
         out.memo = buildJsonObject {
             put("id", JsonPrimitive(id))
             put("publicUrl", JsonPrimitive(publicUrl))
+            // Other sites name the same title differently: kept so that a replacement can be found by any of them
+            if (altTitles.isNotEmpty()) put("altTitles", JsonArray(altTitles.take(8).map { JsonPrimitive(it) }))
         }
     }
 

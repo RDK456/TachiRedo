@@ -143,7 +143,7 @@ class LibraryDoctor {
      * exactly that name with chapters.
      */
     suspend fun add(title: String, targets: List<CatalogueSource>): Manga? {
-        val found = search(title, targets) { source, result ->
+        val found = search(listOf(title), listOf(title), targets) { source, result ->
             val local = toLocal(result.toDomainManga(source.id))
             update(local, fetchDetails = true, fetchChapters = true).getOrThrow()
             local to reach(local.id)
@@ -157,7 +157,8 @@ class LibraryDoctor {
      * the rest go along, as in any migration.
      */
     private suspend fun move(manga: Manga, targets: List<CatalogueSource>): Proposal? {
-        val found = search(manga.ogTitle, targets.filter { it.id != manga.source }) { source, result ->
+        val names = Replacement.names(manga.ogTitle, manga.memo)
+        val found = search(names.take(3), names, targets.filter { it.id != manga.source }) { source, result ->
             val local = toLocal(result.toDomainManga(source.id))
             update(local, fetchChapters = true).getOrThrow()
             val reach = reach(local.id)
@@ -168,11 +169,15 @@ class LibraryDoctor {
     }
 
     /** For an entry that reads fine but has no picture: the cover the same title has elsewhere. */
-    private suspend fun cover(manga: Manga, targets: List<CatalogueSource>): Proposal? {
+    suspend fun cover(manga: Manga, targets: List<CatalogueSource>): Proposal? {
+        val names = Replacement.names(manga.ogTitle, manga.memo)
         for (source in targets.filterIsInstance<HttpSource>().filter { it.id != manga.source }) {
             val url = guarded {
-                source.getSearchManga(1, manga.ogTitle, source.getFilterList()).mangas
-                    .firstOrNull { Replacement.sameTitle(it.title, manga.ogTitle) }?.thumbnail_url
+                names.take(3).firstNotNullOfOrNull { query ->
+                    source.getSearchManga(1, query, source.getFilterList()).mangas
+                        .firstOrNull { Replacement.shareName(names, Replacement.names(it.title, it.memo)) && it.thumbnail_url != null }
+                        ?.thumbnail_url
+                }
             } ?: continue
             return Proposal(source.name, null) {
                 guarded {
@@ -186,8 +191,10 @@ class LibraryDoctor {
         return null
     }
 
+    /** Asks each source under each of [queries] until a title that shares a name with [names] turns up. */
     private suspend fun <T> search(
-        title: String,
+        queries: List<String>,
+        names: List<String>,
         targets: List<CatalogueSource>,
         load: suspend (CatalogueSource, eu.kanade.tachiyomi.source.model.SManga) -> Pair<T, Reach>,
     ): List<Pair<T, Reach>> = coroutineScope {
@@ -196,9 +203,10 @@ class LibraryDoctor {
             async {
                 at.withPermit {
                     guarded {
-                        source.getSearchManga(1, title, source.getFilterList()).mangas
-                            .firstOrNull { Replacement.sameTitle(it.title, title) }
-                            ?.let { load(source, it) }
+                        queries.firstNotNullOfOrNull { query ->
+                            source.getSearchManga(1, query, source.getFilterList()).mangas
+                                .firstOrNull { Replacement.shareName(names, Replacement.names(it.title, it.memo)) }
+                        }?.let { load(source, it) }
                     }
                 }
             }
@@ -217,7 +225,7 @@ class LibraryDoctor {
     }
 
     private companion object {
-        const val PARALLEL_SOURCES = 8
+        const val PARALLEL_SOURCES = 3
         const val SEARCHED = 10
         const val TIMEOUT_MS = 30_000L
     }

@@ -65,31 +65,33 @@ Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not
 - 🟡 High refresh rate, off in battery saver
 - 🟡 In-app updates: stable or beta
 
-## Added 15 Dec 2026 (beta.4 and beta.5)
+## Added 15 Dec 2026 (beta.4 to beta.6)
 - ✅ Reading time estimate (was already there)
 - ✅ Ignore SSL errors option (Settings → Advanced)
 - ✅ Press back twice to leave, incognito for 18+ (Settings → Security)
 - ✅ No tracking for 18+ titles (Settings → Tracking)
 - ✅ Daily suggestion notification and excluded genres (Explore → settings)
-- ✅ Android 7 support (not tried on an Android 7 device)
-- ✅ Drive: one sign-in, then automatic sync (needs a Google key in the build)
+- ❌ Android 7: dropped in beta.6, it broke installed extensions (needs Android 8)
+- ✅ Telegram sync on phone and PC: your own bot, its pinned file (not tried against a real bot)
+- ✅ Cover repair on library update (web view, then other sources and other names), log of fixes and tracking, on phone and PC
+- ✅ Lighter on battery: cover repair skipped on low battery or battery saver (10 per run), scans run 3 at a time
+- ✅ Scan and fix this entry, from the entry menu and the PC page
+- ⏸ Drive sign-in: hidden for now (sync file stays)
 
 - ✅ Animated Home: glowing turning carousel, gliding covers, springy taps
 - ✅ PC app (first version): sources, search, library, reader, import of the phone's sync file
 
 ## Left
-- ❌ Google key for the build, so Drive sign-in works (the Drive sync file needs none)
 - ❌ PC: browser-check sources, text novels, tracker status/score, removals written back
 - ❌ Motion on the Library and detail screens
 - ❌ Its own sync server (use Drive, WebDAV or SyncYomi)
-- ❌ Android 6 (the interface toolkit needs Android 7)
 
 ### Left out on purpose
 - Community ratings and comments (your choice)
 - Tadami: anime, video, achievements, novel fonts (your choice)
 
 ## To test on your phone
-1. Drive: More → Settings → Data and storage → Sync → Google Drive → Create sync file → Sync now.
+1. Telegram: make a bot with @BotFather, send it /start, then More → Settings → Data and storage → Sync → Telegram → paste the token → Sync now. Same token on the PC (Settings).
 2. Tracker sign-ins: Settings → Tracking.
 3. Telegram backup connect.
 4. Battery and smoothness.

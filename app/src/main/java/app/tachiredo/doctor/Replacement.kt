@@ -13,6 +13,22 @@ data class Reach(val chapters: Int, val numbers: Set<Int>, val latest: Double?) 
 
 object Replacement {
 
+    /** The names a title goes by: its own, and the alternatives its source listed (stored in the entry's memo). */
+    fun names(title: String, memo: kotlinx.serialization.json.JsonObject): List<String> {
+        val alternatives = (memo["altTitles"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+            .mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        return (listOf(title) + alternatives).distinctBy(::key).filter { key(it).isNotEmpty() }
+    }
+
+    /**
+     * Whether two names lists have a name in common. A title's own name may be short; an alternative name must have
+     * five letters or digits, since "Hero" or "Wolf" on its own names a hundred different series.
+     */
+    fun shareName(a: List<String>, b: List<String>): Boolean {
+        fun keys(all: List<String>) = all.mapIndexedNotNull { i, n -> key(n).takeIf { i == 0 || it.length >= 5 } }.toSet()
+        return keys(a).any { it in keys(b) }
+    }
+
     /** Spaces, punctuation and case differ between sites; letters and digits do not. */
     fun sameTitle(a: String, b: String): Boolean = key(a).let { it.isNotEmpty() && it == key(b) }
 
