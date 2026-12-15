@@ -212,7 +212,7 @@ class LibraryDoctor {
             results.firstOrNull { Replacement.shareName(names, Replacement.names(it.title, it.memo)) }?.let { return it }
             if (n < 2) {
                 for (candidate in results.take(3)) {
-                    val details = runCatching { source.getMangaDetails(candidate) }.getOrNull() ?: continue
+                    val details = runCatching { source.getMangaUpdate(candidate, emptyList(), fetchDetails = true, fetchChapters = false).manga }.getOrNull() ?: continue
                     if (Replacement.shareName(names, Replacement.names(candidate.title, details.memo))) {
                         return candidate.also { it.thumbnail_url = it.thumbnail_url ?: details.thumbnail_url }
                     }
