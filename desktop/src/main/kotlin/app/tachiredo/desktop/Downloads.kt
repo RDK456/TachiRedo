@@ -17,7 +17,7 @@ object Downloads {
     /** Chapter url to progress text, for the ones being saved now. */
     val busy = mutableStateMapOf<String, String>()
 
-    private fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+    internal fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
 
     fun folder(entry: Entry, chapter: MangaChapter) =
         File(Store.dataDir(), "downloads/${safe(entry.source)}/${safe(entry.url)}/${safe(chapter.url)}")

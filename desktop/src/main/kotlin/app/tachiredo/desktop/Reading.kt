@@ -32,6 +32,9 @@ object Reading {
     private var modeState by mutableStateOf(load().getOrNull(0)?.let { n -> ReadingMode.entries.firstOrNull { it.name == n } } ?: ReadingMode.WEBTOON)
     private var widthState by mutableStateOf(load().getOrNull(1)?.toIntOrNull()?.coerceIn(400, 1600) ?: 800)
 
+    /** Reading without leaving a trace in history or read marks. */
+    var incognito by mutableStateOf(false)
+
     var mode: ReadingMode
         get() = modeState
         set(value) { modeState = value; save() }

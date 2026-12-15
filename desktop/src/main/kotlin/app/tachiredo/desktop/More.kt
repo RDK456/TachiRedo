@@ -1,0 +1,192 @@
+package app.tachiredo.desktop
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import org.koitharu.kotatsu.parsers.model.ContentType
+import org.koitharu.kotatsu.parsers.model.MangaListFilter
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+
+/** What the saved chapters take up, one line per title, with a way to delete them. */
+@Composable
+internal fun DownloadsPage(store: Store) {
+    var refresh by remember { mutableStateOf(0) }
+    val groups = remember(refresh, Downloads.busy.size) {
+        val root = File(Store.dataDir(), "downloads")
+        root.listFiles().orEmpty().flatMap { src -> src.listFiles().orEmpty().map { src to it } }.map { (src, title) ->
+            val entry = store.entries.firstOrNull { Downloads.safe(it.source) == src.name && Downloads.safe(it.url) == title.name }
+            val chapters = title.listFiles().orEmpty().count { File(it, "done").exists() }
+            Triple(entry?.title ?: title.name, title, chapters to title.walkTopDown().filter { it.isFile }.sumOf { it.length() })
+        }.sortedBy { it.first.lowercase() }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Section(Icons.Rounded.Download, "Downloads") {
+                OutlinedButton(enabled = groups.isNotEmpty(), onClick = { File(Store.dataDir(), "downloads").deleteRecursively(); refresh++ }) { Label("Delete all", Icons.Rounded.Delete) }
+            }
+        }
+        item {
+            Text(
+                "${groups.sumOf { it.third.first }} chapters, ${"%.1f".format(groups.sumOf { it.third.second } / 1_048_576.0)} MB. In progress: ${Downloads.busy.size}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (groups.isEmpty()) item { Text("Nothing saved yet. Use the save icon on a chapter, or Download unread on a title.") }
+        items(groups, key = { it.second.path }) { (name, folder, size) ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(name, maxLines = 1)
+                    Text("${size.first} chapters · ${"%.1f".format(size.second / 1_048_576.0)} MB", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Tip("Delete") { IconButton(onClick = { folder.deleteRecursively(); refresh++ }) { Icon(Icons.Rounded.Delete, "Delete") } }
+            }
+        }
+    }
+}
+
+/** Numbers about the library and reading, plus the library backup and the private-reading switch. */
+@Composable
+internal fun StatsCard(store: Store) {
+    val saved = store.entries.filter { it.saved }
+    val top = taste(saved.map { it.genres }, 5)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Section(Icons.Rounded.Insights, "Statistics")
+        Text("${saved.size} titles · ${saved.sumOf { it.read.size }} chapters read · ${saved.count { it.lastReadAt > 0 }} started · ${saved.count { it.bookmarks.isNotEmpty() }} with bookmarks")
+        if (top.isNotEmpty()) Text("Favourite genres: " + top.entries.joinToString { "${it.key} ${(it.value * 100).toInt()}%" }, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun PrivacyCard() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Icons.Rounded.VisibilityOff, null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text("Incognito reading")
+            Text("Chapters opened are not added to history or marked read.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(Reading.incognito, { Reading.incognito = it })
+    }
+}
+
+@Composable
+internal fun BackupCard(store: Store) {
+    var message by remember { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section(Icons.Rounded.Save, "Backup")
+        Text("Saves the library, read marks, bookmarks and notes of this PC to a file, and brings them back.", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = {
+                val dialog = FileDialog(null as Frame?, "Save the backup as", FileDialog.SAVE).apply { file = "tachiredo-backup.json"; isVisible = true }
+                val target = File(dialog.directory ?: return@Button, dialog.file ?: return@Button)
+                message = runCatching {
+                    target.writeText(Json.encodeToString(ListSerializer(Entry.serializer()), store.entries))
+                    "Saved ${store.entries.size} titles"
+                }.getOrElse { "Could not save: ${it.message}" }
+            }) { Label("Save backup", Icons.Rounded.Save) }
+            OutlinedButton(onClick = {
+                val dialog = FileDialog(null as Frame?, "Pick a backup", FileDialog.LOAD).apply { isVisible = true }
+                val source = File(dialog.directory ?: return@OutlinedButton, dialog.file ?: return@OutlinedButton)
+                message = runCatching {
+                    val back = Json { ignoreUnknownKeys = true }.decodeFromString(ListSerializer(Entry.serializer()), source.readText())
+                    // What is in the backup wins for the titles it holds; the rest stays
+                    store.replace(store.entries.filter { e -> back.none { it.key == e.key } } + back)
+                    "Restored ${back.size} titles"
+                }.getOrElse { "Could not restore: ${it.message}" }
+            }) { Label("Restore backup", Icons.Rounded.Download) }
+            message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** One search across many sources: each answers in its own row. */
+@Composable
+internal fun GlobalSearch(open: (Entry) -> Unit, english: Boolean, adult: Boolean) {
+    var text by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    var results by remember { mutableStateOf<List<Pair<String, List<Entry>>>?>(null) }
+    var running by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(text, { text = it }, placeholder = { Text("Search every source") }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Language, null) }, modifier = Modifier.width(420.dp))
+            Button(enabled = !running && text.isNotBlank(), onClick = {
+                query = text.trim()
+                running = true
+                scope.launch {
+                    results = withContext(Dispatchers.IO) { searchAll(query, english, adult) }
+                    running = false
+                }
+            }) { Label("Search") }
+            if (running) CircularProgressIndicator(Modifier.width(24.dp))
+        }
+        results?.let { rows ->
+            if (rows.isEmpty()) Text("Nothing found for \"$query\".")
+            rows.forEach { (source, found) ->
+                Shelf(Icons.Rounded.Language, source) {
+                    items(found, key = { it.key }) { androidx.compose.foundation.layout.Box(Modifier.width(150.dp)) { PlainCover(it) { open(it) } } }
+                }
+            }
+        }
+    }
+}
+
+private suspend fun searchAll(query: String, english: Boolean, adult: Boolean): List<Pair<String, List<Entry>>> = coroutineScope {
+    val gate = Semaphore(4)
+    Sources.all.filter { (!english || it.locale == "en") && (adult || it.contentType != ContentType.HENTAI) }.map { source ->
+        async {
+            gate.withPermit {
+                runCatching {
+                    withTimeoutOrNull(15_000) {
+                        val parser = Sources.parser(source)
+                        parser.getList(0, parser.availableSortOrders.first(), MangaListFilter(query = query)).take(12).map { it.toEntry() }
+                    }
+                }.getOrNull().orEmpty().let { source.title to it }
+            }
+        }
+    }.awaitAll().filter { it.second.isNotEmpty() }
+}

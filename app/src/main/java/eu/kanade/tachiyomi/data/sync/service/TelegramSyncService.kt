@@ -72,8 +72,10 @@ class TelegramSyncService(
         client.newCall(request).execute().use { response ->
             val reply = Json.parseToJsonElement(response.body.string()).jsonObject
             if (reply["ok"]?.jsonPrimitive?.contentOrNull != "true") {
-                throw IllegalStateException((reply["description"]?.jsonPrimitive?.contentOrNull ?: "Telegram refused ($method)") +
-                        if (reply["error_code"]?.jsonPrimitive?.contentOrNull == "401") " (the bot token is wrong: copy it again from @BotFather)" else "")
+                throw IllegalStateException(
+                    (reply["description"]?.jsonPrimitive?.contentOrNull ?: "Telegram refused ($method)") +
+                        if (reply["error_code"]?.jsonPrimitive?.contentOrNull == "401") " (the bot token is wrong: copy it again from @BotFather)" else "",
+                )
             }
             return reply
         }

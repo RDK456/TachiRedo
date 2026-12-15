@@ -65,7 +65,7 @@ Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not
 - 🟡 High refresh rate, off in battery saver
 - 🟡 In-app updates: stable or beta
 
-## Added 15 Dec 2026 (beta.4 to beta.6)
+## Added 15 Dec 2026 (beta.4 to beta.7)
 - ✅ Reading time estimate (was already there)
 - ✅ Ignore SSL errors option (Settings → Advanced)
 - ✅ Press back twice to leave, incognito for 18+ (Settings → Security)
@@ -75,6 +75,8 @@ Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not
 - ✅ Telegram sync on phone and PC: your own bot, its pinned file (not tried against a real bot)
 - ✅ Cover repair on library update (web view, then other sources and other names), log of fixes and tracking, on phone and PC
 - ✅ Lighter on battery: cover repair skipped on low battery or battery saver (10 per run), scans run 3 at a time
+- ✅ PC redesign: dark reader look, icon rail, Home shelves (continue, because you read, recommended, popular), reader modes, title page tools (read marks, bookmarks, notes, sort, filter), library sort / filter / size / select several, downloads page, global search, Latest, statistics, backup, incognito (not run end to end)
+- ❌ PC: ComicK / MangaBaka / Hardcover / Bangumi / Kavita trackers, WebDAV / SyncYomi, app lock, themes
 - ✅ Scan and fix this entry, from the entry menu and the PC page
 - ⏸ Drive sign-in: hidden for now (sync file stays)
 

@@ -69,6 +69,11 @@ import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
@@ -166,6 +171,7 @@ sealed interface Page {
     data object Settings : Page
     data object Doctor : Page
     data object Log : Page
+    data object Downloads : Page
     data class Details(val entry: Entry) : Page
     data class Reader(val entry: Entry, val chapters: List<MangaChapter>, val index: Int) : Page
 }
@@ -178,7 +184,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.1-beta.6", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.6/TachiRedo-v0.0.1-beta.6-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.1-beta.7", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -272,6 +278,7 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit) {
                         Page.Settings -> SettingsPage(store)
                         Page.Doctor -> DoctorPage(store, stack)
                         Page.Log -> LogPage()
+                        Page.Downloads -> DownloadsPage(store)
                         is Page.Details -> DetailsPage(store, shown.entry, this@AnimatedContent, back) { chapters, index ->
                             stack.add(Page.Reader(shown.entry, chapters, index))
                         }
@@ -501,7 +508,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
 }
 
 @Composable
-private fun PlainCover(entry: Entry, onClick: () -> Unit) {
+internal fun PlainCover(entry: Entry, onClick: () -> Unit) {
     Box(Modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
         Picture(entry.cover, entry.source, Modifier.fillMaxSize())
         Text(
@@ -603,6 +610,7 @@ private fun SharedTransitionScope.BrowsePage(visibility: AnimatedVisibilityScope
                 FilterChip(english, { english = !english }, { Text("English only") })
                 FilterChip(adult, { adult = !adult }, { Text("Show 18+") })
             }
+            GlobalSearch(open, english, adult)
             val shown = Sources.all.filter {
                 (!english || it.locale == "en") &&
                     (adult || it.contentType != ContentType.HENTAI) &&
@@ -633,10 +641,15 @@ private fun SharedTransitionScope.BrowsePage(visibility: AnimatedVisibilityScope
             OutlinedTextField(text, { text = it }, placeholder = { Label("Search") }, singleLine = true)
             Button(onClick = { query = text.trim() }) { Label("Search") }
         }
-        Load(source.name, query, block = {
+        var latest by remember(source.name) { mutableStateOf(false) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!latest, { latest = false }, { Text("Popular") }, leadingIcon = { Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(18.dp)) })
+            FilterChip(latest, { latest = true }, { Text("Latest") }, leadingIcon = { Icon(Icons.Rounded.NewReleases, null, Modifier.size(18.dp)) })
+        }
+        Load(source.name, query, latest, block = {
             val parser = Sources.parser(source)
             val orders = parser.availableSortOrders
-            val wanted = if (query.isEmpty()) SortOrder.POPULARITY else SortOrder.RELEVANCE
+            val wanted = if (query.isNotEmpty()) SortOrder.RELEVANCE else if (latest) SortOrder.UPDATED else SortOrder.POPULARITY
             val filter = if (query.isEmpty()) MangaListFilter.EMPTY else MangaListFilter(query = query)
             parser.getList(0, wanted.takeIf { it in orders } ?: orders.first(), filter)
         }) { found: List<Manga> ->
@@ -886,6 +899,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
         }) { (saved, pages) ->
             val count = saved?.size ?: pages.size
             LaunchedEffect(chapter.url) {
+                if (Reading.incognito) return@LaunchedEffect
                 val current = store.get(page.entry)
                 store.put(current.copy(lastChapter = chapter.url, lastReadAt = System.currentTimeMillis()))
             }
@@ -895,7 +909,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
             // Read once the end has been reached: scrolled to, or the last page turned to
             val atEnd = if (paged) shown >= count - 1 else list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == count
             LaunchedEffect(atEnd) {
-                if (atEnd && count > 0) {
+                if (atEnd && count > 0 && !Reading.incognito) {
                     delay(1_000)
                     val current = store.get(page.entry)
                     store.put(current.copy(read = current.read + chapter.url))
@@ -979,6 +993,7 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
     val show = rememberSaved("All")
     var size by remember { mutableStateOf(160f) }
     var sortMenu by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<Set<String>?>(null) }
     val library = store.entries.filter {
         it.saved && it.title.contains(query, ignoreCase = true) && (category == null || category in it.categories) &&
             when (show.value) {
@@ -1008,6 +1023,11 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
                     }
                 }
             }
+            Tip("Select several titles") {
+                IconButton(onClick = { picked = if (picked == null) emptySet() else null }) {
+                    Icon(if (picked == null) Icons.Rounded.Checklist else Icons.Rounded.Close, "Select")
+                }
+            }
             Tip("Cover size") { Slider(size, { size = it }, valueRange = 110f..260f, modifier = Modifier.width(110.dp)) }
             OutlinedButton(onClick = { stack.add(Page.Doctor) }) { Label("Scan and fix") }
             OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search library") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, shape = RoundedCornerShape(24.dp))
@@ -1019,6 +1039,18 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
             if (names.isNotEmpty()) {
                 item { FilterChip(category == null, { category = null }, { Text("All categories") }) }
                 items(names) { FilterChip(category == it, { category = if (category == it) null else it }, { Text(it) }) }
+            }
+        }
+        picked?.let { now ->
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("${now.size} selected", Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    TextButton(onClick = { picked = library.map { it.key }.toSet() }) { Label("Select all", Icons.Rounded.SelectAll) }
+                    TextButton(enabled = now.isNotEmpty(), onClick = {
+                        store.replace(store.entries.map { if (it.key in now) it.copy(saved = false) else it })
+                        picked = null
+                    }) { Label("Remove from library", Icons.Rounded.Delete) }
+                }
             }
         }
         if (library.isEmpty()) {
@@ -1037,7 +1069,10 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             itemsIndexed(library, key = { _, it -> it.key }) { index, it ->
-                Cover(it, visibility, index = index, badge = it.read.size.takeIf { n -> n > 0 }?.toString()) { open(it) }
+                val chosen = picked?.contains(it.key) == true
+                Cover(it, visibility, index = index, badge = if (chosen) "Selected" else it.read.size.takeIf { n -> n > 0 }?.toString()) {
+                    if (picked == null) open(it) else picked = picked!!.let { now -> if (it.key in now) now - it.key else now + it.key }
+                }
             }
         }
     }
@@ -1171,6 +1206,9 @@ private fun TrackDialog(tracker: Tracker, entry: Entry, close: () -> Unit, bind:
 private fun SettingsPage(store: Store) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Heading("Settings") }
+        item { StatsCard(store) }
+        item { PrivacyCard() }
+        item { BackupCard(store) }
         item { TelegramCard() }
         item { UpdateCard() }
         items(allTrackers, key = { it.name }) { TrackerCard(it) }
