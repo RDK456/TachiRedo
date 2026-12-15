@@ -22,3 +22,6 @@ local.properties
 *.jks
 app/standard/preview/*
 /app/src/main/assets/client_secrets.json
+
+# Google Drive sign-in key built into a release (never committed)
+/desktop/src/main/resources/google-key.json

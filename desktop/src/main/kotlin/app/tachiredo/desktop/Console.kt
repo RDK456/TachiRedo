@@ -118,7 +118,9 @@ internal fun TopBar(page: Page, go: (Page) -> Unit, fullscreen: () -> Unit) {
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (LocalCompact.current) 0.dp else 6.dp, Alignment.CenterHorizontally)) {
             val compact = LocalCompact.current
-            tabs.forEach { (target, icon, name) -> Tab(page == target, icon, name, compact) { go(target) } }
+            tabs.filter { (target, _, _) ->
+                !(target == Page.Updates && Options["hide_updates", "off"] == "on") && !(target == Page.History && Options["hide_history", "off"] == "on")
+            }.forEach { (target, icon, name) -> Tab(page == target, icon, if (Options["tab_labels", "on"] == "on") name else "", compact) { go(target) } }
         }
         Tip("Full screen (F11)") {
             IconButton(onClick = fullscreen) { Icon(Icons.Rounded.Fullscreen, "Full screen", tint = MaterialTheme.colorScheme.onSurfaceVariant) }

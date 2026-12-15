@@ -22,6 +22,9 @@ object Downloads {
     fun folder(entry: Entry, chapter: MangaChapter) =
         File(Store.dataDir(), "downloads/${safe(entry.source)}/${safe(entry.url)}/${safe(chapter.url)}")
 
+    /** Deletes the saved pictures of one chapter. */
+    fun remove(entry: Entry, chapter: MangaChapter) { runCatching { folder(entry, chapter).deleteRecursively() } }
+
     fun has(entry: Entry, chapter: MangaChapter) = File(folder(entry, chapter), "done").exists()
 
     /** The saved pictures as file addresses in reading order, or null when the chapter is not saved. */

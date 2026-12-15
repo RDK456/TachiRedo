@@ -77,6 +77,7 @@ internal fun ReaderOptionsCard() {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         OptionChoice("Reader background", "readerbg", "black", listOf("black" to "Black", "gray" to "Dark gray", "white" to "White"))
         OptionToggle("Page counter", "Show \"3 / 20\" over the page.", "pagecount", "on")
+        OptionToggle("Swap the tap sides", "Left tap goes forward and right tap goes back.", "tap_invert")
     }
 }
 
@@ -87,4 +88,27 @@ internal fun AdvancedOptionsCard() {
         Text(Store.dataDir().path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(onClick = { Options.reset() }) { Label("Reset these options", Icons.Rounded.Info) }
     }
+}
+
+@Composable
+internal fun InterfaceOptionsCard() {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OptionToggle("Tab labels", "Show the name next to each tab icon.", "tab_labels", "on")
+        OptionToggle("Hide the Updates tab", "Updates stay reachable from Home.", "hide_updates")
+        OptionToggle("Hide the History tab", "History stays reachable from Home.", "hide_history")
+        OptionToggle("Confirm before closing", "Ask once before the app closes.", "confirm_exit")
+    }
+}
+
+@Composable
+internal fun BrowseOptionsCard() {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OptionToggle("English sources only", "The default for the Browse list.", "english_only", "on")
+        OptionToggle("Show 18+ sources", "The default for the Browse list.", "show_adult")
+    }
+}
+
+@Composable
+internal fun DeleteOptionCard() {
+    OptionToggle("Delete a saved chapter after reading it", "Frees the space once the chapter is read.", "delete_after_read")
 }

@@ -113,6 +113,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
             SettingsSection.APPEARANCE -> {
                 item { Group("Theme") { AppearanceCard() } }
                 item { Group("Size and background") { LookCard() } }
+                item { Group("Top bar and window") { InterfaceOptionsCard() } }
                 item { Group("Window") { DisplayCard() } }
             }
             SettingsSection.LIBRARY -> {
@@ -138,6 +139,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
             }
             SettingsSection.DOWNLOADS -> {
                 item { Group("Automatic") { AutoDownloadCard() } }
+                item { Group("Delete chapters") { DeleteOptionCard() } }
                 item { Group("Saved chapters") { Pref(Icons.Rounded.Download, "Saved on this PC", "Open the Downloads page") { go(Page.Downloads) } } }
             }
             SettingsSection.TRACKING -> {
@@ -149,6 +151,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
                 }
             }
             SettingsSection.BROWSE -> {
+                item { Group("Browse list") { BrowseOptionsCard() } }
                 item { Group("Extensions") { Pref(Icons.Rounded.Explore, "Extensions", "Engine ${Engine.summary.lowercase()}; add repositories, install extensions") { SettingsNav.path.add("Extensions") } } }
                 item {
                     Group("Sources") {

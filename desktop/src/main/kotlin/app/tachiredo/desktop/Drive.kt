@@ -49,14 +49,18 @@ object Drive {
         get() = choiceFile.takeIf { it.exists() }?.readText()?.trim().takeIf { it == "drive" } ?: "telegram"
         set(v) { dir.mkdirs(); choiceFile.writeText(v) }
 
-    val hasKey get() = keyFile.exists()
+    /** A key built into this app (the way the phone build carries one), used when none was loaded by hand. */
+    private fun bundled() = Drive::class.java.getResourceAsStream("/google-key.json")?.use { it.readBytes().toString(Charsets.UTF_8) }
+    private fun keyText() = if (keyFile.exists()) keyFile.readText() else bundled()
+
+    val hasKey get() = keyFile.exists() || bundled() != null
     val signedIn get() = tokenFile.exists() && tokenFile.readText().isNotBlank()
 
     private class Key(val id: String, val secret: String)
 
     private fun key(): Key {
-        check(hasKey) { "Load your Google key file first." }
-        val o = json.parseToJsonElement(keyFile.readText()).jsonObject["installed"]?.jsonObject ?: error("That is not a Desktop app key.")
+        val text = keyText() ?: error("Load your Google key file first.")
+        val o = json.parseToJsonElement(text).jsonObject["installed"]?.jsonObject ?: error("That is not a Desktop app key.")
         return Key(o["client_id"]!!.jsonPrimitive.content, o["client_secret"]!!.jsonPrimitive.content)
     }
 

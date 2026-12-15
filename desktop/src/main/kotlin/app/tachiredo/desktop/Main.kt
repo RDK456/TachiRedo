@@ -229,11 +229,12 @@ fun main(args: Array<String>) {
         }
         val windowState = rememberWindowState(size = DpSize(1280.dp, 840.dp))
         val startedOn = remember { Display.monitor }
+        var askExit by remember { mutableStateOf(false) }
         fun toggleFullscreen() {
             windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
         }
         Window(
-            onCloseRequest = ::exitApplication,
+            onCloseRequest = { if (Options["confirm_exit", "off"] == "on") askExit = true else exitApplication() },
             title = "TachiRedo",
             icon = androidx.compose.ui.res.painterResource("icon.png"),
             state = windowState,
@@ -266,6 +267,12 @@ fun main(args: Array<String>) {
             val density = androidx.compose.ui.platform.LocalDensity.current
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * Options.scale, density.fontScale)) {
             MaterialTheme(colorScheme = Accent.scheme(), typography = typography) {
+            if (askExit) androidx.compose.material3.AlertDialog(
+                onDismissRequest = { askExit = false },
+                title = { androidx.compose.material3.Text("Close TachiRedo?") },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = ::exitApplication) { androidx.compose.material3.Text("Close") } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { askExit = false }) { androidx.compose.material3.Text("Stay") } },
+            )
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalCompact provides (maxWidth < 1180.dp), LocalPortrait provides (maxHeight > maxWidth)) {
                         Surface(Modifier.fillMaxSize()) { if (Lock.open) App(store, stack, ::back) { toggleFullscreen() } else LockScreen() }
@@ -701,8 +708,8 @@ private fun SharedTransitionScope.BrowsePage(visibility: AnimatedVisibilityScope
     LaunchedEffect(Unit) { if (Suwayomi.sources.isEmpty()) runCatching { Suwayomi.loadSources() } }
     if (source == null && server == null) {
         Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            var english by remember { mutableStateOf(true) }
-            var adult by remember { mutableStateOf(false) }
+            var english by remember { mutableStateOf(Options["english_only", "on"] == "on") }
+            var adult by remember { mutableStateOf(Options["show_adult", "off"] == "on") }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Heading("Sources")
                 Box(Modifier.weight(1f))
@@ -1028,6 +1035,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     delay(1_000)
                     val current = store.get(page.entry)
                     store.put(current.copy(read = current.read + chapter.url))
+                    if (Options["delete_after_read", "off"] == "on") Downloads.remove(page.entry, chapter)
                     AutoSync.kick()
                     if (chapter.number >= 1f) {
                         allTrackers.filter { it.signedIn }.forEach { t ->
@@ -1096,8 +1104,8 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                         }
                     }
                     Row(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl) 1 else -1) })
-                        Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl) -1 else 1) })
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl != (Options["tap_invert", "off"] == "on")) 1 else -1) })
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl != (Options["tap_invert", "off"] == "on")) -1 else 1) })
                     }
                     if (Options.pageCount) Text("${shown + 1} / $count", Modifier.align(Alignment.BottomCenter).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
                 }
