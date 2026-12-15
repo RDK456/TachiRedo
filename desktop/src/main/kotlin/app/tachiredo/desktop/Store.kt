@@ -31,6 +31,9 @@ data class Entry(
     /** From the phone's file: its category names and tracker entries. Shown here, changed on the phone. */
     val categories: Set<String> = emptySet(),
     val tracks: List<Track> = emptyList(),
+    val genres: Set<String> = emptySet(),
+    /** The AniList title this one is tracked as here, 0 for none. */
+    val aniId: Long = 0,
 ) {
     val key get() = "$source|$url"
 }
@@ -96,6 +99,7 @@ data class SyncManga(
     @ProtoNumber(1) val source: Long,
     @ProtoNumber(2) val url: String,
     @ProtoNumber(3) val title: String = "",
+    @ProtoNumber(7) val genres: List<String> = emptyList(),
     @ProtoNumber(9) val cover: String? = null,
     @ProtoNumber(16) val chapters: List<SyncChapter> = emptyList(),
     @ProtoNumber(17) val categories: List<Long> = emptyList(),
@@ -137,6 +141,7 @@ fun importBackup(
             cover = known.cover ?: manga.cover,
             // Read anywhere is read
             read = known.read + manga.chapters.filter { it.read }.map { it.url },
+            genres = manga.genres.toSet(),
             categories = manga.categories.mapNotNull { categoryNames[it] }.toSet(),
             tracks = manga.tracking.map {
                 Track(trackers[it.syncId] ?: "Tracker ${it.syncId}", it.title, it.progress, it.total, it.score, statuses[it.status] ?: "", it.url)

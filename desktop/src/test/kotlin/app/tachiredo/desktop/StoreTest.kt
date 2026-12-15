@@ -92,4 +92,25 @@ class StoreTest {
         assertEquals(setOf("Favourites"), e.categories)
         assertEquals(listOf("AniList", "Reading", 12f), e.tracks.map { listOf(it.tracker, it.status, it.progress) }.single())
     }
+
+    @Test
+    fun `token is found in a pasted address or on its own`() {
+        val token = "a".repeat(50)
+        assertEquals(token, AniList.tokenFrom("https://x/y#access_token=$token&token_type=Bearer&expires_in=1"))
+        assertEquals(token, AniList.tokenFrom("  $token "))
+        assertEquals(null, AniList.tokenFrom("https://anilist.co/nothing"))
+    }
+
+    @Test
+    fun `explore puts the taste first, skips owned titles and caps one source`() {
+        val taste = taste(listOf(setOf("Action"), setOf("action", "Romance")))
+        assertEquals(1.0, taste["action"])
+        val found = listOf(
+            Entry("S", "/1", "Owned") to setOf("Action"),
+            Entry("S", "/2", "Plain") to setOf("Comedy"),
+            Entry("S", "/3", "Match") to setOf("Action"),
+        )
+        assertEquals(listOf("Match", "Plain"), rank(found, taste, setOf("owned")).map { it.title })
+        assertEquals(listOf("Match"), rank(found, taste, setOf("owned"), perSource = 1).map { it.title })
+    }
 }

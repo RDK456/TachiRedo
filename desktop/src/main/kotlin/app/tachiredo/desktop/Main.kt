@@ -18,6 +18,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.DateRange
@@ -129,6 +131,8 @@ sealed interface Page {
     data object Library : Page
     data object Updates : Page
     data object History : Page
+    data object Explore : Page
+    data object Settings : Page
     data class Details(val entry: Entry) : Page
     data class Reader(val entry: Entry, val chapters: List<MangaChapter>, val index: Int) : Page
 }
@@ -188,6 +192,8 @@ private fun check(name: String) = runBlocking {
     val entry = manga.toEntry()
     Downloads.save(entry, chapters.first())
     println("saved: ${Downloads.files(entry, chapters.first())?.size} pictures")
+    val picks = suggestions(listOf(entry.copy(saved = true, genres = setOf("Action", "Romance"))), emptySet())
+    println("explore: ${picks.size} titles, e.g. ${picks.take(3).map { it.title }}")
 }
 
 @Composable
@@ -205,6 +211,15 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit) {
                     },
                     icon = { Icon(Icons.Filled.Home, null) },
                     label = { Text("Home") },
+                )
+                NavigationRailItem(
+                    selected = page == Page.Explore,
+                    onClick = {
+                        stack.clear()
+                        stack.add(Page.Explore)
+                    },
+                    icon = { Icon(Icons.Filled.Star, null) },
+                    label = { Text("Explore") },
                 )
                 NavigationRailItem(
                     selected = page == Page.Library,
@@ -242,6 +257,16 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit) {
                     icon = { Icon(Icons.Filled.Search, null) },
                     label = { Text("Browse") },
                 )
+                Box(Modifier.weight(1f))
+                NavigationRailItem(
+                    selected = page == Page.Settings,
+                    onClick = {
+                        stack.clear()
+                        stack.add(Page.Settings)
+                    },
+                    icon = { Icon(Icons.Filled.Settings, null) },
+                    label = { Text("Settings") },
+                )
             }
         }
         SharedTransitionLayout(Modifier.weight(1f).fillMaxHeight()) {
@@ -261,6 +286,8 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit) {
                         Page.Library -> LibraryPage(store, this@AnimatedContent, open)
                         Page.Updates -> UpdatesPage(store, open)
                         Page.History -> HistoryPage(store, open)
+                        Page.Explore -> ExplorePage(store, this@AnimatedContent, open)
+                        Page.Settings -> SettingsPage(store)
                         is Page.Details -> DetailsPage(store, shown.entry, this@AnimatedContent, back) { chapters, index ->
                             stack.add(Page.Reader(shown.entry, chapters, index))
                         }
@@ -628,6 +655,13 @@ private fun SharedTransitionScope.DetailsPage(
                     onClick = { store.put(current.copy(saved = !current.saved)) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (current.saved) "In library" else "Add to library") }
+                if (AniList.token != null) {
+                    var searching by remember { mutableStateOf(false) }
+                    OutlinedButton(onClick = { searching = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (current.aniId > 0) "Tracked on AniList" else "Track on AniList")
+                    }
+                    if (searching) AniListDialog(current, { searching = false }) { store.put(current.copy(aniId = it)) }
+                }
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 Load(entry.key, block = { details(entry) }) { manga: Manga ->
@@ -741,6 +775,9 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     delay(1_000)
                     val current = store.get(page.entry)
                     store.put(current.copy(read = current.read + chapter.url))
+                    if (current.aniId > 0 && AniList.token != null && chapter.number >= 1f) {
+                        runCatching { AniList.save(current.aniId, chapter.number.toInt()) }
+                    }
                 }
             }
             LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -881,6 +918,97 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
                     Text(entry.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text("$count unread · newest $newest", style = MaterialTheme.typography.bodySmall)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AniListDialog(entry: Entry, close: () -> Unit, bind: (Long) -> Unit) {
+    var text by remember { mutableStateOf(entry.title) }
+    var hits by remember { mutableStateOf<Result<List<Hit>>?>(null) }
+    var go by remember { mutableStateOf(0) }
+    LaunchedEffect(go) { hits = runCatching { AniList.search(text) } }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = close,
+        confirmButton = { TextButton(onClick = close) { Text("Close") } },
+        title = { Text("Track on AniList") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(text, { text = it }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { go++ }) { Text("Search") }
+                }
+                val result = hits
+                when {
+                    result == null -> CircularProgressIndicator()
+                    result.isFailure -> Text(result.exceptionOrNull()?.message ?: "Could not search")
+                    else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(result.getOrThrow(), key = { it.id }) {
+                            Text(
+                                it.title + (it.chapters?.let { n -> " · $n chapters" } ?: ""),
+                                Modifier.fillMaxWidth().clickable { bind(it.id); close() }.padding(10.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun SettingsPage(store: Store) {
+    var paste by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    val user by produceState<String?>(null, AniList.token) {
+        value = if (AniList.token == null) null else runCatching { AniList.user() }.getOrElse { it.message }
+    }
+    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Heading("Settings")
+        Text("AniList", style = MaterialTheme.typography.titleLarge)
+        if (AniList.token != null) {
+            Text("Signed in: ${user ?: "checking"}")
+            OutlinedButton(onClick = { AniList.signOut() }) { Text("Sign out") }
+            Text("Open a title, press Track on AniList, and what you read here is sent to your list.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            Text("1. Open the sign-in page and allow access. 2. The browser then shows an error page: copy its whole address and paste it below.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(AniList.AUTH_URL)) } }) { Text("Open AniList sign-in") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(paste, { paste = it }, singleLine = true, placeholder = { Text("Pasted address") }, modifier = Modifier.width(520.dp))
+                Button(onClick = { message = if (AniList.signIn(paste)) null else "No token found in that text"; paste = "" }) { Text("Sign in") }
+            }
+            message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+        Text("Other trackers (MyAnimeList, Kitsu, ComicK and more) are tracked on the phone; their status shows on each title here.", style = MaterialTheme.typography.bodySmall)
+        Text("Phone sync file: ${store.syncFile?.path ?: "not chosen yet (Home, Sync with phone)"}", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun SharedTransitionScope.ExplorePage(store: Store, visibility: AnimatedVisibilityScope, open: (Entry) -> Unit) {
+    val hide = rememberSaved("")
+    var again by remember { mutableStateOf(0) }
+    val library = store.entries.filter { it.saved }
+    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Heading("Explore")
+            Text("Picked from the genres in your library", style = MaterialTheme.typography.bodyMedium)
+            Box(Modifier.weight(1f))
+            OutlinedTextField(hide.value, { hide.value = it }, singleLine = true, placeholder = { Text("Hide genres: a, b") })
+            OutlinedButton(onClick = { again++ }) { Text("Refresh") }
+        }
+        if (library.isEmpty()) Text("Sync your library from the phone first (Home, Sync with phone).")
+        Load(library.size, again, block = {
+            suggestions(library, hide.value.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet())
+        }) { found: List<Entry> ->
+            if (found.isEmpty()) Text("Nothing found.")
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(160.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                itemsIndexed(found, key = { _, it -> it.key }) { index, it -> Cover(it, visibility, index = index) { open(it) } }
             }
         }
     }
