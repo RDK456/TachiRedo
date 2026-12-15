@@ -272,6 +272,7 @@
     <string name="tachiredo_download_catalogue">Get the catalogue</string>
     <string name="tachiredo_search_discover">Search Discover</string>
     <string name="tachiredo_show_all">Show all</string>
+    <string name="tachiredo_stop_keep">Stop here, keep results</string>
     <string name="tachiredo_clear">Clear</string>
     <string name="tachiredo_top_picks">Top fan picks this year</string>
     <string name="tachiredo_rising">Rising</string>

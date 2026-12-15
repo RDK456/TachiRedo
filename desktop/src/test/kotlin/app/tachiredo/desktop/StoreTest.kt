@@ -168,6 +168,20 @@ class StoreTest {
     }
 
     @Test
+    fun `pull takes the phone's data in and sends nothing, push sends this app's changes and takes nothing in`() {
+        val id = sourceId("MANGADEX")
+        val file = ProtoBuf.encodeToByteArray(SyncBackup(listOf(SyncManga(id, "/a", "A", chapters = listOf(SyncChapter("/a/1"), SyncChapter("/a/2"))))))
+        fun store() = Store(java.io.File.createTempFile("lib", ".json").apply { delete() }).also {
+            it.replace(listOf(Entry("MANGADEX", "/a", "A", saved = true, lastChapter = "/a/2", lastReadAt = 5_000)))
+        }
+        var sent: ByteArray? = null
+        applySync(store(), file, pull = true, push = false) { sent = it }
+        assertEquals(null, sent)
+        applySync(store(), file, pull = false, push = true) { sent = it }
+        assertEquals(true, sent != null)
+    }
+
+    @Test
     fun `a tracker's sign-in address is routed to its tracker, other addresses to none`() {
         assertEquals("AniList", Links.route("tachiyomi://anilist-auth#access_token=abc&token_type=Bearer")?.name)
         assertEquals("MyAnimeList", Links.route("tachiyomi://myanimelist-auth?code=abc&state=x")?.name)

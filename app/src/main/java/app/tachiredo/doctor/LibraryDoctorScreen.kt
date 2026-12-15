@@ -308,8 +308,8 @@ class LibraryDoctorScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(onClick = { LibraryTools.stop(context) }) {
-                    Text(stringResource(MR.strings.action_cancel))
+                OutlinedButton(onClick = { LibraryTools.finishNow(context) }) {
+                    Text(stringResource(KMR.strings.tachiredo_stop_keep))
                 }
             }
         }

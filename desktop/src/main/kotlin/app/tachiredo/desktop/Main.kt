@@ -110,6 +110,9 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.ClearAll
@@ -498,10 +501,14 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 if (reading.isNotEmpty()) OutlinedButton(onClick = { HomeClear.now() }) { Label("Clear continue reading", Icons.Rounded.ClearAll) }
                 OutlinedButton(onClick = { message = syncWithPhone(store, false) ?: message }) { Label("Sync with phone") }
                 run {
-                    OutlinedButton(
-                        enabled = !syncing,
-                        onClick = { syncScope.launch { syncing = true; message = "Syncing with Telegram, this can take a minute…"; message = try { AutoSync.now(store) } finally { syncing = false } } },
-                    ) { Label(if (syncing) "Syncing…" else "Sync with Telegram") }
+                    fun telegram(pull: Boolean, push: Boolean) = syncScope.launch {
+                        syncing = true
+                        message = if (pull && !push) "Pulling from Telegram…" else if (push && !pull) "Pushing to Telegram…" else "Syncing with Telegram…"
+                        message = try { AutoSync.now(store, pull, push) } finally { syncing = false }
+                    }
+                    OutlinedButton(enabled = !syncing, onClick = { telegram(pull = true, push = false) }) { Label("Pull", Icons.Rounded.CloudDownload) }
+                    OutlinedButton(enabled = !syncing, onClick = { telegram(pull = false, push = true) }) { Label("Push", Icons.Rounded.CloudUpload) }
+                    Tip("Pull, then push") { IconButton(enabled = !syncing, onClick = { telegram(pull = true, push = true) }) { Icon(Icons.Rounded.Sync, "Sync both ways") } }
                 }
                 if (store.syncFile != null) {
                     TextButton(onClick = { message = syncWithPhone(store, true) ?: message }) { Label("Change file") }
@@ -637,21 +644,27 @@ private fun syncWithPhone(store: Store, choose: Boolean): String? {
 /** Marks a title that came from a source only the phone has: kept in the library, found again on a PC source by Scan and fix. */
 internal const val PHONE_ONLY = "phone:"
 
-internal fun syncWithTelegram(store: Store): String = runCatching {
+internal fun syncWithTelegram(store: Store, pull: Boolean = true, push: Boolean = true): String = runCatching {
     val bytes = Telegram.pull() ?: return@runCatching "Nothing pinned yet: sync once from the phone first."
-    applySync(store, bytes) { Telegram.push(it) }
+    applySync(store, bytes, pull, push) { Telegram.push(it) }
 }.getOrElse { "Telegram sync failed: ${it.message}" }
 
-/** Takes the phone's data in, and passes [save] the new file when this app changed anything in it. */
-private fun applySync(store: Store, bytes: ByteArray, save: (ByteArray) -> Unit): String {
+/**
+ * Takes the phone's data in ([pull]) and passes [save] the new file when this app changed anything in it ([push]).
+ * Pull alone changes only this app; push alone sends this app's changes and takes nothing in.
+ */
+internal fun applySync(store: Store, bytes: ByteArray, pull: Boolean = true, push: Boolean = true, save: (ByteArray) -> Unit): String {
     val byId = Sources.all.associateBy { sourceId(it.name) }
     val before = store.entries.count { it.saved }
-    val (all, skipped) = importBackup(bytes, store.entries) { byId[it]?.name ?: Suwayomi.nameFor(it) }
-    store.replace(Suwayomi.adopt(all))
-    val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } ?: name.removePrefix(PHONE_ONLY).removePrefix(SERVER_SOURCE).toLongOrNull().takeIf { name.startsWith(PHONE_ONLY) || name.startsWith(SERVER_SOURCE) } }, System.currentTimeMillis() / 1000)
+    val (all, skipped) = if (pull) importBackup(bytes, store.entries) { byId[it]?.name ?: Suwayomi.nameFor(it) } else store.entries to 0
+    if (pull) store.replace(Suwayomi.adopt(all))
+    val (out, changed) = if (!push) bytes to 0 else writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } ?: name.removePrefix(PHONE_ONLY).removePrefix(SERVER_SOURCE).toLongOrNull().takeIf { name.startsWith(PHONE_ONLY) || name.startsWith(SERVER_SOURCE) } }, System.currentTimeMillis() / 1000)
     if (changed > 0) save(out)
     // What was marked unread here has reached the file; the mark is not kept, or it would block a later read on the phone
-    if (all.any { it.unread.isNotEmpty() || it.unmarked.isNotEmpty() || it.removed }) store.replace(all.map { if (it.unread.isEmpty() && it.unmarked.isEmpty() && !it.removed) it else it.copy(unread = emptySet(), unmarked = emptySet(), removed = false) })
+    if (push && all.any { it.unread.isNotEmpty() || it.unmarked.isNotEmpty() || it.removed }) store.replace(all.map { if (it.unread.isEmpty() && it.unmarked.isEmpty() && !it.removed) it else it.copy(unread = emptySet(), unmarked = emptySet(), removed = false) })
+    if (!push) return "The file holds $lastFileFavorites library titles. Pulled: ${all.count { it.saved } - before} new here, ${all.count { it.saved }} in all" +
+        if (skipped > 0) ", skipped $skipped from sources this app lacks" else ""
+    if (!pull) return if (changed == 0) "Nothing to push: the phone already has your changes" else "Pushed $changed changes to the phone"
     return "The file holds $lastFileFavorites library titles. Synced: ${all.count { it.saved } - before} new here, ${all.count { it.saved }} in all, $changed updated on the phone" +
         if (skipped > 0) ", skipped $skipped from sources this app lacks" else ""
 }
@@ -1410,6 +1423,8 @@ private fun DoctorPage(store: Store, stack: MutableList<Page>) {
     var scanning by remember { mutableStateOf(false) }
     val checked = remember { mutableStateListOf<Checked>() }
     var finding by remember { mutableStateOf(false) }
+    // Stop ends the run where it is: what was checked or found so far stays on the page
+    var running by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val proposals = remember { mutableStateMapOf<String, Proposal?>() }
     val chosen = remember { mutableStateListOf<String>() }
     var message by remember { mutableStateOf<String?>(null) }
@@ -1429,30 +1444,37 @@ private fun DoctorPage(store: Store, stack: MutableList<Page>) {
                     Button(enabled = !scanning && library.isNotEmpty(), onClick = {
                         checked.clear(); proposals.clear(); chosen.clear(); message = null
                         scanning = true
-                        scope.launch {
-                            Doctor.scan(library, full) { checked.add(it) }
-                            Log.add("Scan", "${checked.size} titles checked", "${checked.count { it.health != Health.FINE }} need attention")
-                            scanning = false
+                        running = scope.launch {
+                            try {
+                                Doctor.scan(library, full) { checked.add(it) }
+                            } finally {
+                                Log.add("Scan", "${checked.size} titles checked", "${checked.count { it.health != Health.FINE }} need attention")
+                                scanning = false
+                            }
                         }
                     }) { Text("Scan ${library.size} titles") }
+                    if (scanning || finding) OutlinedButton(onClick = { running?.cancel() }) { Label("Stop here, keep results", Icons.Rounded.Close) }
                     if (scanning || checked.isNotEmpty()) Text("${checked.size} of ${library.size} checked, ${broken.size} need attention")
                 }
                 if (!scanning && broken.isNotEmpty()) {
                     Button(enabled = !finding, onClick = {
                         finding = true
-                        scope.launch {
-                            val targets = Doctor.targets(checked)
-                            val gate = kotlinx.coroutines.sync.Semaphore(3)
-                            broken.map { c ->
-                                launch {
-                                    gate.withPermit {
-                                        val p = Doctor.propose(c, targets)
-                                        proposals[c.entry.key] = p
-                                        if (p != null) chosen.add(c.entry.key)
+                        running = scope.launch {
+                            try {
+                                val targets = Doctor.targets(checked)
+                                val gate = kotlinx.coroutines.sync.Semaphore(3)
+                                broken.map { c ->
+                                    launch {
+                                        gate.withPermit {
+                                            val p = Doctor.propose(c, targets)
+                                            proposals[c.entry.key] = p
+                                            if (p != null) chosen.add(c.entry.key)
+                                        }
                                     }
-                                }
-                            }.forEach { it.join() }
-                            finding = false
+                                }.forEach { it.join() }
+                            } finally {
+                                finding = false
+                            }
                         }
                     }) { Text(if (finding) "Looking…" else "Find fixes") }
                 }

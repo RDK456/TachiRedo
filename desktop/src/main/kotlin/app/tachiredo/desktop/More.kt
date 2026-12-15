@@ -326,9 +326,9 @@ internal object AutoSync {
     fun kick() { kicks.trySend(Unit) }
 
     /** One sync, never two at once. */
-    suspend fun now(store: Store): String = lock.withLock {
+    suspend fun now(store: Store, pull: Boolean = true, push: Boolean = true): String = lock.withLock {
         status = "Syncing…"
-        val result = withContext(Dispatchers.IO) { syncWithTelegram(store) }
+        val result = withContext(Dispatchers.IO) { syncWithTelegram(store, pull, push) }
         status = "$result (${java.time.LocalTime.now().withNano(0)})"
         result
     }

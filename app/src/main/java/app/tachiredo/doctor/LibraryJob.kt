@@ -31,6 +31,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import tachiyomi.core.common.i18n.stringResource
@@ -119,6 +120,16 @@ object LibraryTools {
     /** Back to the choices, once a run's results have been seen. */
     fun reset() = update { if (it.working) it else State() }
 
+    /** The part of a run that "stop here" ends alone, so that the run goes on with what it has found so far. */
+    @Volatile
+    internal var endable: kotlinx.coroutines.Job? = null
+
+    /** Ends the scan where it is and goes on to look for fixes for what it checked; any other run is stopped, keeping its results. */
+    fun finishNow(context: Context) {
+        val part = endable
+        if (state.value.phase == Phase.SCANNING && part != null) part.cancel() else stop(context)
+    }
+
     fun stop(context: Context) {
         context.workManager.cancelUniqueWork(TAG)
         // A job that had not started yet never gets to say it has stopped
@@ -179,11 +190,21 @@ class LibraryJob(private val context: Context, params: WorkerParameters) : Corou
         val doctor = LibraryDoctor()
         val library = doctor.library().filter { chosen(it.id) }
         LibraryTools.update { it.copy(total = library.size) }
-        doctor.scan(library, full, onStart = { begin(it.title) }) { result ->
-            LibraryTools.update {
-                it.copy(done = it.done + 1, checked = it.checked + result, active = it.active - result.manga.title)
+        coroutineScope {
+            val part = launch {
+                doctor.scan(library, full, onStart = { begin(it.title) }) { result ->
+                    LibraryTools.update {
+                        it.copy(done = it.done + 1, checked = it.checked + result, active = it.active - result.manga.title)
+                    }
+                    showProgress()
+                }
             }
-            showProgress()
+            LibraryTools.endable = part
+            try {
+                part.join()
+            } finally {
+                LibraryTools.endable = null
+            }
         }
         findFixes(doctor)
     }
