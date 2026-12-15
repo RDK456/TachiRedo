@@ -110,6 +110,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material3.OutlinedTextField
@@ -1372,31 +1373,30 @@ internal fun TrackerCard(tracker: Tracker) {
 @Composable
 private fun SharedTransitionScope.ExplorePage(store: Store, visibility: AnimatedVisibilityScope, open: (Entry) -> Unit) {
     val hide = rememberSaved("")
-    var again by remember { mutableStateOf(0) }
+    var seed by remember { mutableStateOf(kotlin.random.Random.nextInt()) }
     val library = store.entries.filter { it.saved }
-    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Heading("Explore")
-            Text("Picked from the genres in your library", style = MaterialTheme.typography.bodyMedium)
-            OutlinedTextField(hide.value, { hide.value = it }, singleLine = true, placeholder = { Text("Hide genres: a, b") }, modifier = Modifier.widthIn(min = 220.dp, max = 300.dp))
-            OutlinedButton(onClick = { again++ }) { Label("Refresh") }
-        }
-        if (library.isEmpty()) Text("Sync your library from the phone first (Home, Sync with phone).")
-        Load(library.size, again, block = {
-            suggestions(library, hide.value.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet())
-        }) { found: List<Entry> ->
-            if (found.isEmpty()) Text("Nothing found.")
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(160.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+    val excluded = hide.value.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+    val shelves = remember(library.size, seed, hide.value) { exploreShelves(library, seed, excluded) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        item {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                itemsIndexed(found, key = { _, it -> it.key }) { index, it -> Cover(it, visibility, index = index) { open(it) } }
+                Heading("Explore")
+                Text("New picks every time, from the genres in your library", style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(hide.value, { hide.value = it }, singleLine = true, placeholder = { Text("Hide genres: a, b") }, modifier = Modifier.widthIn(min = 220.dp, max = 300.dp))
+                OutlinedButton(onClick = { seed = kotlin.random.Random.nextInt() }) { Label("Shuffle", Icons.Rounded.Shuffle) }
+            }
+        }
+        if (library.isEmpty()) item { Text("Sync your library from the phone first (Home, Sync with phone). Until then Explore shows what is new and popular.") }
+        items(shelves, key = { it.title + seed }) { shelf ->
+            Load(seed, shelf.title, block = { shelf.load() }) { found: List<Entry> ->
+                if (found.isNotEmpty()) Shelf(shelf.icon, shelf.title) {
+                    items(found, key = { shelf.title + it.key }) { Box(Modifier.width(150.dp)) { PlainCover(it) { open(it) } } }
+                }
             }
         }
     }

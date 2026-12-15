@@ -99,10 +99,8 @@ private fun SettingsList() {
 private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Unit) {
     val sub = SettingsNav.path.getOrNull(1)
     if (section == SettingsSection.BROWSE && sub == "Extensions") {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            item { Header("Extensions") }
-            item { ExtensionsPanel(back = { SettingsNav.pop() }) }
-        }
+        // The panel scrolls by itself and has its own heading and Back: it must not sit inside another scrolling list
+        ExtensionsPanel(back = { SettingsNav.pop() })
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -159,6 +159,15 @@ class StoreTest {
     }
 
     @Test
+    fun `explore has its fixed rows, and a new seed picks another title to be because of`() {
+        val library = (1..12).map { Entry("MANGADEX", "/$it", "Title $it", saved = true, lastReadAt = it.toLong(), genres = setOf("Action", "Drama", "Comedy", "Horror", "Romance", "Fantasy").toList().let { g -> setOf(g[it % 6], g[(it + 1) % 6]) }) }
+        val titles = (1..6).map { seed -> exploreShelves(library, seed, emptySet()).map { it.title } }
+        titles.forEach { t -> assertEquals(listOf("Recommended for you", "New releases", "Trending now", "Top rated"), t.filter { !it.startsWith("Because") && !it.startsWith("More ") }) }
+        assertEquals(true, titles.flatten().filter { it.startsWith("Because") }.distinct().size > 1)
+        assertEquals(4, exploreShelves(emptyList(), 1, emptySet()).size)
+    }
+
+    @Test
     fun `a tracker's sign-in address is routed to its tracker, other addresses to none`() {
         assertEquals("AniList", Links.route("tachiyomi://anilist-auth#access_token=abc&token_type=Bearer")?.name)
         assertEquals("MyAnimeList", Links.route("tachiyomi://myanimelist-auth?code=abc&state=x")?.name)

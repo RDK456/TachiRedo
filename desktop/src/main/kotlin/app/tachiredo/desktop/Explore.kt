@@ -4,7 +4,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Star
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
+import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 import org.koitharu.kotatsu.parsers.model.SortOrder
 
 private fun key(text: String) = text.trim().lowercase()
@@ -90,4 +96,62 @@ object Picks {
         }.getOrDefault(emptyList())
         return popular
     }
+}
+
+/** One row on the Explore page; it loads by itself, so a slow source holds up only its own row. */
+class ExploreShelf(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val load: suspend () -> List<Entry>)
+
+/** The sources a library's taste is asked of: its own, then MangaDex, then the server's English ones. */
+private fun exploreSources(library: List<Entry>) =
+    (library.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }.mapNotNull { Sources.named(it.key) } + listOfNotNull(Sources.named("MANGADEX")))
+        .distinctBy { it.name }.take(4)
+
+/** Asks [sources] for [tags] in the first of [orders] each has, from page [page] (page 0 when that page is empty). */
+private suspend fun ask(sources: List<ParserMangaSource>, tags: Set<String>, orders: List<SortOrder>, page: Int) = coroutineScope {
+    sources.map { source ->
+        async {
+            runCatching {
+                withTimeoutOrNull(30_000) {
+                    val parser = Sources.parser(source)
+                    val order = orders.firstOrNull { it in parser.availableSortOrders } ?: parser.availableSortOrders.first()
+                    val known = parser.getFilterOptions().availableTags
+                    val wanted = tags.mapNotNull { g -> known.firstOrNull { it.title.equals(g, ignoreCase = true) } }
+                    if (tags.isNotEmpty() && wanted.isEmpty()) return@withTimeoutOrNull emptyList()
+                    val filter = if (wanted.isEmpty()) MangaListFilter.EMPTY else MangaListFilter(tags = wanted.take(if (parser.filterCapabilities.isMultipleTagsSupported) 3 else 1).toSet())
+                    val list = (if (page > 0) parser.getList(page * 20, order, filter) else emptyList()).ifEmpty { parser.getList(0, order, filter) }
+                    list.map { it.toEntry() to it.tags.map { t -> t.title }.toSet() }
+                }.orEmpty()
+            }.getOrDefault(emptyList())
+        }
+    }.awaitAll().flatten()
+}
+
+/**
+ * The rows of Explore. [seed] changes on every refresh, and picks the genres, the title "because you read" and the page, so
+ * each visit shows other titles. Genres in [excluded] are left out everywhere.
+ */
+fun exploreShelves(library: List<Entry>, seed: Int, excluded: Set<String>): List<ExploreShelf> {
+    val random = kotlin.random.Random(seed)
+    val taste = taste(library.map { it.genres }, 12)
+    val owned = library.mapTo(HashSet()) { it.title }
+    val sources = exploreSources(library)
+    val genres = taste.keys.toList().shuffled(random)
+    val seen = library.filter { it.lastReadAt > 0 && it.genres.isNotEmpty() }.ifEmpty { library.filter { it.genres.isNotEmpty() } }
+    val anchor = seen.randomOrNull(random)
+
+    fun shelf(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tags: Set<String>, orders: List<SortOrder>, page: Int = random.nextInt(3), shuffle: Boolean = true) =
+        ExploreShelf(title, icon) {
+            val found = ask(sources, tags, orders, page).filterNot { (_, g) -> g.any { key(it) in excluded } }
+            val ranked = rank(found, taste, owned, perSource = (24 / sources.size.coerceAtLeast(1)).coerceAtLeast(8)).take(24)
+            if (shuffle) ranked.shuffled(random) else ranked
+        }
+
+    val icons = androidx.compose.material.icons.Icons.Rounded
+    return listOfNotNull(
+        shelf("Recommended for you", icons.AutoAwesome, genres.take(3).toSet(), listOf(SortOrder.POPULARITY, SortOrder.RATING)),
+        anchor?.let { shelf("Because you read ${it.title}", icons.AutoAwesome, it.genres.map(::key).take(2).toSet(), listOf(SortOrder.POPULARITY, SortOrder.RATING)) },
+        shelf("New releases", icons.NewReleases, emptySet(), listOf(SortOrder.NEWEST, SortOrder.UPDATED), page = 0, shuffle = false),
+        shelf("Trending now", icons.LocalFireDepartment, emptySet(), listOf(SortOrder.POPULARITY)),
+        shelf("Top rated", icons.Star, emptySet(), listOf(SortOrder.RATING)),
+    ) + genres.drop(3).take(3).map { g -> shelf("More ${g.replaceFirstChar { it.uppercase() }}", icons.Explore, setOf(g), listOf(SortOrder.POPULARITY, SortOrder.NEWEST)) }
 }
