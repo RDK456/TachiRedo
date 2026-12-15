@@ -57,4 +57,26 @@ class StoreTest {
         assertEquals(true, sourceId("MANGADEX") > 0)
         assertEquals(sourceId("MANGADEX"), sourceId("MANGADEX"))
     }
+
+    @Test
+    fun `write back marks chapters read, adds titles, bumps versions and keeps what it does not know`() {
+        val unknown = byteArrayOf(0xAA.toByte(), 0x06, 3, 'a'.code.toByte(), 'b'.code.toByte(), 'c'.code.toByte())
+        val file = ProtoBuf.encodeToByteArray(
+            SyncBackup(listOf(SyncManga(1, "/a", "A", chapters = listOf(SyncChapter("/a/1"), SyncChapter("/a/2", read = true))))),
+        ) + unknown
+        val entries = listOf(
+            Entry("ONE", "/a", "A", saved = true, read = setOf("/a/1")),
+            Entry("ONE", "/new", "New", saved = true),
+            Entry("NOPE", "/x", "No id", saved = true),
+        )
+        val (out, changed) = writeBack(file, entries, { if (it == "ONE") 1L else null }, 1_000)
+
+        assertEquals(2, changed)
+        assertEquals(true, out.toString(Charsets.ISO_8859_1).contains("abc"))
+        val (back, _) = importBackup(out, emptyList()) { "ONE" }
+        assertEquals(setOf("/a/1", "/a/2"), back.first { it.url == "/a" }.read)
+        assertEquals(listOf("/a", "/new"), back.map { it.url })
+        // A second run finds nothing left to do
+        assertEquals(0, writeBack(out, entries, { if (it == "ONE") 1L else null }, 2_000).second)
+    }
 }

@@ -18,6 +18,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Notifications
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -61,6 +67,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,12 +116,17 @@ import org.koitharu.kotatsu.parsers.model.MangaChapter
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
 import org.koitharu.kotatsu.parsers.model.SortOrder
 import java.awt.FileDialog
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.awt.Frame
 import java.io.File
 
 sealed interface Page {
     data object Home : Page
     data object Browse : Page
+    data object Library : Page
+    data object Updates : Page
+    data object History : Page
     data class Details(val entry: Entry) : Page
     data class Reader(val entry: Entry, val chapters: List<MangaChapter>, val index: Int) : Page
 }
@@ -190,6 +202,33 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit) {
                     label = { Text("Home") },
                 )
                 NavigationRailItem(
+                    selected = page == Page.Library,
+                    onClick = {
+                        stack.clear()
+                        stack.add(Page.Library)
+                    },
+                    icon = { Icon(Icons.Filled.Favorite, null) },
+                    label = { Text("Library") },
+                )
+                NavigationRailItem(
+                    selected = page == Page.Updates,
+                    onClick = {
+                        stack.clear()
+                        stack.add(Page.Updates)
+                    },
+                    icon = { Icon(Icons.Filled.Notifications, null) },
+                    label = { Text("Updates") },
+                )
+                NavigationRailItem(
+                    selected = page == Page.History,
+                    onClick = {
+                        stack.clear()
+                        stack.add(Page.History)
+                    },
+                    icon = { Icon(Icons.Filled.DateRange, null) },
+                    label = { Text("History") },
+                )
+                NavigationRailItem(
                     selected = page == Page.Browse,
                     onClick = {
                         stack.clear()
@@ -214,6 +253,9 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit) {
                     when (shown) {
                         Page.Home -> HomePage(store, this@AnimatedContent, open)
                         Page.Browse -> BrowsePage(this@AnimatedContent, open)
+                        Page.Library -> LibraryPage(store, this@AnimatedContent, open)
+                        Page.Updates -> UpdatesPage(store, open)
+                        Page.History -> HistoryPage(store, open)
                         is Page.Details -> DetailsPage(store, shown.entry, this@AnimatedContent, back) { chapters, index ->
                             stack.add(Page.Reader(shown.entry, chapters, index))
                         }
@@ -368,7 +410,10 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 Heading("Library")
                 Box(Modifier.weight(1f))
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                OutlinedButton(onClick = { message = pickAndImport(store) ?: message }) { Text("Import from phone") }
+                OutlinedButton(onClick = { message = syncWithPhone(store, false) ?: message }) { Text("Sync with phone") }
+                if (store.syncFile != null) {
+                    TextButton(onClick = { message = syncWithPhone(store, true) ?: message }) { Text("Change file") }
+                }
             }
         }
         if (library.isEmpty()) {
@@ -427,18 +472,32 @@ private fun Hero(entry: Entry, open: (Entry) -> Unit) {
     }
 }
 
-private fun pickAndImport(store: Store): String? {
-    val dialog = FileDialog(null as Frame?, "Pick the sync or backup file", FileDialog.LOAD)
-    dialog.isVisible = true
-    val name = dialog.file ?: return null
+/** Reads the phone's sync file into the library, then writes what was done here back into it. */
+private fun syncWithPhone(store: Store, choose: Boolean): String? {
+    var file = store.syncFile.takeUnless { choose }
+    if (file == null) {
+        val dialog = FileDialog(null as Frame?, "Pick the phone's sync file", FileDialog.LOAD)
+        dialog.isVisible = true
+        file = File(dialog.directory ?: return null, dialog.file ?: return null)
+    }
     return runCatching {
         val byId = Sources.all.associateBy { sourceId(it.name) }
         val before = store.entries.count { it.saved }
-        val (all, skipped) = importBackup(File(dialog.directory, name).readBytes(), store.entries) { byId[it]?.name }
+        val bytes = file.readBytes()
+        val (all, skipped) = importBackup(bytes, store.entries) { byId[it]?.name }
         store.replace(all)
-        "Added ${all.count { it.saved } - before} titles" +
+        store.syncFile = file
+        // A copy of the file as it was stays beside it, in case the write goes wrong
+        file.copyTo(File(file.path + ".bak"), overwrite = true)
+        val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } }, System.currentTimeMillis() / 1000)
+        if (changed > 0) {
+            val tmp = File(file.path + ".tmp")
+            tmp.writeBytes(out)
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+        "Synced: ${all.count { it.saved } - before} new here, $changed updated on the phone" +
             if (skipped > 0) ", skipped $skipped from sources this app lacks" else ""
-    }.getOrElse { "Could not read that file" }
+    }.getOrElse { "Could not sync with that file" }
 }
 
 @Composable
@@ -674,6 +733,110 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                         enabled = page.index < page.chapters.lastIndex,
                         modifier = Modifier.padding(24.dp),
                     ) { Text("Next chapter") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharedTransitionScope.LibraryPage(store: Store, visibility: AnimatedVisibilityScope, open: (Entry) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val library = store.entries.filter { it.saved && it.title.contains(query, ignoreCase = true) }
+        .sortedBy { it.title.lowercase() }
+    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Heading("Library")
+            Text("${library.size} titles", style = MaterialTheme.typography.bodyMedium)
+            Box(Modifier.weight(1f))
+            OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search library") })
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(160.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            itemsIndexed(library, key = { _, it -> it.key }) { index, it -> Cover(it, visibility, index = index) { open(it) } }
+        }
+    }
+}
+
+@Composable
+private fun HistoryPage(store: Store, open: (Entry) -> Unit) {
+    val read = store.entries.filter { it.lastReadAt > 0 }.sortedByDescending { it.lastReadAt }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Heading("History") }
+        if (read.isEmpty()) item { Text("Nothing read here yet.") }
+        items(read, key = { it.key }) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { open(it) }.padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Picture(it.cover, it.source, Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
+                Column(Modifier.weight(1f)) {
+                    Text(it.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        listOfNotNull(it.lastChapter, ago(it.lastReadAt)).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun ago(at: Long): String {
+    val minutes = (System.currentTimeMillis() - at) / 60_000
+    return when {
+        minutes < 60 -> "$minutes min ago"
+        minutes < 60 * 24 -> "${minutes / 60} h ago"
+        else -> "${minutes / (60 * 24)} d ago"
+    }
+}
+
+/** Library titles with chapters not read yet, found by asking each source. */
+@Composable
+private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
+    val library = store.entries.filter { it.saved }
+    var attempt by remember { mutableStateOf(0) }
+    val found by produceState<List<Triple<Entry, Int, String>>?>(null, attempt) {
+        value = null
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        value = withContext(Dispatchers.IO) {
+            library.map { entry ->
+                async {
+                    gate.withPermit {
+                        runCatching {
+                            val chapters = inReadingOrder(details(entry).chapters.orEmpty()).firstOrNull()?.second.orEmpty()
+                            val unread = chapters.filter { it.url !in entry.read }
+                            unread.takeIf { it.isNotEmpty() }?.let { Triple(entry, it.size, it.last().name()) }
+                        }.getOrNull()
+                    }
+                }
+            }.awaitAll().filterNotNull().sortedByDescending { it.second }
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Heading("Updates")
+                Box(Modifier.weight(1f))
+                OutlinedButton(onClick = { attempt++ }) { Text("Check again") }
+            }
+        }
+        if (found == null) item { CircularProgressIndicator() }
+        if (found?.isEmpty() == true) item { Text("Nothing new to read.") }
+        items(found.orEmpty(), key = { it.first.key }) { (entry, count, newest) ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { open(entry) }.padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Picture(entry.cover, entry.source, Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
+                Column(Modifier.weight(1f)) {
+                    Text(entry.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("$count unread · newest $newest", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

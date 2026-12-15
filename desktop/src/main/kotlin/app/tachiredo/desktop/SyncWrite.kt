@@ -1,0 +1,142 @@
+package app.tachiredo.desktop
+
+import java.io.ByteArrayOutputStream
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+
+// Writes what was done here back into the phone's sync file. The file is edited as raw protobuf fields, so every
+// part this app does not know about (trackers, categories, settings) stays exactly as the phone wrote it.
+
+/** One protobuf field: [wire] 0 is a number in [num], 2 is bytes in [data], 1 and 5 are kept as raw bytes. */
+private class Field(val no: Int, val wire: Int, val num: Long = 0, val data: ByteArray = ByteArray(0))
+
+private fun parse(b: ByteArray): MutableList<Field> {
+    val out = mutableListOf<Field>()
+    var i = 0
+    fun varint(): Long {
+        var r = 0L
+        var s = 0
+        while (true) {
+            val x = b[i++].toInt()
+            r = r or ((x and 0x7f).toLong() shl s)
+            if (x and 0x80 == 0) return r
+            s += 7
+        }
+    }
+    while (i < b.size) {
+        val tag = varint().toInt()
+        val no = tag ushr 3
+        when (val wire = tag and 7) {
+            0 -> out += Field(no, 0, num = varint())
+            2 -> {
+                val n = varint().toInt()
+                out += Field(no, 2, data = b.copyOfRange(i, i + n))
+                i += n
+            }
+            1, 5 -> {
+                val n = if (wire == 1) 8 else 4
+                out += Field(no, wire, data = b.copyOfRange(i, i + n))
+                i += n
+            }
+            else -> throw IllegalArgumentException("Not a sync file (wire type $wire)")
+        }
+    }
+    return out
+}
+
+private fun encode(fields: List<Field>): ByteArray {
+    val o = ByteArrayOutputStream()
+    fun varint(v: Long) {
+        var x = v
+        while (x and 0x7fL.inv() != 0L) {
+            o.write(((x and 0x7f) or 0x80).toInt())
+            x = x ushr 7
+        }
+        o.write(x.toInt())
+    }
+    fields.forEach {
+        varint(((it.no shl 3) or it.wire).toLong())
+        when (it.wire) {
+            0 -> varint(it.num)
+            2 -> {
+                varint(it.data.size.toLong())
+                o.write(it.data)
+            }
+            else -> o.write(it.data)
+        }
+    }
+    return o.toByteArray()
+}
+
+private fun MutableList<Field>.num(no: Int) = firstOrNull { it.no == no && it.wire == 0 }?.num
+private fun MutableList<Field>.text(no: Int) = firstOrNull { it.no == no && it.wire == 2 }?.data?.toString(Charsets.UTF_8)
+private fun MutableList<Field>.set(no: Int, v: Long) {
+    val at = indexOfFirst { it.no == no && it.wire == 0 }
+    if (at >= 0) this[at] = Field(no, 0, num = v) else add(Field(no, 0, num = v))
+}
+private fun MutableList<Field>.text(no: Int, v: String) = add(Field(no, 2, data = v.toByteArray()))
+
+/**
+ * [bytes] (a sync or backup file, gzipped or not) with this app's changes added: chapters read here are marked read,
+ * saved titles missing from the file are added, and a title saved here but dropped on the phone is saved again. Only
+ * additions: nothing is un-read or removed. Chapters and titles get a higher version, which is what the phone's merge
+ * goes by. [idOf] gives the phone's number for a source name. Returns the new bytes and how many titles changed.
+ */
+fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, nowSeconds: Long): Pair<ByteArray, Int> {
+    val gzipped = bytes.size > 1 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()
+    val plain = if (gzipped) GZIPInputStream(bytes.inputStream()).readBytes() else bytes
+    val top = parse(plain)
+    val byKey = entries.mapNotNull { e -> idOf(e.source)?.let { (it to e.url) to e } }.toMap()
+    val seen = mutableSetOf<Pair<Long, String>>()
+    var changed = 0
+
+    for (at in top.indices) {
+        if (top[at].no != 1 || top[at].wire != 2) continue
+        val manga = parse(top[at].data)
+        val key = (manga.num(1) ?: continue) to (manga.text(2) ?: continue)
+        seen += key
+        val entry = byKey[key] ?: continue
+        var touched = false
+        for (c in manga.indices) {
+            if (manga[c].no != 16 || manga[c].wire != 2) continue
+            val chapter = parse(manga[c].data)
+            if ((chapter.num(4) ?: 0) == 0L && chapter.text(1) in entry.read) {
+                chapter.set(4, 1)
+                chapter.set(11, nowSeconds)
+                chapter.set(12, (chapter.num(12) ?: 0) + 1)
+                manga[c] = Field(16, 2, data = encode(chapter))
+                touched = true
+            }
+        }
+        if (entry.saved && manga.num(100) == 0L) {
+            manga.set(100, 1)
+            manga.set(107, nowSeconds)
+            touched = true
+        }
+        if (touched) {
+            manga.set(109, (manga.num(109) ?: 0) + 1)
+            manga.set(106, nowSeconds)
+            top[at] = Field(1, 2, data = encode(manga))
+            changed++
+        }
+    }
+    // Saved here, never seen by the phone. Its chapters come with the phone's next library update.
+    byKey.filter { (k, e) -> e.saved && k !in seen }.forEach { (k, e) ->
+        val manga = mutableListOf<Field>()
+        manga.set(1, k.first)
+        manga.text(2, e.url)
+        manga.text(3, e.title)
+        e.cover?.let { manga.text(9, it) }
+        manga.set(13, nowSeconds * 1000)
+        manga.set(100, 1)
+        manga.set(107, nowSeconds)
+        manga.set(109, 1)
+        top += Field(1, 2, data = encode(manga))
+        changed++
+    }
+    val out = encode(top)
+    if (!gzipped) return out to changed
+    val z = ByteArrayOutputStream()
+    GZIPOutputStream(z).use { it.write(out) }
+    return z.toByteArray() to changed
+}

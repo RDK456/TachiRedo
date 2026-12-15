@@ -119,6 +119,16 @@ class Store(private val file: File = File(dataDir(), "library.json")) {
         }
     }
 
+    private val syncMemory = File(file.parentFile, "sync-file.txt")
+
+    /** The phone's sync file picked last time. */
+    var syncFile: File?
+        get() = syncMemory.takeIf { it.exists() }?.readText()?.trim()?.let(::File)?.takeIf { it.exists() }
+        set(v) {
+            syncMemory.parentFile.mkdirs()
+            if (v != null) syncMemory.writeText(v.path)
+        }
+
     fun get(entry: Entry) = entries.firstOrNull { it.key == entry.key } ?: entry
 
     fun put(entry: Entry) = replace(entries.filter { it.key != entry.key } + entry)
