@@ -70,6 +70,8 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.AssistChip
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Delete
@@ -200,6 +202,7 @@ fun main(args: Array<String>) {
         Window(
             onCloseRequest = ::exitApplication,
             title = "TachiRedo",
+            icon = androidx.compose.ui.res.painterResource("icon.png"),
             state = rememberWindowState(size = DpSize(1280.dp, 840.dp)),
             onKeyEvent = {
                 (it.key == Key.Escape && it.type == KeyEventType.KeyUp).also { escape -> if (escape) back() }
@@ -210,6 +213,8 @@ fun main(args: Array<String>) {
                     .components { add(OkHttpNetworkFetcherFactory(callFactory = { Sources.httpClient })) }
                     .build()
             }
+            // A window narrower than this cannot hold the rail and a page side by side
+            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(900, 620) }
             MaterialTheme(colorScheme = colors, typography = typography) {
                 Surface(Modifier.fillMaxSize()) { App(store, stack, ::back) }
             }
@@ -440,11 +445,11 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 }
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 OutlinedButton(onClick = { message = syncWithPhone(store, false) ?: message }) { Label("Sync with phone") }
-                if (Telegram.signedIn) {
+                run {
                     OutlinedButton(
                         enabled = !syncing,
-                        onClick = { syncScope.launch { syncing = true; message = withContext(Dispatchers.IO) { syncWithTelegram(store) }; syncing = false } },
-                    ) { Label("Sync with Telegram") }
+                        onClick = { syncScope.launch { syncing = true; message = "Syncing with Telegram, this can take a minute…"; message = try { withContext(Dispatchers.IO) { syncWithTelegram(store) } } finally { syncing = false } } },
+                    ) { Label(if (syncing) "Syncing…" else "Sync with Telegram") }
                 }
                 if (store.syncFile != null) {
                     TextButton(onClick = { message = syncWithPhone(store, true) ?: message }) { Label("Change file") }
@@ -577,6 +582,9 @@ private fun syncWithPhone(store: Store, choose: Boolean): String? {
 }
 
 /** Sync through the phone's Telegram bot chat: read the pinned file, merge, and send it back if it changed. */
+/** Marks a title that came from a source only the phone has: kept in the library, found again on a PC source by Scan and fix. */
+internal const val PHONE_ONLY = "phone:"
+
 private fun syncWithTelegram(store: Store): String = runCatching {
     val bytes = Telegram.pull() ?: return@runCatching "Nothing pinned yet: sync once from the phone first."
     applySync(store, bytes) { Telegram.push(it) }
@@ -586,9 +594,9 @@ private fun syncWithTelegram(store: Store): String = runCatching {
 private fun applySync(store: Store, bytes: ByteArray, save: (ByteArray) -> Unit): String {
     val byId = Sources.all.associateBy { sourceId(it.name) }
     val before = store.entries.count { it.saved }
-    val (all, skipped) = importBackup(bytes, store.entries) { byId[it]?.name }
+    val (all, skipped) = importBackup(bytes, store.entries) { byId[it]?.name ?: "$PHONE_ONLY$it" }
     store.replace(all)
-    val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } }, System.currentTimeMillis() / 1000)
+    val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } ?: name.removePrefix(PHONE_ONLY).toLongOrNull().takeIf { name.startsWith(PHONE_ONLY) } }, System.currentTimeMillis() / 1000)
     if (changed > 0) save(out)
     return "Synced: ${all.count { it.saved } - before} new here, $changed updated on the phone" +
         if (skipped > 0) ", skipped $skipped from sources this app lacks" else ""
@@ -675,7 +683,8 @@ private fun rememberSaved(initial: String) =
     androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initial) }
 
 internal suspend fun details(entry: Entry): Manga {
-    val source = Sources.named(entry.source) ?: error("This source is not available")
+    val source = Sources.named(entry.source)
+        ?: error("This title comes from a source only your phone has. Press Scan and fix on the Library page: it looks for the same title on the sources this PC has.")
     val parser = Sources.parser(source)
     return parser.getDetails(
         Manga(
@@ -1011,10 +1020,15 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
         }
     }
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Wraps onto more lines when the window is narrow, so the search box never gets squeezed to a sliver
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Heading("Library")
             Text(if (library.size == 1) "1 title" else "${library.size} titles", style = MaterialTheme.typography.bodyMedium)
-            Box(Modifier.weight(1f))
             Box {
                 OutlinedButton(onClick = { sortMenu = true }) { Label("Sort: ${sort.value}", Icons.Rounded.SwapVert) }
                 DropdownMenu(sortMenu, { sortMenu = false }) {
@@ -1030,7 +1044,16 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
             }
             Tip("Cover size") { Slider(size, { size = it }, valueRange = 110f..260f, modifier = Modifier.width(110.dp)) }
             OutlinedButton(onClick = { stack.add(Page.Doctor) }) { Label("Scan and fix") }
-            OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search library") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, shape = RoundedCornerShape(24.dp))
+            OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search library") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, shape = RoundedCornerShape(24.dp), modifier = Modifier.widthIn(min = 240.dp, max = 320.dp))
+        }
+        library.count { it.source.startsWith(PHONE_ONLY) }.takeIf { it > 0 }?.let { n ->
+            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Rounded.Info, null)
+                    Text("$n titles come from sources only your phone has. Scan and fix finds them on this PC's sources so you can read them here.", Modifier.weight(1f))
+                    Button(onClick = { stack.add(Page.Doctor) }) { Label("Scan and fix") }
+                }
+            }
         }
         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf("All", "Started", "Not started", "Bookmarked")) { o ->
@@ -1135,6 +1158,8 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
                             val kept = Doctor.repairCover(store.get(entry), manga, repairTargets)
                             if (kept.cover != store.get(entry).cover) store.put(kept)
                             val unread = chapters.filter { it.url !in entry.read }
+                            // A few at a time per title, so one big backlog does not fill the disk
+                            if (Reading.autoDownload) unread.take(AUTO_CHAPTERS).forEach { runCatching { Downloads.save(store.get(entry), it) } }
                             unread.takeIf { it.isNotEmpty() }?.let { Triple(entry, it.size, it.last().name()) }
                         }.getOrNull()
                     }
@@ -1208,6 +1233,7 @@ private fun SettingsPage(store: Store) {
         item { Heading("Settings") }
         item { StatsCard(store) }
         item { PrivacyCard() }
+        item { AutoDownloadCard() }
         item { BackupCard(store) }
         item { TelegramCard() }
         item { UpdateCard() }
@@ -1477,5 +1503,9 @@ private fun TelegramCard() {
             style = MaterialTheme.typography.bodySmall,
         )
         OutlinedTextField(token, { token = it; Telegram.token = it }, label = { Text("Bot token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        var result by remember { mutableStateOf<String?>(null) }
+        val scope = rememberCoroutineScope()
+        OutlinedButton(onClick = { scope.launch { result = "Checking"; result = withContext(Dispatchers.IO) { Telegram.diagnose() } } }) { Label("Test Telegram connection", Icons.AutoMirrored.Rounded.Send) }
+        result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }

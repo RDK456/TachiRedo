@@ -34,6 +34,12 @@ object Replacement {
         return keys(a).any { it in keys(b) }
     }
 
+    /** What to ask a site: every name, and the first three words of the long ones (sites cut or reword titles). */
+    fun queries(names: List<String>): List<String> = names.flatMap { n ->
+        val words = n.trim().split(Regex("\\s+"))
+        listOfNotNull(n, words.take(3).joinToString(" ").takeIf { words.size > 3 })
+    }.distinctBy(::key).take(6)
+
     /** Spaces, punctuation and case differ between sites; letters and digits do not. */
     fun key(title: String) = title.filter(Char::isLetterOrDigit).lowercase()
 
@@ -60,7 +66,7 @@ object Replacement {
 enum class Health { FINE, NO_SOURCE, NOT_LOADING, NO_COVER }
 
 /** [names] are what the title is called on its own source, found while checking it. */
-class Checked(val entry: Entry, val health: Health, val names: List<String> = listOf(entry.title))
+class Checked(val entry: Entry, val health: Health, val names: List<String> = Replacement.names(entry.title, entry.tracks.map { it.title }))
 
 /** A fix waiting for approval: where it comes from, how many chapters it has there (null for a cover), and doing it. */
 class Proposal(val source: String, val chapters: Int?, val apply: (Store) -> Unit)
@@ -96,7 +102,7 @@ object Doctor {
     private suspend fun check(entry: Entry): Checked {
         if (Sources.named(entry.source) == null) return Checked(entry, Health.NO_SOURCE)
         val manga = guarded { details(entry) }
-        val names = Replacement.names(entry.title, manga?.altTitles.orEmpty())
+        val names = Replacement.names(entry.title, manga?.altTitles.orEmpty() + entry.tracks.map { it.title })
         return when {
             manga == null || manga.chapters.isNullOrEmpty() -> Checked(entry, Health.NOT_LOADING, names)
             !coverLoads(entry.copy(cover = manga.coverUrl ?: entry.cover)) -> Checked(entry, Health.NO_COVER, names)
@@ -148,11 +154,21 @@ object Doctor {
                         val source = Sources.named(name)!!
                         val parser = Sources.parser(source)
                         val order = parser.availableSortOrders.first()
-                        names.take(3).firstNotNullOfOrNull { query ->
-                            parser.getList(0, order, MangaListFilter(query = query)).firstOrNull {
-                                Replacement.shareName(names, Replacement.names(it.title, it.altTitles))
+                        var verified: org.koitharu.kotatsu.parsers.model.Manga? = null
+                        for ((n, query) in Replacement.queries(names).withIndex()) {
+                            val results = parser.getList(0, order, MangaListFilter(query = query))
+                            val byName = results.firstOrNull { Replacement.shareName(names, Replacement.names(it.title, it.altTitles)) }
+                            if (byName != null) { verified = parser.getDetails(byName); break }
+                            // Sites name a title differently: the first two results are opened and their other names checked
+                            if (n < 2) {
+                                verified = results.take(3).firstNotNullOfOrNull { c ->
+                                    runCatching { parser.getDetails(c) }.getOrNull()
+                                        ?.takeIf { Replacement.shareName(names, Replacement.names(it.title, it.altTitles)) }
+                                }
+                                if (verified != null) break
                             }
-                        }?.let { parser.getDetails(it) }
+                        }
+                        verified
                     }
                 }
             }
@@ -171,7 +187,16 @@ object Doctor {
         }
         val current = guarded { details(entry) }?.let(::reach) ?: Reach.of(emptyList())
         val found = search(checked.names, targets.filter { it != entry.source }).map { it to reach(it) }
-        val target = Replacement.best(found, current) ?: return null
+        val target = Replacement.best(found, current) ?: run {
+            // No source with every chapter: the picture may still be had from one that has the title
+            val picture = if (entry.cover != null && coverLoads(entry)) null else search(checked.names, targets.filter { it != entry.source }).firstOrNull { it.coverUrl != null }
+            return picture?.let { found2 ->
+                Proposal(found2.source.name, null) { store ->
+                    store.put(store.get(entry).copy(cover = found2.coverUrl))
+                    Log.add("Cover fixed", entry.title, "taken from ${found2.source.name}")
+                }
+            }
+        }
         return Proposal(target.source.name, reach(target).chapters) { store ->
             move(store, entry, target)
             Log.add("Moved", entry.title, "to ${target.source.name} as \"${target.title}\", ${reach(target).chapters} chapters")

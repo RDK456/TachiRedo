@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
 object Telegram {
     private val tokenFile get() = File(Store.dataDir(), "telegram-token.txt")
     private val chatFile get() = File(Store.dataDir(), "telegram-chat.txt")
-    private val client = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).build()
 
     var token: String
         get() = runCatching { tokenFile.readText().trim().trim('"').removePrefix("bot") }.getOrDefault("")
@@ -61,6 +61,16 @@ object Telegram {
         chatFile.writeText(id)
         return id
     }
+
+    /** Says what works: the token, the chat with the bot, and whether the phone has pinned a sync file yet. */
+    fun diagnose(): String = runCatching {
+        check(signedIn) { "Enter the bot token first." }
+        val name = call("getMe", form()).getValue("result").jsonObject["username"]?.jsonPrimitive?.contentOrNull
+        val chat = chatId()
+        val pinned = call("getChat", form("chat_id" to chat)).getValue("result").jsonObject["pinned_message"]?.jsonObject
+        val file = pinned?.get("document")?.jsonObject
+        "Bot @$name works. Chat found. " + if (file != null) "The phone's sync file is pinned (${file["file_size"]?.jsonPrimitive?.contentOrNull ?: "?"} bytes)." else "No sync file is pinned yet: sync once on the phone (Telegram service) first."
+    }.getOrElse { "Not working: ${it.message}" }
 
     /** The pinned sync file, or null when none is pinned yet. */
     fun pull(): ByteArray? {

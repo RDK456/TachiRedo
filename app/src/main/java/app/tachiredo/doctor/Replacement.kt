@@ -29,6 +29,12 @@ object Replacement {
         return keys(a).any { it in keys(b) }
     }
 
+    /** What to ask a site: every name, and the first three words of the long ones (sites cut or reword titles). */
+    fun queries(names: List<String>): List<String> = names.flatMap { n ->
+        val words = n.trim().split(Regex("\\s+"))
+        listOfNotNull(n, words.take(3).joinToString(" ").takeIf { words.size > 3 })
+    }.distinctBy(::key).take(6)
+
     /** Spaces, punctuation and case differ between sites; letters and digits do not. */
     fun sameTitle(a: String, b: String): Boolean = key(a).let { it.isNotEmpty() && it == key(b) }
 

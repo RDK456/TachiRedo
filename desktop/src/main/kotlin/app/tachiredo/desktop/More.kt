@@ -113,6 +113,20 @@ internal fun PrivacyCard() {
     }
 }
 
+internal const val AUTO_CHAPTERS = 3
+
+@Composable
+internal fun AutoDownloadCard() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Icons.Rounded.Download, null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text("Save new chapters automatically")
+            Text("When the Updates page finds unread chapters, the first $AUTO_CHAPTERS of each title are saved on this PC.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(Reading.autoDownload, { Reading.autoDownload = it })
+    }
+}
+
 @Composable
 internal fun BackupCard(store: Store) {
     var message by remember { mutableStateOf<String?>(null) }

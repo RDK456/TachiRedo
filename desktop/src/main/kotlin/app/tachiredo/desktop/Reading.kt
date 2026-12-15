@@ -26,11 +26,18 @@ object Reading {
 
     private fun save() = runCatching {
         file.parentFile.mkdirs()
-        file.writeText("${mode.name}\n$width")
+        file.writeText("${mode.name}\n$width\n$autoState")
     }
 
     private var modeState by mutableStateOf(load().getOrNull(0)?.let { n -> ReadingMode.entries.firstOrNull { it.name == n } } ?: ReadingMode.WEBTOON)
     private var widthState by mutableStateOf(load().getOrNull(1)?.toIntOrNull()?.coerceIn(400, 1600) ?: 800)
+
+    private var autoState by mutableStateOf(load().getOrNull(2) == "true")
+
+    /** Saves the first unread chapters of each library title when the Updates page finds them. */
+    var autoDownload: Boolean
+        get() = autoState
+        set(value) { autoState = value; save() }
 
     /** Reading without leaving a trace in history or read marks. */
     var incognito by mutableStateOf(false)

@@ -54,6 +54,7 @@ class LibraryDoctor {
     private val toLocal = Injekt.get<NetworkToLocalManga>()
     private val migrate = Injekt.get<MigrateMangaUseCase>()
     private val coverCache = Injekt.get<CoverCache>()
+    private val getTracks = Injekt.get<tachiyomi.domain.track.interactor.GetTracks>()
 
     /** Local files and merged entries have no site of their own to fail. */
     suspend fun library(): List<Manga> = getFavorites.await()
@@ -134,9 +135,21 @@ class LibraryDoctor {
             .take(SEARCHED)
     }
 
+    /** Every name the entry goes by: its own, the ones its source listed, and the titles the tracking sites have for it. */
+    private suspend fun namesOf(manga: Manga): List<String> {
+        val tracked = runCatching { getTracks.await(manga.id).map { it.title } }.getOrDefault(emptyList())
+        val own = Replacement.names(manga.ogTitle, manga.memo)
+        return (own + tracked).distinctBy(Replacement::key).filter { Replacement.key(it).isNotEmpty() }
+    }
+
     /** What could be done about a broken entry, for the user to approve. */
     suspend fun propose(entry: Checked, targets: List<CatalogueSource>): Proposal? =
-        if (entry.health == Health.NO_COVER) cover(entry.manga, targets) else move(entry.manga, targets)
+        if (entry.health == Health.NO_COVER) {
+            cover(entry.manga, targets)
+        } else {
+            // No source with every chapter: the picture may still be had from one that has the title
+            move(entry.manga, targets) ?: if (coverLoads(entry.manga)) null else cover(entry.manga, targets)
+        }
 
     /**
      * Adds a title known only by name, from the source that has the most of it. Null when no source has a title of
@@ -157,8 +170,8 @@ class LibraryDoctor {
      * the rest go along, as in any migration.
      */
     private suspend fun move(manga: Manga, targets: List<CatalogueSource>): Proposal? {
-        val names = Replacement.names(manga.ogTitle, manga.memo)
-        val found = search(names.take(3), names, targets.filter { it.id != manga.source }) { source, result ->
+        val names = namesOf(manga)
+        val found = search(Replacement.queries(names), names, targets.filter { it.id != manga.source }) { source, result ->
             val local = toLocal(result.toDomainManga(source.id))
             update(local, fetchChapters = true).getOrThrow()
             val reach = reach(local.id)
@@ -170,15 +183,9 @@ class LibraryDoctor {
 
     /** For an entry that reads fine but has no picture: the cover the same title has elsewhere. */
     suspend fun cover(manga: Manga, targets: List<CatalogueSource>): Proposal? {
-        val names = Replacement.names(manga.ogTitle, manga.memo)
+        val names = namesOf(manga)
         for (source in targets.filterIsInstance<HttpSource>().filter { it.id != manga.source }) {
-            val url = guarded {
-                names.take(3).firstNotNullOfOrNull { query ->
-                    source.getSearchManga(1, query, source.getFilterList()).mangas
-                        .firstOrNull { Replacement.shareName(names, Replacement.names(it.title, it.memo)) && it.thumbnail_url != null }
-                        ?.thumbnail_url
-                }
-            } ?: continue
+            val url = guarded { matching(source, Replacement.queries(names), names)?.thumbnail_url } ?: continue
             return Proposal(source.name, null) {
                 guarded {
                     source.client.newCall(GET(url, source.headers)).awaitSuccess().use { response ->
@@ -186,6 +193,30 @@ class LibraryDoctor {
                     }
                     updateManga.awaitUpdateCoverLastModified(manga.id)
                 } != null
+            }
+        }
+        return null
+    }
+
+    /**
+     * The result that shares a name with [names]. Sites often name a title differently from the library, so when no
+     * result matches by name, the first three results of the first two queries are opened and their other names checked.
+     */
+    private suspend fun matching(
+        source: CatalogueSource,
+        queries: List<String>,
+        names: List<String>,
+    ): eu.kanade.tachiyomi.source.model.SManga? {
+        for ((n, query) in queries.withIndex()) {
+            val results = source.getSearchManga(1, query, source.getFilterList()).mangas
+            results.firstOrNull { Replacement.shareName(names, Replacement.names(it.title, it.memo)) }?.let { return it }
+            if (n < 2) {
+                for (candidate in results.take(3)) {
+                    val details = runCatching { source.getMangaDetails(candidate) }.getOrNull() ?: continue
+                    if (Replacement.shareName(names, Replacement.names(candidate.title, details.memo))) {
+                        return candidate.also { it.thumbnail_url = it.thumbnail_url ?: details.thumbnail_url }
+                    }
+                }
             }
         }
         return null
@@ -202,12 +233,7 @@ class LibraryDoctor {
         targets.map { source ->
             async {
                 at.withPermit {
-                    guarded {
-                        queries.firstNotNullOfOrNull { query ->
-                            source.getSearchManga(1, query, source.getFilterList()).mangas
-                                .firstOrNull { Replacement.shareName(names, Replacement.names(it.title, it.memo)) }
-                        }?.let { load(source, it) }
-                    }
+                    guarded { matching(source, queries, names)?.let { load(source, it) } }
                 }
             }
         }.awaitAll().filterNotNull()

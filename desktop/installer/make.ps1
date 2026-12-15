@@ -8,7 +8,7 @@ Compress-Archive -Path "$PSScriptRoot\..\build\compose\binaries\main\app\TachiRe
 (Get-Content "$PSScriptRoot\Setup.cs" -Raw).Replace('VERSION', $Version) | Set-Content "$work\Setup.cs" -Encoding UTF8
 $target = [IO.Path]::GetFullPath($Out)
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $csc /nologo /target:winexe /optimize "/out:$target" "/resource:$work\app.zip,app.zip" "/resource:$PSScriptRoot\uninstall.cmd,uninstall.cmd" `
+& $csc /nologo /target:winexe /optimize "/win32icon:$PSScriptRoot\..\src\main\resources\icon.ico" "/out:$target" "/resource:$work\app.zip,app.zip" "/resource:$PSScriptRoot\uninstall.cmd,uninstall.cmd" `
     /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.CSharp.dll /r:System.Core.dll "$work\Setup.cs"
 if ($LASTEXITCODE -ne 0) { throw "csc failed" }
 Get-Item $target | Select-Object FullName, Length
