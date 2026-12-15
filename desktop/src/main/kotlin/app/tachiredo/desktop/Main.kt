@@ -77,6 +77,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -133,6 +134,7 @@ sealed interface Page {
     data object History : Page
     data object Explore : Page
     data object Settings : Page
+    data object Doctor : Page
     data class Details(val entry: Entry) : Page
     data class Reader(val entry: Entry, val chapters: List<MangaChapter>, val index: Int) : Page
 }
@@ -194,6 +196,13 @@ private fun check(name: String) = runBlocking {
     println("saved: ${Downloads.files(entry, chapters.first())?.size} pictures")
     val picks = suggestions(listOf(entry.copy(saved = true, genres = setOf("Action", "Romance"))), emptySet())
     println("explore: ${picks.size} titles, e.g. ${picks.take(3).map { it.title }}")
+    val bogus = entry.copy(url = "00000000-0000-0000-0000-000000000000", saved = true)
+    val results = mutableListOf<Checked>()
+    Doctor.scan(listOf(entry.copy(saved = true), bogus), full = true) { results.add(it) }
+    println("scan: ${results.map { it.entry.url.take(6) to it.health }}")
+    val broken = results.first { it.health != Health.FINE }
+    val fix = Doctor.propose(broken, Doctor.targets(results))
+    println("fix: ${fix?.source} ${fix?.chapters}")
 }
 
 @Composable
@@ -283,11 +292,12 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit) {
                     when (shown) {
                         Page.Home -> HomePage(store, this@AnimatedContent, open)
                         Page.Browse -> BrowsePage(this@AnimatedContent, open)
-                        Page.Library -> LibraryPage(store, this@AnimatedContent, open)
+                        Page.Library -> LibraryPage(store, this@AnimatedContent, stack, open)
                         Page.Updates -> UpdatesPage(store, open)
                         Page.History -> HistoryPage(store, open)
                         Page.Explore -> ExplorePage(store, this@AnimatedContent, open)
                         Page.Settings -> SettingsPage(store)
+                        Page.Doctor -> DoctorPage(store)
                         is Page.Details -> DetailsPage(store, shown.entry, this@AnimatedContent, back) { chapters, index ->
                             stack.add(Page.Reader(shown.entry, chapters, index))
                         }
@@ -606,7 +616,7 @@ private fun SharedTransitionScope.BrowsePage(visibility: AnimatedVisibilityScope
 private fun rememberSaved(initial: String) =
     androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initial) }
 
-private suspend fun details(entry: Entry): Manga {
+internal suspend fun details(entry: Entry): Manga {
     val source = Sources.named(entry.source) ?: error("This source is not available")
     val parser = Sources.parser(source)
     return parser.getDetails(
@@ -815,7 +825,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
 }
 
 @Composable
-private fun SharedTransitionScope.LibraryPage(store: Store, visibility: AnimatedVisibilityScope, open: (Entry) -> Unit) {
+private fun SharedTransitionScope.LibraryPage(store: Store, visibility: AnimatedVisibilityScope, stack: MutableList<Page>, open: (Entry) -> Unit) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
     val names = store.entries.filter { it.saved }.flatMap { it.categories }.distinct().sorted()
@@ -827,6 +837,7 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
             Heading("Library")
             Text("${library.size} titles", style = MaterialTheme.typography.bodyMedium)
             Box(Modifier.weight(1f))
+            OutlinedButton(onClick = { stack.add(Page.Doctor) }) { Text("Scan and fix") }
             OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search library") })
         }
         if (names.isNotEmpty()) {
@@ -1039,6 +1050,101 @@ private fun SharedTransitionScope.ExplorePage(store: Store, visibility: Animated
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 itemsIndexed(found, key = { _, it -> it.key }) { index, it -> Cover(it, visibility, index = index) { open(it) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DoctorPage(store: Store) {
+    val scope = rememberCoroutineScope()
+    val library = store.entries.filter { it.saved }
+    var full by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    val checked = remember { mutableStateListOf<Checked>() }
+    var finding by remember { mutableStateOf(false) }
+    val proposals = remember { mutableStateMapOf<String, Proposal?>() }
+    val chosen = remember { mutableStateListOf<String>() }
+    var message by remember { mutableStateOf<String?>(null) }
+    val broken = checked.filter { it.health != Health.FINE }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Heading("Scan and fix")
+                Text("Finds titles whose source no longer works or whose cover is gone, and offers a source with the same title and as many chapters or more. Nothing changes until you approve it.", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(!full, { full = false }, { Text("Quick") })
+                    FilterChip(full, { full = true }, { Text("Full") })
+                    Button(enabled = !scanning && library.isNotEmpty(), onClick = {
+                        checked.clear(); proposals.clear(); chosen.clear(); message = null
+                        scanning = true
+                        scope.launch {
+                            Doctor.scan(library, full) { checked.add(it) }
+                            scanning = false
+                        }
+                    }) { Text("Scan ${library.size} titles") }
+                    if (scanning || checked.isNotEmpty()) Text("${checked.size} of ${library.size} checked, ${broken.size} need attention")
+                }
+                if (!scanning && broken.isNotEmpty()) {
+                    Button(enabled = !finding, onClick = {
+                        finding = true
+                        scope.launch {
+                            val targets = Doctor.targets(checked)
+                            val gate = kotlinx.coroutines.sync.Semaphore(3)
+                            broken.map { c ->
+                                launch {
+                                    gate.withPermit {
+                                        val p = Doctor.propose(c, targets)
+                                        proposals[c.entry.key] = p
+                                        if (p != null) chosen.add(c.entry.key)
+                                    }
+                                }
+                            }.forEach { it.join() }
+                            finding = false
+                        }
+                    }) { Text(if (finding) "Looking…" else "Find fixes") }
+                }
+                if (chosen.isNotEmpty()) {
+                    Button(onClick = {
+                        val picked = chosen.toList()
+                        picked.forEach { key -> proposals[key]?.apply(store) }
+                        message = "Fixed ${picked.size}. Sync with phone on Home sends the moves there."
+                        chosen.clear()
+                        proposals.keys.removeAll(picked.toSet())
+                        checked.removeAll { it.entry.key in picked }
+                    }) { Text("Apply ${chosen.size} fixes") }
+                }
+                message?.let { Text(it) }
+            }
+        }
+        items(broken, key = { it.entry.key }) { c ->
+            val p = proposals[c.entry.key]
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (c.entry.key in proposals && p != null) {
+                    androidx.compose.material3.Checkbox(c.entry.key in chosen, { on -> if (on) chosen.add(c.entry.key) else chosen.remove(c.entry.key) })
+                }
+                Picture(c.entry.cover, c.entry.source, Modifier.width(48.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
+                Column(Modifier.weight(1f)) {
+                    Text(c.entry.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        when (c.health) {
+                            Health.NO_SOURCE -> "Source not on this PC"
+                            Health.NOT_LOADING -> "Does not load"
+                            Health.NO_COVER -> "Cover does not load"
+                            Health.FINE -> ""
+                        } + when {
+                            c.entry.key !in proposals -> ""
+                            p == null -> " · nothing found"
+                            p.chapters != null -> " · move to ${p.source} (${p.chapters} chapters)"
+                            else -> " · cover from ${p.source}"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
     }

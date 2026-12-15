@@ -79,7 +79,7 @@ Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not
 
 ## Left
 - ❌ Google key for the build, so Drive sign-in works (the Drive sync file needs none)
-- ❌ PC: writing back to the sync file, trackers, downloads, browser-check sources, text novels, installer
+- ❌ PC: installer, browser-check sources, text novels, tracker status/score, removals written back
 - ❌ Motion on the Library and detail screens
 - ❌ Its own sync server (use Drive, WebDAV or SyncYomi)
 - ❌ Android 6 (the interface toolkit needs Android 7)

@@ -32,6 +32,8 @@ data class Entry(
     val categories: Set<String> = emptySet(),
     val tracks: List<Track> = emptyList(),
     val genres: Set<String> = emptySet(),
+    /** Replaced by another source here: kept only so that the phone's file does not bring it back. */
+    val moved: Boolean = false,
     /** Tracker name to the id of this title there, for the ones set up on this PC. */
     val tracked: Map<String, Long> = emptyMap(),
 ) {
@@ -136,6 +138,7 @@ fun importBackup(
         }
         val incoming = Entry(source, manga.url, manga.title, manga.cover)
         val known = all[incoming.key] ?: incoming
+        if (known.moved) return@forEach
         all[incoming.key] = known.copy(
             saved = true,
             cover = known.cover ?: manga.cover,

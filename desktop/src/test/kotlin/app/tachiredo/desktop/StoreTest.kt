@@ -120,4 +120,19 @@ class StoreTest {
         assertEquals("abc123", MyAnimeList.codeFrom(" abc123 "))
         assertEquals(null, MyAnimeList.codeFrom("https://myanimelist.net/nothing"))
     }
+
+    @Test
+    fun `replacement needs every chapter, the most complete wins, and moved titles are not brought back`() {
+        val current = Reach.of(listOf(1.0, 2.0, 3.0))
+        assertEquals(false, Replacement.reaches(Reach.of(listOf(1.0, 3.0, 4.0)), current))
+        assertEquals("b", Replacement.best(listOf("a" to Reach.of(listOf(1.0, 2.0, 3.0)), "b" to Reach.of(listOf(1.0, 2.0, 3.0, 4.0))), current))
+        assertEquals(true, Replacement.sameTitle("Solo-Leveling!", "solo leveling"))
+
+        val file = ProtoBuf.encodeToByteArray(SyncBackup(listOf(SyncManga(1, "/a", "A"))))
+        val old = Entry("ONE", "/a", "A", moved = true)
+        assertEquals(emptyList(), importBackup(file, listOf(old)) { "ONE" }.first.filter { it.saved })
+        val (out, changed) = writeBack(file, listOf(old), { 1L }, 5)
+        assertEquals(1, changed)
+        assertEquals(false, importBackup(out, emptyList()) { "ONE" }.first.any { it.saved })
+    }
 }

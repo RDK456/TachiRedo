@@ -97,6 +97,11 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
         seen += key
         val entry = byKey[key] ?: continue
         var touched = false
+        if (entry.moved && (manga.num(100) ?: 1L) == 1L) {
+            manga.set(100, 0)
+            manga.set(107, nowSeconds)
+            touched = true
+        }
         for (c in manga.indices) {
             if (manga[c].no != 16 || manga[c].wire != 2) continue
             val chapter = parse(manga[c].data)
@@ -108,7 +113,7 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
                 touched = true
             }
         }
-        if (entry.saved && manga.num(100) == 0L) {
+        if (entry.saved && !entry.moved && manga.num(100) == 0L) {
             manga.set(100, 1)
             manga.set(107, nowSeconds)
             touched = true
