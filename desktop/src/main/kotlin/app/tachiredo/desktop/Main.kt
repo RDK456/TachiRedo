@@ -637,6 +637,8 @@ private fun applySync(store: Store, bytes: ByteArray, save: (ByteArray) -> Unit)
     store.replace(Suwayomi.adopt(all))
     val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } ?: name.removePrefix(PHONE_ONLY).removePrefix(SERVER_SOURCE).toLongOrNull().takeIf { name.startsWith(PHONE_ONLY) || name.startsWith(SERVER_SOURCE) } }, System.currentTimeMillis() / 1000)
     if (changed > 0) save(out)
+    // What was marked unread here has reached the file; the mark is not kept, or it would block a later read on the phone
+    if (all.any { it.unread.isNotEmpty() }) store.replace(all.map { if (it.unread.isEmpty()) it else it.copy(unread = emptySet()) })
     return "The file holds $lastFileFavorites library titles. Synced: ${all.count { it.saved } - before} new here, ${all.count { it.saved }} in all, $changed updated on the phone" +
         if (skipped > 0) ", skipped $skipped from sources this app lacks" else ""
 }
@@ -920,7 +922,7 @@ private fun SharedTransitionScope.DetailsPage(
                                     Tip(if (isRead) "Mark unread" else "Mark read") {
                                         IconButton(onClick = {
                                             val now = store.get(entry)
-                                            store.put(now.copy(read = if (chapter.url in now.read) now.read - chapter.url else now.read + chapter.url))
+                                            store.put(if (chapter.url in now.read) now.copy(read = now.read - chapter.url, unread = now.unread + chapter.url) else now.copy(read = now.read + chapter.url, unread = now.unread - chapter.url))
                                         }) { Icon(if (isRead) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (isRead) "Read" else "Unread") }
                                     }
                                     Tip("Mark this and everything before it read") {

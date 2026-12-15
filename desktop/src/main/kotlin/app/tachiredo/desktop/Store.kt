@@ -39,6 +39,8 @@ data class Entry(
     /** Chapter addresses starred here, and a note of the reader's own. Kept on this PC only. */
     val bookmarks: Set<String> = emptySet(),
     val notes: String = "",
+    /** Chapters marked unread here and not yet taken to the phone: the phone's file says read, this side says otherwise. */
+    val unread: Set<String> = emptySet(),
 ) {
     val key get() = "$source|$url"
 }
@@ -151,7 +153,7 @@ fun importBackup(
             saved = true,
             cover = known.cover ?: manga.cover,
             // Read anywhere is read
-            read = known.read + manga.chapters.filter { it.read }.map { it.url },
+            read = (known.read + manga.chapters.filter { it.read }.map { it.url }) - (known.unread - known.read),
             genres = manga.genres.toSet(),
             categories = manga.categories.mapNotNull { categoryNames[it] }.toSet(),
             tracks = manga.tracking.map {

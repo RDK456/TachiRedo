@@ -78,8 +78,8 @@ private fun MutableList<Field>.text(no: Int, v: String) = add(Field(no, 2, data 
 
 /**
  * [bytes] (a sync or backup file, gzipped or not) with this app's changes added: chapters read here are marked read,
- * saved titles missing from the file are added, and a title saved here but dropped on the phone is saved again. Only
- * additions: nothing is un-read or removed. Chapters and titles get a higher version, which is what the phone's merge
+ * chapters marked unread here are marked unread, bookmarks are added, saved titles missing from the file are added, and a
+ * title saved here but dropped on the phone is saved again. Titles are never removed. Chapters and titles get a higher version, which is what the phone's merge
  * goes by. [idOf] gives the phone's number for a source name. Returns the new bytes and how many titles changed.
  */
 fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, nowSeconds: Long): Pair<ByteArray, Int> {
@@ -105,8 +105,17 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
         for (c in manga.indices) {
             if (manga[c].no != 16 || manga[c].wire != 2) continue
             val chapter = parse(manga[c].data)
-            if ((chapter.num(4) ?: 0) == 0L && chapter.text(1) in entry.read) {
-                chapter.set(4, 1)
+            val url = chapter.text(1)
+            val wanted = when {
+                (chapter.num(4) ?: 0) == 0L && url in entry.read -> 4 to 1L
+                (chapter.num(4) ?: 0) == 1L && url in entry.unread && url !in entry.read -> 4 to 0L
+                (chapter.num(5) ?: 0) == 0L && url in entry.bookmarks -> 5 to 1L
+                else -> null
+            }
+            if (wanted != null) {
+                chapter.set(wanted.first, wanted.second)
+                // A chapter read and bookmarked here is brought in line in one go
+                if (wanted.first == 4 && url in entry.bookmarks && (chapter.num(5) ?: 0) == 0L) chapter.set(5, 1)
                 chapter.set(11, nowSeconds)
                 chapter.set(12, (chapter.num(12) ?: 0) + 1)
                 manga[c] = Field(16, 2, data = encode(chapter))

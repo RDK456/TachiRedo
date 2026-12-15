@@ -90,6 +90,20 @@ class StoreTest {
     }
 
     @Test
+    fun `write back takes unread marks and bookmarks to the phone, and an unread mark holds against the file`() {
+        val file = ProtoBuf.encodeToByteArray(
+            SyncBackup(listOf(SyncManga(1, "/a", "A", chapters = listOf(SyncChapter("/a/1", read = true), SyncChapter("/a/2", read = true))))),
+        )
+        val entry = Entry("ONE", "/a", "A", saved = true, read = setOf("/a/2"), unread = setOf("/a/1"), bookmarks = setOf("/a/2"))
+        val (out, changed) = writeBack(file, listOf(entry), { 1L }, 1_000)
+        assertEquals(1, changed)
+        assertEquals(setOf("/a/2"), importBackup(out, emptyList()) { "ONE" }.first.single().read)
+        // Importing the old file does not bring the unread chapter back while the mark is held
+        assertEquals(setOf("/a/2"), importBackup(file, listOf(entry)) { "ONE" }.first.single().read)
+        assertEquals(0, writeBack(out, listOf(entry), { 1L }, 2_000).second)
+    }
+
+    @Test
     fun `import reads category names and tracker entries`() {
         val bytes = ProtoBuf.encodeToByteArray(
             SyncBackup(
