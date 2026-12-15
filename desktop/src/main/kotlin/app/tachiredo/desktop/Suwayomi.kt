@@ -1,0 +1,335 @@
+package app.tachiredo.desktop
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import okhttp3.Credentials
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import org.koitharu.kotatsu.parsers.model.Manga
+import org.koitharu.kotatsu.parsers.model.MangaChapter
+import org.koitharu.kotatsu.parsers.model.MangaPage
+import org.koitharu.kotatsu.parsers.model.MangaSource
+import org.koitharu.kotatsu.parsers.model.MangaState
+import org.koitharu.kotatsu.parsers.model.MangaTag
+import java.io.File
+import java.io.IOException
+
+/** Entries from the server's sources are named `sw:<source id>`; the id is the one the phone gives the same extension. */
+const val SERVER_SOURCE = "sw:"
+
+private class ServerMangaSource(override val name: String) : MangaSource
+
+@Serializable
+private class ServerConfig(val url: String = "http://127.0.0.1:4567", val user: String = "", val password: String = "")
+
+class ServerSource(val id: Long, val name: String, val lang: String, val nsfw: Boolean, val latest: Boolean)
+
+class ServerExtension(val pkg: String, val name: String, val lang: String, val version: String, val installed: Boolean, val update: Boolean, val nsfw: Boolean)
+
+/**
+ * Reads Mihon/Komikku extensions through a Suwayomi-Server, a separate program that runs them: the PC app cannot,
+ * as they are Android code. Everything here is plain GraphQL over HTTP; nothing is installed by this app.
+ */
+internal object Suwayomi {
+    private val file get() = File(Store.dataDir(), "suwayomi.json")
+    private val json = Json { ignoreUnknownKeys = true }
+    private var config = runCatching { json.decodeFromString<ServerConfig>(file.readText()) }.getOrDefault(ServerConfig())
+
+    /** The server's sources, loaded when the Browse page opens, so a title's source can be named without a request. */
+    val sources = mutableStateListOf<ServerSource>()
+
+    var url: String
+        get() = config.url
+        set(v) = save(ServerConfig(v.trim().trimEnd('/'), config.user, config.password))
+    var user: String
+        get() = config.user
+        set(v) = save(ServerConfig(config.url, v, config.password))
+    var password: String
+        get() = config.password
+        set(v) = save(ServerConfig(config.url, config.user, v))
+
+    /** For tests: sets the server without writing the user's settings file. */
+    internal fun useTemporarily(url: String, user: String = "", password: String = "") { config = ServerConfig(url, user, password) }
+
+    private fun save(c: ServerConfig) {
+        config = c
+        runCatching { file.parentFile.mkdirs(); file.writeText(json.encodeToString(ServerConfig.serializer(), c)) }
+    }
+
+    fun isServerSource(name: String) = name.startsWith(SERVER_SOURCE)
+    fun source(name: String) = sources.firstOrNull { SERVER_SOURCE + it.id == name }
+
+    /** The source's own name, for showing next to a title. */
+    fun label(name: String) = source(name)?.name ?: if (isServerSource(name)) "Server source" else ""
+
+    /** Puts the server's login on requests to it (pictures included), and on nothing else. */
+    val auth = Interceptor { chain: Interceptor.Chain ->
+        val request = chain.request()
+        if (config.user.isNotEmpty() && request.url.toString().startsWith(config.url) && request.header("Authorization") == null) {
+            chain.proceed(request.newBuilder().header("Authorization", Credentials.basic(config.user, config.password)).build())
+        } else {
+            chain.proceed(request)
+        }
+    }
+
+    internal fun absolute(path: String?) = path?.let { if (it.startsWith("http")) it else config.url + it }
+
+    private suspend fun gql(query: String): JsonObject = withContext(Dispatchers.IO) {
+        val body = buildJsonObject { put("query", query) }.toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url("${config.url}/api/graphql").post(body).build()
+        val text = Sources.httpClient.newCall(request).execute().use { r ->
+            if (r.code == 401) throw IOException("The server wants a user name and password")
+            if (!r.isSuccessful) throw IOException("The server answered ${r.code}")
+            r.body.string()
+        }
+        val root = json.parseToJsonElement(text).jsonObject
+        root["errors"]?.jsonArray?.firstOrNull()?.let { throw IOException(it.jsonObject["message"]?.str() ?: "The server refused the request") }
+        root["data"]?.jsonObject ?: throw IOException("The server sent nothing back")
+    }
+
+    private fun JsonElement.str() = (this as? JsonPrimitive)?.contentOrNull
+
+    private fun q(s: String) = Json.encodeToString(s)
+
+    suspend fun check(): String {
+        val d = gql("{ sources { nodes { id } } }")
+        return "Connected: ${d["sources"]!!.jsonObject["nodes"]!!.jsonArray.size} sources installed"
+    }
+
+    suspend fun loadSources(): List<ServerSource> {
+        val d = gql("{ sources { nodes { id displayName lang isNsfw supportsLatest } } }")
+        val found = d["sources"]!!.jsonObject["nodes"]!!.jsonArray.map {
+            val o = it.jsonObject
+            ServerSource(o["id"]!!.str()!!.toLong(), o["displayName"]?.str() ?: "", o["lang"]?.str() ?: "", o["isNsfw"]?.str() == "true", o["supportsLatest"]?.str() != "false")
+        }.filter { it.id != 0L }.sortedBy { it.name.lowercase() }
+        sources.clear()
+        sources.addAll(found)
+        return found
+    }
+
+    suspend fun extensions(): List<ServerExtension> =
+        gql("{ extensions { nodes { pkgName name lang versionName isInstalled hasUpdate isNsfw } } }")["extensions"]!!.jsonObject["nodes"]!!.jsonArray.map {
+            val o = it.jsonObject
+            ServerExtension(
+                o["pkgName"]!!.str()!!, o["name"]?.str() ?: "", o["lang"]?.str() ?: "", o["versionName"]?.str() ?: "",
+                o["isInstalled"]?.str() == "true", o["hasUpdate"]?.str() == "true", o["isNsfw"]?.str() == "true",
+            )
+        }
+
+    /** Asks the repositories for their lists again. */
+    suspend fun refreshExtensions() { gql("mutation { fetchExtensions(input: {}) { extensions { pkgName } } }") }
+
+    suspend fun change(pkg: String, install: Boolean? = null, update: Boolean? = null, uninstall: Boolean? = null) {
+        val patch = listOfNotNull(install?.let { "install: $it" }, update?.let { "update: $it" }, uninstall?.let { "uninstall: $it" }).joinToString()
+        gql("mutation { updateExtension(input: {id: ${q(pkg)}, patch: {$patch}}) { extension { pkgName } } }")
+    }
+
+    suspend fun repos(): List<String> =
+        gql("{ settings { extensionRepos } }")["settings"]!!.jsonObject["extensionRepos"]!!.jsonArray.mapNotNull { it.str() }
+
+    suspend fun setRepos(list: List<String>) {
+        gql("mutation { setSettings(input: {settings: {extensionRepos: [${list.joinToString { q(it) }}]}}) { settings { extensionRepos } } }")
+    }
+
+    private fun mangaOf(o: JsonObject, source: MangaSource): Manga {
+        val id = o["id"]!!.str()!!
+        return Manga(
+            id = id.toLong(),
+            title = o["title"]?.str() ?: "",
+            altTitles = emptySet(),
+            url = id,
+            publicUrl = o["realUrl"]?.str() ?: "",
+            rating = -1f,
+            contentRating = null,
+            coverUrl = absolute(o["thumbnailUrl"]?.str()),
+            tags = o["genre"]?.jsonArray?.mapNotNull { it.str() }?.map { MangaTag(it, it, source) }?.toSet().orEmpty(),
+            state = when (o["status"]?.str()) {
+                "ONGOING" -> MangaState.ONGOING
+                "COMPLETED", "PUBLISHING_FINISHED" -> MangaState.FINISHED
+                "CANCELLED" -> MangaState.ABANDONED
+                "ON_HIATUS" -> MangaState.PAUSED
+                else -> null
+            },
+            authors = listOfNotNull(o["author"]?.str(), o["artist"]?.str()).toSet(),
+            description = o["description"]?.str(),
+            source = source,
+        )
+    }
+
+    suspend fun list(sourceName: String, latest: Boolean, query: String, page: Int = 1): List<Manga> {
+        val id = sourceName.removePrefix(SERVER_SOURCE)
+        val type = if (query.isNotEmpty()) "SEARCH" else if (latest) "LATEST" else "POPULAR"
+        val search = if (query.isNotEmpty()) ", query: ${q(query)}" else ""
+        val d = gql("mutation { fetchSourceManga(input: {source: ${q(id)}, type: $type, page: $page$search}) { mangas { id title thumbnailUrl } } }")
+        val source = ServerMangaSource(sourceName)
+        return d["fetchSourceManga"]!!.jsonObject["mangas"]!!.jsonArray.map { mangaOf(it.jsonObject, source) }
+    }
+
+    /** The title with its chapters, in the model the rest of the app reads. */
+    suspend fun details(entry: Entry): Manga {
+        val source = ServerMangaSource(entry.source)
+        val m = gql("mutation { fetchManga(input: {id: ${entry.url.toInt()}}) { manga { id title thumbnailUrl realUrl author artist description genre status } } }")
+            .let { it["fetchManga"]!!.jsonObject["manga"]!!.jsonObject }
+        val chapters = gql("mutation { fetchChapters(input: {mangaId: ${entry.url.toInt()}}) { chapters { id name chapterNumber scanlator uploadDate } } }")
+            .let { it["fetchChapters"]!!.jsonObject["chapters"]!!.jsonArray }
+            .map {
+                val o = it.jsonObject
+                val id = o["id"]!!.str()!!
+                MangaChapter(
+                    id = id.toLong(), title = o["name"]?.str(), number = o["chapterNumber"]?.str()?.toFloatOrNull() ?: 0f, volume = 0,
+                    url = id, scanlator = o["scanlator"]?.str(), uploadDate = o["uploadDate"]?.str()?.toLongOrNull() ?: 0L,
+                    branch = null, source = source,
+                )
+            }
+        return mangaOf(m, source).copy(chapters = chapters)
+    }
+
+    suspend fun pages(chapter: MangaChapter): List<MangaPage> {
+        val source = chapter.source
+        val d = gql("mutation { fetchChapterPages(input: {chapterId: ${chapter.url.toInt()}}) { pages } }")
+        return d["fetchChapterPages"]!!.jsonObject["pages"]!!.jsonArray.mapIndexed { i, p ->
+            MangaPage(id = chapter.id * 10_000 + i, url = absolute(p.str())!!, preview = null, source = source)
+        }
+    }
+}
+
+/** The server's address, its login, and the extensions on it: add a repository, install, update and remove. */
+@Composable
+internal fun ExtensionsPanel(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var address by remember { mutableStateOf(Suwayomi.url) }
+    var user by remember { mutableStateOf(Suwayomi.user) }
+    var password by remember { mutableStateOf(Suwayomi.password) }
+    var repo by remember { mutableStateOf("") }
+    val repos = remember { mutableStateListOf<String>() }
+    val extensions = remember { mutableStateListOf<ServerExtension>() }
+    var text by remember { mutableStateOf("") }
+    var installedOnly by remember { mutableStateOf(false) }
+
+    fun run(what: String, block: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            status = what
+            status = try { block(); "" } catch (e: Exception) { e.message ?: "Failed" } finally { busy = false }
+        }
+    }
+
+    suspend fun reload() {
+        repos.clear(); repos.addAll(Suwayomi.repos())
+        extensions.clear(); extensions.addAll(Suwayomi.extensions().sortedBy { it.name.lowercase() })
+        Suwayomi.loadSources()
+    }
+
+    Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Heading("Extensions")
+        }
+        Text(
+            "Extensions run on a Suwayomi-Server, a separate free program (Java) that you start on this PC or another one. " +
+                "Enter where it runs; everything else is done here.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(address, { address = it; Suwayomi.url = it }, label = { Text("Server address") }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(user, { user = it; Suwayomi.user = it }, label = { Text("User (if set)") }, singleLine = true, modifier = Modifier.weight(0.5f))
+            OutlinedTextField(password, { password = it; Suwayomi.password = it }, label = { Text("Password") }, singleLine = true, modifier = Modifier.weight(0.5f))
+            OutlinedButton(enabled = !busy, onClick = { run("Connecting…") { status = Suwayomi.check(); reload(); status = "Connected" } }) {
+                Icon(Icons.Rounded.Wifi, null, Modifier.padding(end = 6.dp)); Text("Connect")
+            }
+        }
+        if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.primary)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(repo, { repo = it }, label = { Text("Extension repository (index.min.json address)") }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedButton(enabled = !busy && repo.isNotBlank(), onClick = {
+                run("Adding…") { Suwayomi.setRepos((repos + repo.trim()).distinct()); repo = ""; Suwayomi.refreshExtensions(); reload() }
+            }) { Icon(Icons.Rounded.Add, null, Modifier.padding(end = 6.dp)); Text("Add") }
+            OutlinedButton(enabled = !busy, onClick = { run("Refreshing…") { Suwayomi.refreshExtensions(); reload() } }) {
+                Icon(Icons.Rounded.Refresh, null, Modifier.padding(end = 6.dp)); Text("Refresh")
+            }
+        }
+        repos.forEach { r ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(r, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                IconButton(enabled = !busy, onClick = { run("Removing…") { Suwayomi.setRepos(repos - r); reload() } }) { Icon(Icons.Rounded.Delete, "Remove repository") }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(text, { text = it }, placeholder = { Text("Find an extension") }, singleLine = true)
+            FilterChip(installedOnly, { installedOnly = !installedOnly }, { Text("Installed only") })
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(extensions.filter { (!installedOnly || it.installed) && it.name.contains(text, ignoreCase = true) }, key = { it.pkg }) { e ->
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(e.name)
+                            Text("${e.lang} · ${e.version}" + if (e.nsfw) " · 18+" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (e.update) OutlinedButton(enabled = !busy, onClick = { run("Updating…") { Suwayomi.change(e.pkg, update = true); reload() } }) { Text("Update") }
+                        if (e.installed) {
+                            OutlinedButton(enabled = !busy, onClick = { run("Removing…") { Suwayomi.change(e.pkg, uninstall = true); reload() } }) {
+                                Icon(Icons.Rounded.Delete, null, Modifier.padding(end = 6.dp)); Text("Remove")
+                            }
+                        } else {
+                            OutlinedButton(enabled = !busy, onClick = { run("Installing…") { Suwayomi.change(e.pkg, install = true); reload() } }) {
+                                Icon(Icons.Rounded.Download, null, Modifier.padding(end = 6.dp)); Text("Install")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -99,21 +99,21 @@ class SyncPreferences(
 
     fun getSyncTriggerOptions(): SyncTriggerOptions {
         return SyncTriggerOptions(
-            syncOnChapterRead = preferenceStore.getBoolean("sync_on_chapter_read", false).get(),
+            syncOnChapterRead = preferenceStore.getBoolean("sync_on_chapter_read", true).get(),
             syncOnChapterOpen = preferenceStore.getBoolean("sync_on_chapter_open", false).get(),
-            syncOnAppStart = preferenceStore.getBoolean("sync_on_app_start", false).get(),
-            syncOnAppResume = preferenceStore.getBoolean("sync_on_app_resume", false).get(),
+            syncOnAppStart = preferenceStore.getBoolean("sync_on_app_start", true).get(),
+            syncOnAppResume = preferenceStore.getBoolean("sync_on_app_resume", true).get(),
         )
     }
 
     fun setSyncTriggerOptions(syncTriggerOptions: SyncTriggerOptions) {
-        preferenceStore.getBoolean("sync_on_chapter_read", false)
+        preferenceStore.getBoolean("sync_on_chapter_read", true)
             .set(syncTriggerOptions.syncOnChapterRead)
         preferenceStore.getBoolean("sync_on_chapter_open", false)
             .set(syncTriggerOptions.syncOnChapterOpen)
-        preferenceStore.getBoolean("sync_on_app_start", false)
+        preferenceStore.getBoolean("sync_on_app_start", true)
             .set(syncTriggerOptions.syncOnAppStart)
-        preferenceStore.getBoolean("sync_on_app_resume", false)
+        preferenceStore.getBoolean("sync_on_app_resume", true)
             .set(syncTriggerOptions.syncOnAppResume)
     }
 

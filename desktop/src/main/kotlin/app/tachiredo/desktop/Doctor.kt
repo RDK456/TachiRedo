@@ -100,6 +100,7 @@ object Doctor {
     }
 
     private suspend fun check(entry: Entry): Checked {
+        if (Suwayomi.isServerSource(entry.source)) return Checked(entry, Health.FINE)
         if (Sources.named(entry.source) == null) return Checked(entry, Health.NO_SOURCE)
         val manga = guarded { details(entry) }
         val names = Replacement.names(entry.title, manga?.altTitles.orEmpty() + entry.tracks.map { it.title })

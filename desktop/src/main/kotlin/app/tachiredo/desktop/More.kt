@@ -53,6 +53,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import org.koitharu.kotatsu.parsers.model.ContentType
@@ -302,5 +304,52 @@ internal fun LockCard() {
             Button(enabled = pin.length >= 4, onClick = { Lock.set(pin); pin = "" }) { Label("Set PIN", Icons.Rounded.Lock) }
             if (Lock.enabled) OutlinedButton(onClick = { Lock.clear() }) { Label("Turn off", Icons.Rounded.LockOpen) }
         }
+    }
+}
+
+/**
+ * Keeps the phone and this PC level without a button: a few seconds after something is read here, and every minute and
+ * a half otherwise, the library goes through the user's Telegram bot (when one is set up).
+ */
+internal object AutoSync {
+    private val file get() = File(Store.dataDir(), "autosync.txt")
+    var enabled by mutableStateOf(runCatching { file.readText().trim() != "off" }.getOrDefault(true))
+        private set
+    var status by mutableStateOf("")
+        private set
+    private val kicks = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val lock = kotlinx.coroutines.sync.Mutex()
+
+    fun set(on: Boolean) { enabled = on; runCatching { file.parentFile.mkdirs(); file.writeText(if (on) "on" else "off") } }
+
+    /** Something changed here: sync soon. */
+    fun kick() { kicks.trySend(Unit) }
+
+    /** One sync, never two at once. */
+    suspend fun now(store: Store): String = lock.withLock {
+        status = "Syncing…"
+        val result = withContext(Dispatchers.IO) { syncWithTelegram(store) }
+        status = "$result (${java.time.LocalTime.now().withNano(0)})"
+        result
+    }
+
+    suspend fun run(store: Store) {
+        delay(5_000)
+        while (true) {
+            if (enabled && Telegram.signedIn) runCatching { now(store) }
+            val kicked = withTimeoutOrNull(90_000) { kicks.receive(); true } == true
+            if (kicked) delay(8_000)
+        }
+    }
+}
+
+@Composable
+internal fun AutoSyncRow() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Keep in sync automatically")
+            Text(AutoSync.status.ifEmpty { "Through Telegram: right after you read, and every minute and a half." }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(AutoSync.enabled, { AutoSync.set(it) })
     }
 }

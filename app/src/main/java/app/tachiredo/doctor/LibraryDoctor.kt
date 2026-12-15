@@ -145,7 +145,15 @@ class LibraryDoctor {
     /** What could be done about a broken entry, for the user to approve. */
     suspend fun propose(entry: Checked, targets: List<CatalogueSource>): Proposal? =
         if (entry.health == Health.NO_COVER) {
-            cover(entry.manga, targets)
+            // The title's own page usually still shows its cover: that is tried first, other sources after
+            val own = sources.get(entry.manga.source) as? HttpSource
+            if (own != null) {
+                Proposal(own.name, null) {
+                    guarded { CoverFixer.fromPage(entry.manga) } == true || cover(entry.manga, targets)?.apply() == true
+                }
+            } else {
+                cover(entry.manga, targets)
+            }
         } else {
             // No source with every chapter: the picture may still be had from one that has the title
             move(entry.manga, targets) ?: if (coverLoads(entry.manga)) null else cover(entry.manga, targets)

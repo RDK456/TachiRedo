@@ -210,7 +210,7 @@ internal fun Launcher(items: List<Entry>, open: (Entry) -> Unit, modifier: Modif
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text(shown.title, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-                            Fact("Source", Sources.named(shown.source)?.name?.lowercase()?.replaceFirstChar { it.titlecase() } ?: "Phone only")
+                            Fact("Source", Sources.named(shown.source)?.name?.lowercase()?.replaceFirstChar { it.titlecase() } ?: Suwayomi.label(shown.source).ifEmpty { "Phone only" })
                             Fact("Chapters read", shown.read.size.toString())
                             Fact("Last read", ago(shown.lastReadAt))
                             if (shown.genres.isNotEmpty()) Fact("Genres", shown.genres.take(3).joinToString(" · "))

@@ -57,6 +57,7 @@ object Sources : MangaLoaderContext() {
             .cookieJar(cookieJar)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor(Suwayomi.auth)
             .addInterceptor(SourceInterceptor())
             .addInterceptor(BrotliInterceptor)
             .build()

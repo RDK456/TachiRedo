@@ -107,6 +107,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -197,6 +198,7 @@ fun main(args: Array<String>) {
     }
     application {
         val store = remember { Store() }
+        LaunchedEffect(Unit) { AutoSync.run(store) }
         val stack = remember { mutableStateListOf<Page>(Page.Home) }
         fun back() {
             if (stack.size > 1) stack.removeAt(stack.lastIndex)
@@ -421,7 +423,7 @@ private fun <T> Load(vararg keys: Any?, block: suspend () -> T, content: @Compos
 }
 
 @Composable
-private fun Heading(text: String) = Section(headingIcon(text), text)
+internal fun Heading(text: String) = Section(headingIcon(text), text)
 
 @Composable
 private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVisibilityScope, go: (Page) -> Unit, open: (Entry) -> Unit) {
@@ -460,7 +462,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 run {
                     OutlinedButton(
                         enabled = !syncing,
-                        onClick = { syncScope.launch { syncing = true; message = "Syncing with Telegram, this can take a minute…"; message = try { withContext(Dispatchers.IO) { syncWithTelegram(store) } } finally { syncing = false } } },
+                        onClick = { syncScope.launch { syncing = true; message = "Syncing with Telegram, this can take a minute…"; message = try { AutoSync.now(store) } finally { syncing = false } } },
                     ) { Label(if (syncing) "Syncing…" else "Sync with Telegram") }
                 }
                 if (store.syncFile != null) {
@@ -561,7 +563,7 @@ private fun Hero(entry: Entry, open: (Entry) -> Unit) {
                             fontWeight = FontWeight.Bold,
                             maxLines = 3,
                         )
-                        Text(Sources.named(shown.source)?.title.orEmpty(), color = MaterialTheme.colorScheme.primary)
+                        Text(Sources.named(shown.source)?.title ?: Suwayomi.label(shown.source), color = MaterialTheme.colorScheme.primary)
                         if (shown.genres.isNotEmpty()) Text(shown.genres.take(4).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Button(onClick = { open(shown) }) { Label(if (shown.lastReadAt > 0) "Continue reading" else "Start reading") }
                     }
@@ -597,7 +599,7 @@ private fun syncWithPhone(store: Store, choose: Boolean): String? {
 /** Marks a title that came from a source only the phone has: kept in the library, found again on a PC source by Scan and fix. */
 internal const val PHONE_ONLY = "phone:"
 
-private fun syncWithTelegram(store: Store): String = runCatching {
+internal fun syncWithTelegram(store: Store): String = runCatching {
     val bytes = Telegram.pull() ?: return@runCatching "Nothing pinned yet: sync once from the phone first."
     applySync(store, bytes) { Telegram.push(it) }
 }.getOrElse { "Telegram sync failed: ${it.message}" }
@@ -608,7 +610,7 @@ private fun applySync(store: Store, bytes: ByteArray, save: (ByteArray) -> Unit)
     val before = store.entries.count { it.saved }
     val (all, skipped) = importBackup(bytes, store.entries) { byId[it]?.name ?: "$PHONE_ONLY$it" }
     store.replace(all)
-    val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } ?: name.removePrefix(PHONE_ONLY).toLongOrNull().takeIf { name.startsWith(PHONE_ONLY) } }, System.currentTimeMillis() / 1000)
+    val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } ?: name.removePrefix(PHONE_ONLY).removePrefix(SERVER_SOURCE).toLongOrNull().takeIf { name.startsWith(PHONE_ONLY) || name.startsWith(SERVER_SOURCE) } }, System.currentTimeMillis() / 1000)
     if (changed > 0) save(out)
     return "The file holds $lastFileFavorites library titles. Synced: ${all.count { it.saved } - before} new here, ${all.count { it.saved }} in all, $changed updated on the phone" +
         if (skipped > 0) ", skipped $skipped from sources this app lacks" else ""
@@ -620,11 +622,22 @@ private fun SharedTransitionScope.BrowsePage(visibility: AnimatedVisibilityScope
     var text by rememberSaved("")
     var query by rememberSaved("")
     val source = Sources.named(sourceName)
-    if (source == null) {
+    val server = Suwayomi.source(sourceName)
+    var extensions by remember { mutableStateOf(false) }
+    if (extensions) {
+        ExtensionsPanel { extensions = false }
+        return
+    }
+    LaunchedEffect(Unit) { if (Suwayomi.sources.isEmpty()) runCatching { Suwayomi.loadSources() } }
+    if (source == null && server == null) {
         Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             var english by remember { mutableStateOf(true) }
             var adult by remember { mutableStateOf(false) }
-            Heading("Sources")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Heading("Sources")
+                Box(Modifier.weight(1f))
+                OutlinedButton(onClick = { extensions = true }) { Icon(Icons.Rounded.Extension, null, Modifier.size(18.dp)); Label("Extensions") }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(text, { text = it }, placeholder = { Text("Find a source") }, singleLine = true)
                 FilterChip(english, { english = !english }, { Text("English only") })
@@ -637,6 +650,14 @@ private fun SharedTransitionScope.BrowsePage(visibility: AnimatedVisibilityScope
                     it.title.contains(text, ignoreCase = true)
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(Suwayomi.sources.filter { (!english || it.lang == "en" || it.lang == "all") && (adult || !it.nsfw) && it.name.contains(text, ignoreCase = true) }, key = { "sw" + it.id }) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        onClick = { sourceName = SERVER_SOURCE + it.id; text = ""; query = "" },
+                    ) { Text("${it.name} · extension (${it.lang})", Modifier.padding(14.dp)) }
+                }
                 items(shown, key = { it.name }) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -656,17 +677,18 @@ private fun SharedTransitionScope.BrowsePage(visibility: AnimatedVisibilityScope
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { sourceName = "" }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Sources") }
-            Heading(source.title)
+            Heading(source?.title ?: server!!.name)
             Box(Modifier.weight(1f))
             OutlinedTextField(text, { text = it }, placeholder = { Label("Search") }, singleLine = true)
             Button(onClick = { query = text.trim() }) { Label("Search") }
         }
-        var latest by remember(source.name) { mutableStateOf(false) }
+        var latest by remember(sourceName) { mutableStateOf(false) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!latest, { latest = false }, { Text("Popular") }, leadingIcon = { Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(18.dp)) })
             FilterChip(latest, { latest = true }, { Text("Latest") }, leadingIcon = { Icon(Icons.Rounded.NewReleases, null, Modifier.size(18.dp)) })
         }
-        Load(source.name, query, latest, block = {
+        Load(sourceName, query, latest, block = {
+            if (source == null) return@Load Suwayomi.list(sourceName, latest, query)
             val parser = Sources.parser(source)
             val orders = parser.availableSortOrders
             val wanted = if (query.isNotEmpty()) SortOrder.RELEVANCE else if (latest) SortOrder.UPDATED else SortOrder.POPULARITY
@@ -695,6 +717,7 @@ private fun rememberSaved(initial: String) =
     androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initial) }
 
 internal suspend fun details(entry: Entry): Manga {
+    if (Suwayomi.isServerSource(entry.source)) return Suwayomi.details(entry)
     val source = Sources.named(entry.source)
         ?: error("This title comes from a source only your phone has. Press Scan and fix on the Library page: it looks for the same title on the sources this PC has.")
     val parser = Sources.parser(source)
@@ -916,13 +939,14 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
         }
         Load(chapter.url, block = {
             val saved = Downloads.files(page.entry, chapter)
-            saved to if (saved != null) emptyList() else Sources.parser(Sources.named(page.entry.source)!!).getPages(chapter)
+            saved to if (saved != null) emptyList() else if (Suwayomi.isServerSource(page.entry.source)) Suwayomi.pages(chapter) else Sources.parser(Sources.named(page.entry.source)!!).getPages(chapter)
         }) { (saved, pages) ->
             val count = saved?.size ?: pages.size
             LaunchedEffect(chapter.url) {
                 if (Reading.incognito) return@LaunchedEffect
                 val current = store.get(page.entry)
                 store.put(current.copy(lastChapter = chapter.url, lastReadAt = System.currentTimeMillis()))
+                AutoSync.kick()
             }
             val list = rememberLazyListState()
             var shown by remember(chapter.url) { mutableStateOf(0) }
@@ -934,6 +958,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     delay(1_000)
                     val current = store.get(page.entry)
                     store.put(current.copy(read = current.read + chapter.url))
+                    AutoSync.kick()
                     if (chapter.number >= 1f) {
                         allTrackers.filter { it.signedIn }.forEach { t ->
                             current.tracked[t.name]?.let { id ->
@@ -947,13 +972,13 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     }
                 }
             }
-            val source = Sources.named(page.entry.source)!!
+            val source = Sources.named(page.entry.source)
             @Composable
             fun pictureUrl(n: Int): String? {
                 val mangaPage = pages.getOrNull(n)
                 val url by produceState(saved?.get(n), mangaPage) {
                     if (mangaPage != null) {
-                        value = withContext(Dispatchers.IO) { runCatching { Sources.parser(source).getPageUrl(mangaPage) }.getOrNull() }
+                        value = if (source == null) mangaPage.url else withContext(Dispatchers.IO) { runCatching { Sources.parser(source).getPageUrl(mangaPage) }.getOrNull() }
                     }
                 }
                 return url
@@ -997,7 +1022,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                                 cameraDistance = 16f * density
                             },
                         ) {
-                            Picture(pictureUrl(n), source.name, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center), ContentScale.Fit)
+                            Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center), ContentScale.Fit)
                         }
                     }
                     Row(Modifier.fillMaxSize()) {
@@ -1010,7 +1035,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 items(count) { n ->
                     Picture(
                         pictureUrl(n),
-                        source.name,
+                        page.entry.source,
                         Modifier.widthIn(max = Reading.width.dp).fillMaxWidth().heightIn(min = 300.dp),
                         ContentScale.FillWidth,
                     )
@@ -1569,6 +1594,7 @@ private fun TelegramCard() {
             style = MaterialTheme.typography.bodySmall,
         )
         OutlinedTextField(token, { token = it; Telegram.token = it }, label = { Text("Bot token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        AutoSyncRow()
         var result by remember { mutableStateOf<String?>(null) }
         val scope = rememberCoroutineScope()
         OutlinedButton(onClick = { scope.launch { result = "Checking"; result = withContext(Dispatchers.IO) { Telegram.diagnose() } } }) { Label("Test Telegram connection", Icons.AutoMirrored.Rounded.Send) }

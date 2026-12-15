@@ -73,6 +73,7 @@ Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not
 - ✅ Daily suggestion notification and excluded genres (Explore → settings)
 - ❌ Android 7: dropped in beta.6, it broke installed extensions (needs Android 8)
 - ✅ Telegram sync on phone and PC: your own bot, its pinned file (not tried against a real bot)
+- 🟡 PC: Mihon/Komikku extensions through a Suwayomi-Server you run yourself (Browse → Extensions): add repositories, install, browse, read. Written against the server's published API and a stand-in server; not yet tried against a real one. Titles from the phone are not matched to server sources yet.
 - ✅ Cover repair on library update (web view, then other sources and other names), log of fixes and tracking, on phone and PC
 - ✅ Lighter on battery: cover repair skipped on low battery or battery saver (10 per run), scans run 3 at a time
 - ✅ PC redesign: dark reader look, icon rail, Home shelves (continue, because you read, recommended, popular), reader modes, title page tools (read marks, bookmarks, notes, sort, filter), library sort / filter / size / select several, downloads page, global search, Latest, statistics, backup, incognito (not run end to end)

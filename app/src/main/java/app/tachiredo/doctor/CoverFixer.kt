@@ -89,20 +89,7 @@ object CoverFixer {
             repairs.incrementAndGet()
             tried.set(Json.encodeToString(serializer, attempts() + (manga.id to now)))
 
-            val source = Injekt.get<SourceManager>().get(manga.source) as? HttpSource ?: return false
-            val page = source.getMangaUrl(manga.toSManga())
-            val found = withTimeoutOrNull(PAGE_TIMEOUT_MS) { coverFrom(page) }
-            if (found == null) return fromOtherSources(manga)
-            val image = URI(page).resolve(found).toString()
-            val headers = source.headers.newBuilder().set("Referer", page).build()
-            source.client.newCall(GET(image, headers)).awaitSuccess().use { response ->
-                check(response.header("Content-Type").orEmpty().startsWith("image")) { "Not a picture: $image" }
-                Injekt.get<CoverCache>().setCustomCoverToCache(manga, response.body.byteStream())
-            }
-            Injekt.get<UpdateManga>().awaitUpdateCoverLastModified(manga.id)
-            logcat(LogPriority.INFO) { "Cover of ${manga.title} fetched through a web view" }
-            ActivityLog.add("Cover fixed", manga.title, "taken from the title's page")
-            return true
+            return fromPage(manga) || fromOtherSources(manga)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -110,6 +97,26 @@ object CoverFixer {
             ActivityLog.add("Cover not fixed", manga.title, e.message.orEmpty())
             return false
         }
+    }
+
+    /**
+     * Opens the title's own page in a hidden web view and keeps the picture the page shows as the cover. False when the
+     * page shows none (the caller may try other sources).
+     */
+    suspend fun fromPage(manga: Manga): Boolean {
+        val source = Injekt.get<SourceManager>().get(manga.source) as? HttpSource ?: return false
+        val page = source.getMangaUrl(manga.toSManga())
+        val found = withTimeoutOrNull(PAGE_TIMEOUT_MS) { coverFrom(page) } ?: return false
+        val image = URI(page).resolve(found).toString()
+        val headers = source.headers.newBuilder().set("Referer", page).build()
+        source.client.newCall(GET(image, headers)).awaitSuccess().use { response ->
+            check(response.header("Content-Type").orEmpty().startsWith("image")) { "Not a picture: $image" }
+            Injekt.get<CoverCache>().setCustomCoverToCache(manga, response.body.byteStream())
+        }
+        Injekt.get<UpdateManga>().awaitUpdateCoverLastModified(manga.id)
+        logcat(LogPriority.INFO) { "Cover of ${manga.title} fetched through a web view" }
+        ActivityLog.add("Cover fixed", manga.title, "taken from the title's page")
+        return true
     }
 
     /** The same title, under any of its names, on another source: its cover is taken. */

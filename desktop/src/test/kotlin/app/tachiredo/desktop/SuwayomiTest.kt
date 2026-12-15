@@ -1,0 +1,67 @@
+package app.tachiredo.desktop
+
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.runBlocking
+import java.net.InetSocketAddress
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/** A stand-in server that answers the queries this app sends, to check they are read the way the real one writes them. */
+class SuwayomiTest {
+    private fun server(answer: (String, String?) -> String): Pair<HttpServer, String> {
+        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        http.createContext("/api/graphql") { ex ->
+            val body = ex.requestBody.readBytes().decodeToString()
+            val out = answer(body, ex.requestHeaders.getFirst("Authorization")).toByteArray()
+            ex.sendResponseHeaders(200, out.size.toLong())
+            ex.responseBody.use { it.write(out) }
+        }
+        http.start()
+        return http to "http://127.0.0.1:${http.address.port}"
+    }
+
+    @Test
+    fun `lists, details and pages are read from the server's answers`() = runBlocking {
+        val (http, url) = server { q, _ ->
+            when {
+                "fetchSourceManga" in q -> """{"data":{"fetchSourceManga":{"mangas":[{"id":7,"title":"Solo","thumbnailUrl":"/api/v1/manga/7/thumbnail"}]}}}"""
+                "fetchManga(" in q -> """{"data":{"fetchManga":{"manga":{"id":7,"title":"Solo","thumbnailUrl":"/api/v1/manga/7/thumbnail","realUrl":"https://x/7","author":"A","artist":null,"description":"d","genre":["Action"],"status":"ONGOING"}}}}"""
+                "fetchChapters" in q -> """{"data":{"fetchChapters":{"chapters":[{"id":70,"name":"Ch 1","chapterNumber":1.0,"scanlator":null,"uploadDate":"1700000000000"}]}}}"""
+                "fetchChapterPages" in q -> """{"data":{"fetchChapterPages":{"pages":["/api/v1/manga/7/chapter/1/page/0","/api/v1/manga/7/chapter/1/page/1"]}}}"""
+                else -> """{"data":{}}"""
+            }
+        }
+        try {
+            Suwayomi.useTemporarily(url)
+            val found = Suwayomi.list("sw:99", latest = false, query = "")
+            assertEquals("$url/api/v1/manga/7/thumbnail", found.single().coverUrl)
+            val manga = Suwayomi.details(Entry("sw:99", "7", "Solo"))
+            assertEquals("Action", manga.tags.single().title)
+            val chapter = manga.chapters!!.single()
+            assertEquals(1700000000000, chapter.uploadDate)
+            val pages = Suwayomi.pages(chapter)
+            assertEquals(2, pages.size)
+            assertTrue(pages[1].url.endsWith("/chapter/1/page/1"))
+        } finally { http.stop(0) }
+    }
+
+    @Test
+    fun `the login goes on and a server error is reported`() = runBlocking {
+        var seen: String? = null
+        val (http, url) = server { q, auth ->
+            seen = auth
+            if ("boom" in q) """{"errors":[{"message":"No such thing"}]}""" else """{"data":{"sources":{"nodes":[{"id":1}]}}}"""
+        }
+        try {
+            Suwayomi.useTemporarily(url, "me", "pw")
+            Sources.httpClient.newBuilder().build() // the shared client carries the login interceptor
+            assertEquals("Connected: 1 sources installed", Suwayomi.check())
+            assertTrue(seen!!.startsWith("Basic "))
+            Suwayomi.useTemporarily(url)
+            val e = assertFailsWith<java.io.IOException> { Suwayomi.change("boom") }
+            assertEquals("No such thing", e.message)
+        } finally { http.stop(0) }
+    }
+}
