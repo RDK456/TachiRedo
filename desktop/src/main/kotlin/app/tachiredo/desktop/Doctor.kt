@@ -8,7 +8,11 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -25,8 +29,18 @@ data class Reach(val chapters: Int, val numbers: Set<Int>, val latest: Double?) 
 
 object Replacement {
     /** The names a title goes by: its own first, then the alternatives its source listed. */
-    fun names(title: String, alternatives: Collection<String>): List<String> =
-        (listOf(title) + alternatives).distinctBy(::key).filter { key(it).isNotEmpty() }
+    fun names(title: String, alternatives: Collection<String>): List<String> {
+        val own = listOf(title) + alternatives
+        return (own + own.flatMap(::variants)).distinctBy(::key).filter { key(it).isNotEmpty() }
+    }
+
+    /** Other spellings of a name: without a bracketed year or tag, "(2022)", and without a leading "The". */
+    private fun variants(name: String): List<String> {
+        val untagged = name.replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").trim()
+        val bare = untagged.replace(Regex("^(the|a|an)\\s+", RegexOption.IGNORE_CASE), "").trim()
+        return listOfNotNull(untagged.takeIf { it != name }, bare.takeIf { it != name })
+    }
+
 
     /** Whether two lists of names share one. An alternative name needs five letters or digits: "Wolf" names many series. */
     fun shareName(a: List<String>, b: List<String>): Boolean {
@@ -61,6 +75,49 @@ object Replacement {
                 .thenBy { it.second.chapters }
                 .thenByDescending { candidates.indexOf(it) },
         )?.first
+
+    /**
+     * For a title whose own source no longer loads, when no source has every chapter: the one sharing the most whole
+     * chapter numbers with it, then the highest, then the most chapters. Something unrelated by numbers is not taken.
+     */
+    fun <T> nextBest(candidates: List<Pair<T, Reach>>, current: Reach): T? = candidates
+        .filter { it.second.chapters > 0 }
+        .filter { current.numbers.isEmpty() || it.second.numbers.isEmpty() || it.second.numbers.any { n -> n in current.numbers } }
+        .maxWithOrNull(
+            compareBy<Pair<T, Reach>> { it.second.numbers.count { n -> n in current.numbers } }
+                .thenBy { it.second.latest ?: 0.0 }
+                .thenBy { it.second.chapters }
+                .thenByDescending { candidates.indexOf(it) },
+        )?.first
+}
+
+/** The last place for a picture: a public manga database (AniList), asked under every name the title goes by. */
+object WebCover {
+    private const val QUERY = "query(\$s:String){Page(perPage:6){media(search:\$s,type:MANGA){title{romaji english native} synonyms coverImage{extraLarge large}}}}"
+
+    suspend fun find(names: List<String>): String? = withContext(Dispatchers.IO) {
+        for (query in Replacement.queries(names).take(3)) {
+            val body = kotlinx.serialization.json.buildJsonObject {
+                put("query", kotlinx.serialization.json.JsonPrimitive(QUERY))
+                put("variables", kotlinx.serialization.json.buildJsonObject { put("s", kotlinx.serialization.json.JsonPrimitive(query)) })
+            }.toString().let { okhttp3.RequestBody.create("application/json".toMediaType(), it) }
+            val text = runCatching {
+                Sources.httpClient.newCall(Request.Builder().url("https://graphql.anilist.co").post(body).build()).execute().use { if (it.isSuccessful) it.body.string() else null }
+            }.getOrNull() ?: continue
+            val media = runCatching {
+                kotlinx.serialization.json.Json.parseToJsonElement(text).jsonObject["data"]?.jsonObject?.get("Page")?.jsonObject?.get("media")?.jsonArray
+            }.getOrNull().orEmpty()
+            for (m in media) {
+                val o = m.jsonObject
+                val titles = o["title"]?.jsonObject?.values?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }.orEmpty() +
+                    o["synonyms"]?.jsonArray?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }.orEmpty()
+                if (!Replacement.shareName(names, titles)) continue
+                val cover = o["coverImage"]?.jsonObject
+                return@withContext (cover?.get("extraLarge") ?: cover?.get("large"))?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
+            }
+        }
+        null
+    }
 }
 
 enum class Health { FINE, NO_SOURCE, NOT_LOADING, NO_COVER }
@@ -194,22 +251,32 @@ object Doctor {
     suspend fun propose(checked: Checked, targets: List<String>): Proposal? {
         val entry = checked.entry
         if (checked.health == Health.NO_COVER) {
-            val found = search(checked.names, targets.filter { it != entry.source }).firstOrNull { it.coverUrl != null } ?: return null
-            return Proposal(found.source.name, null) { store ->
+            val found = search(checked.names, targets.filter { it != entry.source }).firstOrNull { it.coverUrl != null }
+            if (found != null) return Proposal(found.source.name, null) { store ->
                 store.put(store.get(entry).copy(cover = found.coverUrl))
                 Log.add("Cover fixed", entry.title, "taken from ${found.source.name}")
+            }
+            val web = WebCover.find(checked.names) ?: return null
+            return Proposal("the web", null) { store ->
+                store.put(store.get(entry).copy(cover = web))
+                Log.add("Cover fixed", entry.title, "found on the web")
             }
         }
         val current = guarded { details(entry) }?.let(::reach) ?: Reach.of(emptyList())
         val found = search(checked.names, targets.filter { it != entry.source }).map { it to reach(it) }
-        val target = Replacement.best(found, current) ?: run {
+        // A source that no longer loads the title is left for the next best one, even with fewer chapters
+        val target = Replacement.best(found, current) ?: Replacement.nextBest(found, current).takeIf { checked.health == Health.NOT_LOADING } ?: run {
             // No source with every chapter: the picture may still be had from one that has the title
-            val picture = if (entry.cover != null && coverLoads(entry)) null else search(checked.names, targets.filter { it != entry.source }).firstOrNull { it.coverUrl != null }
-            return picture?.let { found2 ->
-                Proposal(found2.source.name, null) { store ->
-                    store.put(store.get(entry).copy(cover = found2.coverUrl))
-                    Log.add("Cover fixed", entry.title, "taken from ${found2.source.name}")
-                }
+            if (entry.cover != null && coverLoads(entry)) return null
+            val picture = search(checked.names, targets.filter { it != entry.source }).firstOrNull { it.coverUrl != null }
+            if (picture != null) return Proposal(picture.source.name, null) { store ->
+                store.put(store.get(entry).copy(cover = picture.coverUrl))
+                Log.add("Cover fixed", entry.title, "taken from ${picture.source.name}")
+            }
+            val web = WebCover.find(checked.names) ?: return null
+            return Proposal("the web", null) { store ->
+                store.put(store.get(entry).copy(cover = web))
+                Log.add("Cover fixed", entry.title, "found on the web")
             }
         }
         return Proposal(target.source.name, reach(target).chapters) { store ->
@@ -263,7 +330,11 @@ object Doctor {
                 Log.add("Cover fixed", entry.title, "taken from ${other.source.name}")
                 return entry.copy(cover = other.coverUrl)
             }
-            Log.add("Cover not fixed", entry.title, "no cover on its source or on others")
+            WebCover.find(names)?.let { url ->
+                Log.add("Cover fixed", entry.title, "found on the web")
+                return entry.copy(cover = url)
+            }
+            Log.add("Cover not fixed", entry.title, "no cover on its source, on others or on the web")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

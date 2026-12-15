@@ -156,7 +156,7 @@ class LibraryDoctor {
             }
         } else {
             // No source with every chapter: the picture may still be had from one that has the title
-            move(entry.manga, targets) ?: if (coverLoads(entry.manga)) null else cover(entry.manga, targets)
+            move(entry.manga, targets, entry.health == Health.NOT_LOADING) ?: if (coverLoads(entry.manga)) null else cover(entry.manga, targets)
         }
 
     /**
@@ -177,7 +177,7 @@ class LibraryDoctor {
      * A move to the source that has the same title and every chapter there is now. Chapters read, categories and
      * the rest go along, as in any migration.
      */
-    private suspend fun move(manga: Manga, targets: List<CatalogueSource>): Proposal? {
+    private suspend fun move(manga: Manga, targets: List<CatalogueSource>, orNextBest: Boolean = false): Proposal? {
         val names = namesOf(manga)
         val found = search(Replacement.queries(names), names, targets.filter { it.id != manga.source }) { source, result ->
             val local = toLocal(result.toDomainManga(source.id))
@@ -185,7 +185,9 @@ class LibraryDoctor {
             val reach = reach(local.id)
             Triple(local, source.name, reach.chapters) to reach
         }
-        val (target, sourceName, chapters) = Replacement.best(found, reach(manga.id)) ?: return null
+        val now = reach(manga.id)
+        // A source that no longer loads the title is left for the next best one, even with fewer chapters
+        val (target, sourceName, chapters) = Replacement.best(found, now) ?: (if (orNextBest) Replacement.nextBest(found, now) else null) ?: return null
         return Proposal(sourceName, chapters) { guarded { migrate(manga, target, replace = true) } != null }
     }
 
@@ -203,7 +205,16 @@ class LibraryDoctor {
                 } != null
             }
         }
-        return null
+        // No source has it: the web is asked
+        val web = guarded { WebCover.find(names) } ?: return null
+        return Proposal("the web", null) {
+            guarded {
+                Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client.newCall(GET(web)).awaitSuccess().use { response ->
+                    coverCache.setCustomCoverToCache(manga, response.body.byteStream())
+                }
+                updateManga.awaitUpdateCoverLastModified(manga.id)
+            } != null
+        }
     }
 
     /**

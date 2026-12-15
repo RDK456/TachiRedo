@@ -156,6 +156,12 @@ class StoreTest {
         assertEquals(false, Replacement.reaches(Reach.of(listOf(1.0, 3.0, 4.0)), current))
         assertEquals("b", Replacement.best(listOf("a" to Reach.of(listOf(1.0, 2.0, 3.0)), "b" to Reach.of(listOf(1.0, 2.0, 3.0, 4.0))), current))
         assertEquals(true, Replacement.sameTitle("Solo-Leveling!", "solo leveling"))
+        // A source that no longer loads the title: the next best has most of its chapters; an unrelated numbering is not taken
+        val five = Reach.of(listOf(1.0, 2.0, 3.0, 4.0, 5.0))
+        assertEquals("b", Replacement.nextBest(listOf("a" to Reach.of(listOf(1.0, 2.0)), "b" to Reach.of(listOf(1.0, 2.0, 3.0))), five))
+        assertEquals(null, Replacement.nextBest(listOf("a" to Reach.of(listOf(10.0, 11.0))), five))
+        // A bracketed year or a leading "The" is no part of the name sites use
+        assertEquals(true, Replacement.names("The Novel's Extra (2022)", emptyList()).contains("Novel's Extra"))
 
         val file = ProtoBuf.encodeToByteArray(SyncBackup(listOf(SyncManga(1, "/a", "A"))))
         val old = Entry("ONE", "/a", "A", moved = true)

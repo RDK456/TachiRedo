@@ -17,7 +17,15 @@ object Replacement {
     fun names(title: String, memo: kotlinx.serialization.json.JsonObject): List<String> {
         val alternatives = (memo["altTitles"] as? kotlinx.serialization.json.JsonArray).orEmpty()
             .mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
-        return (listOf(title) + alternatives).distinctBy(::key).filter { key(it).isNotEmpty() }
+        val own = listOf(title) + alternatives
+        return (own + own.flatMap(::variants)).distinctBy(::key).filter { key(it).isNotEmpty() }
+    }
+
+    /** Other spellings of a name: without a bracketed year or tag, "(2022)", and without a leading "The". */
+    private fun variants(name: String): List<String> {
+        val untagged = name.replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").trim()
+        val bare = untagged.replace(Regex("^(the|a|an)\\s+", RegexOption.IGNORE_CASE), "").trim()
+        return listOfNotNull(untagged.takeIf { it != name }, bare.takeIf { it != name })
     }
 
     /**
@@ -61,4 +69,18 @@ object Replacement {
                 .thenByDescending { candidates.indexOf(it) },
         )
         ?.first
+
+    /**
+     * For a title whose own source no longer loads, when no source has every chapter: the one sharing the most whole
+     * chapter numbers with it, then the highest, then the most chapters. Something unrelated by numbers is not taken.
+     */
+    fun <T> nextBest(candidates: List<Pair<T, Reach>>, current: Reach): T? = candidates
+        .filter { it.second.chapters > 0 }
+        .filter { current.numbers.isEmpty() || it.second.numbers.isEmpty() || it.second.numbers.any { n -> n in current.numbers } }
+        .maxWithOrNull(
+            compareBy<Pair<T, Reach>> { it.second.numbers.count { n -> n in current.numbers } }
+                .thenBy { it.second.latest ?: 0.0 }
+                .thenBy { it.second.chapters }
+                .thenByDescending { candidates.indexOf(it) },
+        )?.first
 }
