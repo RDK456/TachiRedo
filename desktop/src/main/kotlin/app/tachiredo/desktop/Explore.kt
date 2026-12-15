@@ -55,7 +55,7 @@ suspend fun suggestions(library: List<Entry>, excluded: Set<String>): List<Entry
             }.getOrDefault(emptyList())
         }
     }.awaitAll().flatten()
-    rank(found, taste, library.mapTo(HashSet()) { it.title })
+    rank(found, taste, library.mapTo(HashSet()) { it.title }, perSource = (60 / sources.size).coerceAtLeast(12))
         .filterNot { e -> found.first { it.first.key == e.key }.second.any { key(it) in excluded } }
 }
 

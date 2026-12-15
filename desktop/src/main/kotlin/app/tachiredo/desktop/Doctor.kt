@@ -96,7 +96,7 @@ object Doctor {
     fun targetsFor(library: List<Entry>): List<String> {
         val used = library.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
         val stocked = listOf("MANGADEX") + WELL_STOCKED.mapNotNull { w -> Sources.all.firstOrNull { it.title.equals(w, true) }?.name }
-        return (used + stocked).distinct().filter { Sources.named(it) != null }.take(10)
+        return (used + stocked).distinct().filter { Sources.named(it) != null }.take(10) + serverTargets()
     }
 
     private suspend fun check(entry: Entry): Checked {
@@ -133,17 +133,30 @@ object Doctor {
     }
 
     /** Where to look: the sources whose titles work, then the well-stocked ones; never one that failed for most. */
+    /** The server's English sources, when one is connected: Mihon extensions the PC itself cannot run. */
+    private fun serverTargets() = Suwayomi.sources.filter { it.lang == "en" && !it.nsfw }.take(8).map { SERVER_SOURCE + it.id }
+
     fun targets(checked: List<Checked>): List<String> {
         val dead = checked.groupBy { it.entry.source }
             .filterValues { all -> all.count { it.health == Health.NOT_LOADING } * 2 > all.size }.keys
         val used = checked.filter { it.health == Health.FINE }.groupingBy { it.entry.source }.eachCount()
             .entries.sortedByDescending { it.value }.map { it.key }
         val stocked = listOf("MANGADEX") + WELL_STOCKED.mapNotNull { w -> Sources.all.firstOrNull { it.title.equals(w, true) }?.name }
-        return (used + stocked).distinct().filter { it !in dead && Sources.named(it) != null }.take(10)
+        return (used + stocked).distinct().filter { it !in dead && Sources.named(it) != null }.take(10) + serverTargets()
     }
 
     private fun reach(manga: org.koitharu.kotatsu.parsers.model.Manga) =
         Reach.of(manga.chapters.orEmpty().map { it.number.toDouble().let { n -> if (n.isNaN()) -1.0 else n } })
+
+    /** The same, for an extension source on the server: its titles keep the extension's own address. */
+    private suspend fun serverSearch(names: List<String>, source: String): org.koitharu.kotatsu.parsers.model.Manga? {
+        for (query in Replacement.queries(names)) {
+            val hit = Suwayomi.list(source, latest = false, query = query)
+                .firstOrNull { Replacement.shareName(names, Replacement.names(it.title, it.altTitles)) } ?: continue
+            return Suwayomi.details(Entry(source, hit.url, hit.title))
+        }
+        return null
+    }
 
     /** Each source is asked under each name until a title that shares a name turns up. */
     private suspend fun search(names: List<String>, from: List<String>) = coroutineScope {
@@ -151,6 +164,7 @@ object Doctor {
         from.map { name ->
             async {
                 gate.withPermit {
+                    if (Suwayomi.isServerSource(name)) return@withPermit guarded { serverSearch(names, name) }
                     guarded {
                         val source = Sources.named(name)!!
                         val parser = Sources.parser(source)
