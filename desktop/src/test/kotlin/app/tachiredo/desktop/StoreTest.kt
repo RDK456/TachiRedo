@@ -144,6 +144,30 @@ class StoreTest {
     }
 
     @Test
+    fun `library view filters with on and not, sorts both ways and keeps a seed's order`() {
+        val a = Entry("ONE", "/a", "Alpha", saved = true, lastReadAt = 5, categories = setOf("Fav"), bookmarks = setOf("/a/1"))
+        val b = Entry("ONE", "/b", "Beta", saved = true, read = setOf("/b/1", "/b/2"))
+        val c = Entry("ONE", "/c", "Gamma", saved = true, lastReadAt = 9)
+        val all = listOf(b, c, a)
+        assertEquals(listOf("Alpha", "Beta", "Gamma"), LibraryView.apply(all, sort = LibSort.ALPHABETICAL, ascending = true, started = Tri.OFF, bookmarked = Tri.OFF, tracked = Tri.OFF).map { it.title })
+        assertEquals(listOf("Gamma", "Alpha", "Beta"), LibraryView.apply(all, sort = LibSort.LAST_READ, ascending = false, started = Tri.OFF, bookmarked = Tri.OFF, tracked = Tri.OFF).map { it.title })
+        assertEquals(listOf("Gamma", "Alpha"), LibraryView.apply(all, sort = LibSort.LAST_READ, ascending = false, started = Tri.ON, bookmarked = Tri.OFF, tracked = Tri.OFF).map { it.title })
+        assertEquals(listOf("Beta", "Gamma"), LibraryView.apply(all, sort = LibSort.ALPHABETICAL, ascending = true, started = Tri.OFF, bookmarked = Tri.NOT, tracked = Tri.OFF).map { it.title })
+        assertEquals(listOf("Alpha"), LibraryView.apply(all, category = "Fav", sort = LibSort.ALPHABETICAL, ascending = true, started = Tri.OFF, bookmarked = Tri.OFF, tracked = Tri.OFF).map { it.title })
+        val r1 = LibraryView.apply(all, seed = 3, sort = LibSort.RANDOM, ascending = true, started = Tri.OFF, bookmarked = Tri.OFF, tracked = Tri.OFF)
+        assertEquals(r1, LibraryView.apply(all, seed = 3, sort = LibSort.RANDOM, ascending = true, started = Tri.OFF, bookmarked = Tri.OFF, tracked = Tri.OFF))
+    }
+
+    @Test
+    fun `a tracker's sign-in address is routed to its tracker, other addresses to none`() {
+        assertEquals("AniList", Links.route("tachiyomi://anilist-auth#access_token=abc&token_type=Bearer")?.name)
+        assertEquals("MyAnimeList", Links.route("tachiyomi://myanimelist-auth?code=abc&state=x")?.name)
+        assertEquals(null, Links.route("tachiyomi://other-auth#x"))
+        assertEquals(null, Links.route("https://anilist.co/"))
+        assertEquals("\"C:\\App\\TachiRedo.exe\" \"%1\"", Links.command("C:\\App\\TachiRedo.exe"))
+    }
+
+    @Test
     fun `MyAnimeList code is found in an address or on its own`() {
         assertEquals("abc123", MyAnimeList.codeFrom("tachiyomi://myanimelist-auth?code=abc123&state=x"))
         assertEquals("abc123", MyAnimeList.codeFrom(" abc123 "))

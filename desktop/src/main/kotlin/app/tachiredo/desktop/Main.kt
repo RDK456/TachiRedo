@@ -73,6 +73,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.AssistChip
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.SelectAll
@@ -107,7 +108,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -185,6 +188,11 @@ sealed interface Page {
 }
 
 fun main(args: Array<String>) {
+    // A sign-in page sends the browser to a tachiyomi:// address: Windows starts this app with it. A copy already running takes it.
+    args.firstOrNull()?.takeIf { it.startsWith("tachiyomi://") }?.let { link ->
+        if (Links.send(link)) return
+        Links.startedWith = link
+    }
     // A look at one source without a window: --check MANGADEX
     if (args.firstOrNull() == "--check") return check(args.getOrElse(1) { "MANGADEX" })
     // How much of the newest release this folder would need: --delta FOLDER
@@ -207,6 +215,7 @@ fun main(args: Array<String>) {
             val moved = Suwayomi.adopt(store.entries)
             if (moved != store.entries) store.replace(moved)
         }
+        LaunchedEffect(Unit) { Links.listen(); Links.startedWith?.let(Links::handle) }
         val stack = remember { mutableStateListOf<Page>(Page.Home) }
         fun back() {
             if (stack.size > 1) stack.removeAt(stack.lastIndex)
@@ -225,7 +234,7 @@ fun main(args: Array<String>) {
                 when {
                     // F11 fills the screen and back, so a book can be read without anything around it
                     it.key == Key.F11 && it.type == KeyEventType.KeyUp -> { toggleFullscreen(); true }
-                    it.key == Key.Escape && it.type == KeyEventType.KeyUp -> { back(); true }
+                    it.key == Key.Escape && it.type == KeyEventType.KeyUp -> { if (stack.lastOrNull() == Page.Settings && SettingsNav.pop()) true else { back(); true } }
                     else -> false
                 }
             },
@@ -316,7 +325,7 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
                         Page.Updates -> UpdatesPage(store, open)
                         Page.History -> HistoryPage(store, open)
                         Page.Explore -> ExplorePage(store, this@AnimatedContent, open)
-                        Page.Settings -> SettingsPage(store)
+                        Page.Settings -> SettingsPage(store) { stack.add(it) }
                         Page.Doctor -> DoctorPage(store, stack)
                         Page.Log -> LogPage()
                         Page.Downloads -> DownloadsPage(store)
@@ -1088,27 +1097,12 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
     val names = store.entries.filter { it.saved }.flatMap { it.categories }.distinct().sorted()
-    val sort = rememberSaved("A-Z")
-    val show = rememberSaved("All")
-    var size by remember { mutableStateOf(160f) }
-    var sortMenu by remember { mutableStateOf(false) }
+    var options by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Set<String>?>(null) }
-    val library = store.entries.filter {
-        it.saved && it.title.contains(query, ignoreCase = true) && (category == null || category in it.categories) &&
-            when (show.value) {
-                "Started" -> it.lastReadAt > 0
-                "Not started" -> it.lastReadAt == 0L
-                "Bookmarked" -> it.bookmarks.isNotEmpty()
-                else -> true
-            }
-    }.let { list ->
-        when (sort.value) {
-            "Z-A" -> list.sortedByDescending { it.title.lowercase() }
-            "Last read" -> list.sortedByDescending { it.lastReadAt }
-            "Most read" -> list.sortedByDescending { it.read.size }
-            else -> list.sortedBy { it.title.lowercase() }
-        }
-    }
+    val seed = remember { kotlin.random.Random.nextInt() }
+    val everything = store.entries.filter { it.saved }
+    val library = LibraryView.apply(everything, query, category, seed)
+    if (options) LibraryOptionsDialog { options = false }
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Wraps onto more lines when the window is narrow, so the search box never gets squeezed to a sliver
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1119,12 +1113,9 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
         ) {
             Heading("Library")
             Text(if (library.size == 1) "1 title" else "${library.size} titles", style = MaterialTheme.typography.bodyMedium)
-            Box {
-                OutlinedButton(onClick = { sortMenu = true }) { Label("Sort: ${sort.value}", Icons.Rounded.SwapVert) }
-                DropdownMenu(sortMenu, { sortMenu = false }) {
-                    listOf("A-Z", "Z-A", "Last read", "Most read").forEach { o ->
-                        DropdownMenuItem(text = { Text(o) }, onClick = { sort.value = o; sortMenu = false })
-                    }
+            Tip("Filter, sort and display") {
+                IconButton(onClick = { options = true }) {
+                    Icon(Icons.Rounded.FilterList, "Filter, sort and display", tint = if (LibraryView.filtering) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                 }
             }
             Tip("Select several titles") {
@@ -1132,7 +1123,6 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
                     Icon(if (picked == null) Icons.Rounded.Checklist else Icons.Rounded.Close, "Select")
                 }
             }
-            Tip("Cover size") { Slider(size, { size = it }, valueRange = 110f..260f, modifier = Modifier.width(110.dp)) }
             OutlinedButton(onClick = { stack.add(Page.Doctor) }) { Label("Scan and fix") }
             OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search library") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, shape = RoundedCornerShape(24.dp), modifier = Modifier.widthIn(min = 240.dp, max = 320.dp))
         }
@@ -1145,13 +1135,12 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
                 }
             }
         }
-        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(listOf("All", "Started", "Not started", "Bookmarked")) { o ->
-                FilterChip(show.value == o, { show.value = o }, { Text(o) })
-            }
-            if (names.isNotEmpty()) {
-                item { FilterChip(category == null, { category = null }, { Text("All categories") }) }
-                items(names) { FilterChip(category == it, { category = if (category == it) null else it }, { Text(it) }) }
+        // Category tabs, as on the phone: the first is everything, then one per category with its number of titles
+        if (names.isNotEmpty()) {
+            val tabs = listOf<String?>(null) + names
+            fun label(c: String?) = (c ?: "All") + if (LibraryView.tabCounts) " (${everything.count { c == null || c in it.categories }})" else ""
+            androidx.compose.material3.ScrollableTabRow(selectedTabIndex = tabs.indexOf(category).coerceAtLeast(0), edgePadding = 0.dp, divider = {}) {
+                tabs.forEach { c -> androidx.compose.material3.Tab(category == c, { category = c }, text = { Text(label(c)) }) }
             }
         }
         picked?.let { now ->
@@ -1176,15 +1165,34 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
                 modifier = Modifier.padding(top = 24.dp),
             )
         }
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(size.dp),
+        fun choose(e: Entry) { if (picked == null) open(e) else picked = picked!!.let { now -> if (e.key in now) now - e.key else now + e.key } }
+        fun badgeOf(e: Entry) = if (picked?.contains(e.key) == true) "Selected" else e.read.size.takeIf { n -> n > 0 && LibraryView.badge }?.toString()
+        if (LibraryView.display == LibDisplay.LIST) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(library, key = { it.key }) { e ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { choose(e) }.padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Picture(e.cover, e.source, Modifier.width(48.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
+                        Text(e.title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        badgeOf(e)?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
+                    }
+                }
+            }
+        } else LazyVerticalGrid(
+            columns = GridCells.Adaptive(LibraryView.size.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             itemsIndexed(library, key = { _, it -> it.key }) { index, it ->
-                val chosen = picked?.contains(it.key) == true
-                Cover(it, visibility, index = index, badge = if (chosen) "Selected" else it.read.size.takeIf { n -> n > 0 }?.toString()) {
-                    if (picked == null) open(it) else picked = picked!!.let { now -> if (it.key in now) now - it.key else now + it.key }
+                when (LibraryView.display) {
+                    LibDisplay.COMFORTABLE -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Cover(it, visibility, index = index, title = false, badge = badgeOf(it)) { choose(it) }
+                        Text(it.title, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    LibDisplay.COVER -> Cover(it, visibility, index = index, title = false, badge = badgeOf(it)) { choose(it) }
+                    else -> Cover(it, visibility, index = index, badge = badgeOf(it)) { choose(it) }
                 }
             }
         }
@@ -1318,33 +1326,13 @@ private fun TrackDialog(tracker: Tracker, entry: Entry, close: () -> Unit, bind:
 }
 
 @Composable
-private fun SettingsPage(store: Store) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Heading("Settings") }
-        item { StatsCard(store) }
-        item { PrivacyCard() }
-        item { AutoDownloadCard() }
-        item { AppearanceCard() }
-        item { DisplayCard() }
-        item { LockCard() }
-        item { BackupCard(store) }
-        item { TelegramCard() }
-        item { UpdateCard() }
-        items(allTrackers, key = { it.name }) { TrackerCard(it) }
-        item {
-            Text("Other trackers (ComicK, MangaBaka, Hardcover and more) are tracked on the phone; their status shows on each title here.", style = MaterialTheme.typography.bodySmall)
-            Text("Phone sync file: ${store.syncFile?.path ?: "not chosen yet (Home, Sync with phone)"}", style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun TrackerCard(tracker: Tracker) {
+internal fun TrackerCard(tracker: Tracker) {
     var a by remember { mutableStateOf("") }
     var b by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val user by produceState<String?>(null, tracker.signedIn) {
+    val arrived = Links.arrived
+    val user by produceState<String?>(null, tracker.signedIn, arrived) {
         value = if (!tracker.signedIn) null else runCatching { tracker.user() }.getOrElse { it.message }
     }
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
@@ -1373,16 +1361,10 @@ private fun TrackerCard(tracker: Tracker) {
                     }) { Label("Sign in") }
                 }
             } else {
-                Text("1. Open the sign-in page and allow access. 2. The browser then shows an error page: copy its whole address and paste it below.", style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(tracker.authUrl()!!)) } }) { Label("Open ${tracker.name} sign-in") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(a, { a = it }, singleLine = true, placeholder = { Text("Pasted address") }, modifier = Modifier.width(520.dp))
-                    Button(onClick = {
-                        scope.launch { message = runCatching { tracker.signIn(a) }.exceptionOrNull()?.message; a = "" }
-                    }) { Label("Sign in") }
-                }
+                Text("Allow access in the browser; it comes back here by itself. The browser may ask once to open TachiRedo.", style = MaterialTheme.typography.bodySmall)
+                Button(onClick = { message = Links.begin(tracker) }) { Label("Sign in with ${tracker.name}", Icons.AutoMirrored.Rounded.Login) }
             }
-            message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            (message ?: Links.message)?.let { Text(it, color = if (it.startsWith("Signed in")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
         }
     }
 }
@@ -1521,7 +1503,7 @@ private fun DoctorPage(store: Store, stack: MutableList<Page>) {
 }
 
 @Composable
-private fun UpdateCard(exit: () -> Unit = { kotlin.system.exitProcess(0) }) {
+internal fun UpdateCard(exit: () -> Unit = { kotlin.system.exitProcess(0) }) {
     val scope = rememberCoroutineScope()
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1617,7 +1599,7 @@ private fun EntryDoctor(store: Store, entry: Entry) {
 }
 
 @Composable
-private fun TelegramCard() {
+internal fun TelegramCard() {
     var token by remember { mutableStateOf(Telegram.token) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Heading("Sync through Telegram")
