@@ -3,6 +3,11 @@ package app.tachiredo.desktop
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -190,4 +195,22 @@ internal fun headingIcon(text: String): ImageVector = when {
     text.contains("Telegram") -> Icons.AutoMirrored.Rounded.Send
     text.startsWith("Continue") -> Icons.Rounded.PlayArrow
     else -> Icons.Rounded.AutoAwesome
+}
+
+/** A row that brightens and rises a little under the mouse, with the hand cursor: it says that it can be pressed. */
+@Composable
+internal fun Modifier.hoverRow(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)): Modifier {
+    val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val tint by androidx.compose.animation.animateColorAsState(
+        if (hovered) MaterialTheme.colorScheme.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent,
+        androidx.compose.animation.core.tween(150),
+    )
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (hovered) 1.012f else 1f, androidx.compose.animation.core.spring(stiffness = 600f))
+    return this
+        .graphicsLayer { scaleX = lift; scaleY = lift }
+        .clip(shape)
+        .background(tint)
+        .hoverable(source)
+        .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
 }

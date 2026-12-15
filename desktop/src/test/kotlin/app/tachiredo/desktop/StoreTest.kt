@@ -182,6 +182,19 @@ class StoreTest {
     }
 
     @Test
+    fun `the engine's zip loses its top folder and refuses a path that leaves the target, and index_pb means the json index`() {
+        val dir = java.nio.file.Files.createTempDirectory("engine").toFile()
+        fun zip(vararg names: String) = java.io.File.createTempFile("eng", ".zip").also { f ->
+            java.util.zip.ZipOutputStream(f.outputStream()).use { z -> names.forEach { z.putNextEntry(java.util.zip.ZipEntry(it)); z.write(1); z.closeEntry() } }
+        }
+        Engine.unzip(zip("top/bin/a.jar", "top/jre/bin/javaw.exe"), dir)
+        assertEquals(true, java.io.File(dir, "bin/a.jar").exists() && java.io.File(dir, "jre/bin/javaw.exe").exists())
+        assertEquals(true, runCatching { Engine.unzip(zip("top/../../evil.txt"), dir) }.isFailure)
+        assertEquals("https://x/repo/index.min.json", Suwayomi.jsonRepo(" https://x/repo/index.pb "))
+        assertEquals("https://x/repo/index.min.json", Suwayomi.jsonRepo("https://x/repo/index.min.json"))
+    }
+
+    @Test
     fun `a tracker's sign-in address is routed to its tracker, other addresses to none`() {
         assertEquals("AniList", Links.route("tachiyomi://anilist-auth#access_token=abc&token_type=Bearer")?.name)
         assertEquals("MyAnimeList", Links.route("tachiyomi://myanimelist-auth?code=abc&state=x")?.name)

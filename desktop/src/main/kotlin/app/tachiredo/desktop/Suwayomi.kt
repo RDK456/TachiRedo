@@ -2,6 +2,10 @@ package app.tachiredo.desktop
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,6 +17,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.FilterChip
@@ -203,8 +211,11 @@ internal object Suwayomi {
     suspend fun repos(): List<String> =
         gql("{ settings { extensionRepos } }")["settings"]!!.jsonObject["extensionRepos"]!!.jsonArray.mapNotNull { it.str() }
 
+    /** The server reads the JSON index; a repository given as its protobuf index (index.pb) is the JSON one next to it. */
+    internal fun jsonRepo(url: String) = url.trim().let { if (it.endsWith("/index.pb")) it.removeSuffix("index.pb") + "index.min.json" else it }
+
     suspend fun setRepos(list: List<String>) {
-        gql("mutation { setSettings(input: {settings: {extensionRepos: [${list.joinToString { q(it) }}]}}) { settings { extensionRepos } } }")
+        gql("mutation { setSettings(input: {settings: {extensionRepos: [${list.joinToString { q(jsonRepo(it)) }}]}}) { settings { extensionRepos } } }")
     }
 
     private fun mangaOf(o: JsonObject, source: MangaSource): Manga {
@@ -315,17 +326,18 @@ internal fun ExtensionsPanel(back: () -> Unit) {
         Suwayomi.loadSources()
     }
 
-    Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.fillMaxHeight().widthIn(max = 960.dp).padding(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Heading("Extensions")
         }
-        Text(
-            "Extensions run on a Suwayomi-Server, a separate free program (Java) that you start on this PC or another one. " +
-                "Enter where it runs; everything else is done here.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        EngineCard()
+        // Once the engine runs, the extensions and sources are read from it
+        LaunchedEffect(Engine.state) { if (Engine.state == Engine.State.RUNNING) runCatching { reload() } }
+        var another by remember { mutableStateOf(Suwayomi.url != "http://127.0.0.1:4567") }
+        FilterChip(another, { another = !another }, { Text("Use another server instead") })
+        if (another) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(address, { address = it; Suwayomi.url = it }, label = { Text("Server address") }, singleLine = true, modifier = Modifier.weight(1f))
             OutlinedTextField(user, { user = it; Suwayomi.user = it }, label = { Text("User (if set)") }, singleLine = true, modifier = Modifier.weight(0.5f))
             OutlinedTextField(password, { password = it; Suwayomi.password = it }, label = { Text("Password") }, singleLine = true, modifier = Modifier.weight(0.5f))
@@ -373,6 +385,36 @@ internal fun ExtensionsPanel(back: () -> Unit) {
                         }
                     }
                 }
+            }
+        }
+    }
+    }
+}
+
+/** The engine in one card: set it up once, then it runs with the app. */
+@Composable
+private fun EngineCard() {
+    val scope = rememberCoroutineScope()
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Rounded.Extension, null, tint = MaterialTheme.colorScheme.primary)
+                Text("Extension engine", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(Engine.summary, color = if (Engine.state == Engine.State.RUNNING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            when (Engine.state) {
+                Engine.State.NOT_SET_UP -> {
+                    Text(
+                        "Extensions run in a built-in engine that starts and stops with this app. Setting it up downloads about ${Engine.DOWNLOAD_MB} MB once, from the Suwayomi project on GitHub.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = { scope.launch { Engine.setUp() } }) { Icon(Icons.Rounded.Download, null, Modifier.padding(end = 6.dp)); Text("Set up extensions") }
+                }
+                Engine.State.DOWNLOADING -> LinearProgressIndicator(progress = { Engine.progress }, modifier = Modifier.fillMaxWidth())
+                Engine.State.STARTING -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                Engine.State.STOPPED -> Button(onClick = { scope.launch { Engine.start() } }) { Text("Start") }
+                Engine.State.FAILED -> OutlinedButton(onClick = { scope.launch { Engine.setUp() } }) { Icon(Icons.Rounded.Refresh, null, Modifier.padding(end = 6.dp)); Text("Try again") }
+                Engine.State.RUNNING -> Text("It runs in the background with this app. Add a repository below and install extensions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

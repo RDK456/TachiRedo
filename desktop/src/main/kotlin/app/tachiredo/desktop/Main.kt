@@ -148,6 +148,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -204,7 +205,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.1-beta.11", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.1-beta.12", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -220,6 +221,8 @@ fun main(args: Array<String>) {
             if (moved != store.entries) store.replace(moved)
         }
         LaunchedEffect(Unit) { Links.listen(); Links.startedWith?.let(Links::handle) }
+        // Extensions: the engine starts with the app once it has been set up
+        LaunchedEffect(Unit) { if (Engine.state == Engine.State.STOPPED) Engine.start() }
         val stack = remember { mutableStateListOf<Page>(Page.Home) }
         fun back() {
             if (stack.size > 1) stack.removeAt(stack.lastIndex)
@@ -322,6 +325,15 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
             ) { shown ->
                 val open: (Entry) -> Unit = { stack.add(Page.Details(it)) }
                 saved.SaveableStateProvider(shown.toString().take(200)) {
+                    // Every page sits in one centred column, so that the content never hugs the left on a big screen;
+                    // list pages are narrower, like Settings, and the reader keeps the whole width
+                    val width = when (shown) {
+                        is Page.Reader -> Dp.Unspecified
+                        Page.Updates, Page.History, Page.Downloads, Page.Doctor, Page.Log, Page.Settings -> 980.dp
+                        else -> 1560.dp
+                    }
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    Box(if (width == Dp.Unspecified) Modifier.fillMaxSize() else Modifier.widthIn(max = width).fillMaxSize()) {
                     when (shown) {
                         Page.Home -> HomePage(store, this@AnimatedContent, { target -> stack.clear(); stack.add(target) }, open)
                         Page.Browse -> BrowsePage(this@AnimatedContent, open)
@@ -337,6 +349,8 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
                             stack.add(Page.Reader(shown.entry, chapters, index))
                         }
                         is Page.Reader -> ReaderPage(store, shown, back) { stack[stack.lastIndex] = shown.copy(index = it) }
+                    }
+                    }
                     }
                 }
             }
@@ -1185,7 +1199,7 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(library, key = { it.key }) { e ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { choose(e) }.padding(8.dp),
+                        Modifier.fillMaxWidth().hoverRow().clickable { choose(e) }.padding(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Picture(e.cover, e.source, Modifier.width(48.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
@@ -1221,7 +1235,7 @@ private fun HistoryPage(store: Store, open: (Entry) -> Unit) {
         if (read.isEmpty()) item { Text("Nothing read here yet.") }
         items(read, key = { it.key }) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { open(it) }.padding(8.dp),
+                Modifier.fillMaxWidth().hoverRow().clickable { open(it) }.padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1291,7 +1305,7 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
         if (found?.isEmpty() == true) item { Text("Nothing new to read.") }
         items(found.orEmpty(), key = { it.first.key }) { (entry, count, newest) ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { open(entry) }.padding(8.dp),
+                Modifier.fillMaxWidth().hoverRow().clickable { open(entry) }.padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

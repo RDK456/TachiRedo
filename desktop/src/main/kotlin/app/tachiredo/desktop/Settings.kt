@@ -1,6 +1,10 @@
 package app.tachiredo.desktop
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,13 +86,13 @@ internal fun SettingsPage(store: Store, go: (Page) -> Unit) {
 private fun SettingsList() {
     var query by remember { mutableStateOf("") }
     val shown = SettingsSection.entries.filter { query.isBlank() || "${it.title} ${it.summary} ${it.keywords}".contains(query, ignoreCase = true) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { Heading("Settings") }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        item { Box(Modifier.widthIn(max = 760.dp).fillMaxWidth()) { Heading("Settings") } }
         item {
             OutlinedTextField(
                 query, { query = it }, singleLine = true, placeholder = { Text("Search settings") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) }, shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(vertical = 12.dp),
+                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(vertical = 12.dp),
             )
         }
         items(shown, key = { it.name }) { s -> Pref(s.icon, s.title, s.summary) { SettingsNav.path.add(s.name) } }
@@ -103,7 +107,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
         ExtensionsPanel(back = { SettingsNav.pop() })
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         item { Header(section.title) }
         when (section) {
             SettingsSection.APPEARANCE -> {
@@ -143,7 +147,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
                 }
             }
             SettingsSection.BROWSE -> {
-                item { Group("Extensions") { Pref(Icons.Rounded.Explore, "Extensions", "Connect a Suwayomi-Server, add repositories, install extensions") { SettingsNav.path.add("Extensions") } } }
+                item { Group("Extensions") { Pref(Icons.Rounded.Explore, "Extensions", "Engine ${Engine.summary.lowercase()}; add repositories, install extensions") { SettingsNav.path.add("Extensions") } } }
                 item {
                     Group("Sources") {
                         Text("${Sources.all.size} built-in sources, ${Suwayomi.sources.size} from the server", style = MaterialTheme.typography.bodyMedium)
@@ -198,7 +202,7 @@ private fun CoverCacheRow() {
 
 @Composable
 private fun Header(title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         IconButton(onClick = { SettingsNav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         Text(title, style = MaterialTheme.typography.headlineSmall)
     }
@@ -216,7 +220,22 @@ private fun Group(title: String, content: @Composable () -> Unit) {
 /** One row: a round icon, a title, a line under it, and a chevron. */
 @Composable
 private fun Pref(icon: ImageVector, title: String, summary: String, onClick: () -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val tone by androidx.compose.animation.animateColorAsState(
+        if (hovered) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+        androidx.compose.animation.core.tween(150),
+    )
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (hovered) 1.01f else 1f, androidx.compose.animation.core.spring(stiffness = 600f))
+    Surface(
+        shape = RoundedCornerShape(16.dp), color = tone,
+        modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
+            .graphicsLayer { scaleX = lift; scaleY = lift }
+            .clip(RoundedCornerShape(16.dp))
+            .hoverable(source)
+            .pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
+            .clickable(onClick = onClick),
+    ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(42.dp)) {
                 Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
