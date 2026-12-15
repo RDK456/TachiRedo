@@ -1,6 +1,15 @@
 package app.tachiredo.desktop
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -218,4 +227,80 @@ private suspend fun searchAll(query: String, english: Boolean, adult: Boolean): 
             }
         }
     }.awaitAll().filter { it.second.isNotEmpty() }
+}
+
+@Composable
+internal fun AppearanceCard() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section(Icons.Rounded.Palette, "Look")
+        Text("Accent colour. F11 fills the screen.", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Accent.choices.forEach { (name, color) ->
+                Tip(name) {
+                    Box(
+                        Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color)
+                            .then(if (Accent.name == name) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape) else Modifier)
+                            .clickable { Accent.pick(name) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A PIN asked for when the app opens. Kept only as a salted hash. */
+internal object Lock {
+    private val file get() = File(Store.dataDir(), "lock.txt")
+    var enabled by mutableStateOf(file.exists())
+        private set
+    var open by mutableStateOf(!file.exists())
+
+    private fun hash(pin: String, salt: String) =
+        java.security.MessageDigest.getInstance("SHA-256").digest("$salt:$pin".toByteArray()).joinToString("") { "%02x".format(it) }
+
+    fun set(pin: String) {
+        val salt = java.util.UUID.randomUUID().toString()
+        file.parentFile.mkdirs()
+        file.writeText("$salt\n${hash(pin, salt)}")
+        enabled = true
+    }
+
+    fun clear() { file.delete(); enabled = false; open = true }
+
+    fun tryOpen(pin: String): Boolean {
+        val (salt, expected) = runCatching { file.readLines() }.getOrNull()?.takeIf { it.size >= 2 } ?: return true.also { open = true }
+        return (hash(pin, salt) == expected).also { if (it) open = true }
+    }
+}
+
+@Composable
+internal fun LockScreen() {
+    var pin by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp))
+            Text("TachiRedo is locked", style = MaterialTheme.typography.headlineSmall)
+            OutlinedTextField(
+                pin, { pin = it; wrong = false }, singleLine = true, isError = wrong, placeholder = { Text("PIN") },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                supportingText = { if (wrong) Text("Wrong PIN") },
+            )
+            Button(onClick = { wrong = !Lock.tryOpen(pin); pin = "" }) { Label("Unlock", Icons.Rounded.LockOpen) }
+        }
+    }
+}
+
+@Composable
+internal fun LockCard() {
+    var pin by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section(Icons.Rounded.Lock, "App lock")
+        Text(if (Lock.enabled) "A PIN is asked for when the app opens." else "Ask for a PIN when the app opens.", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(pin, { pin = it }, singleLine = true, placeholder = { Text("New PIN") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+            Button(enabled = pin.length >= 4, onClick = { Lock.set(pin); pin = "" }) { Label("Set PIN", Icons.Rounded.Lock) }
+            if (Lock.enabled) OutlinedButton(onClick = { Lock.clear() }) { Label("Turn off", Icons.Rounded.LockOpen) }
+        }
+    }
 }

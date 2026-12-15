@@ -1,6 +1,8 @@
 package app.tachiredo.desktop
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -36,3 +38,25 @@ internal val typography = Typography(
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
     bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
 )
+
+/** The accent the user picked, kept in a small file; every colour that was gold follows it. */
+internal object Accent {
+    val choices = linkedMapOf(
+        "Gold" to Color(0xFFE8C77F), "Teal" to Color(0xFF7FD6C8), "Rose" to Color(0xFFF0A3B5),
+        "Sky" to Color(0xFF8FC1FF), "Lavender" to Color(0xFFC3A7F5),
+    )
+    private val file get() = java.io.File(Store.dataDir(), "accent.txt")
+    var name by androidx.compose.runtime.mutableStateOf(runCatching { file.readText().trim() }.getOrDefault("Gold").takeIf { it in choices } ?: "Gold")
+        private set
+
+    fun pick(value: String) { name = value; runCatching { file.parentFile.mkdirs(); file.writeText(value) } }
+
+    fun scheme(): androidx.compose.material3.ColorScheme {
+        val c = choices.getValue(name)
+        return colors.copy(
+            primary = c,
+            primaryContainer = androidx.compose.ui.graphics.lerp(Color(0xFF0C0B10), c, 0.22f),
+            onPrimaryContainer = androidx.compose.ui.graphics.lerp(c, Color.White, 0.35f),
+        )
+    }
+}

@@ -33,6 +33,9 @@ interface Tracker {
     /** True when sign-in asks for a user name and password, false when it asks for a pasted address. */
     val usesPassword: Boolean
 
+    /** True when sign-in asks for one pasted token (no password, no browser page needed). */
+    val tokenOnly: Boolean get() = false
+
     /** The page to allow access on, for the ones that use one. */
     fun authUrl(): String?
 
@@ -44,7 +47,7 @@ interface Tracker {
     suspend fun save(id: Long, progress: Int)
 }
 
-val allTrackers: List<Tracker> get() = listOf(AniList, MyAnimeList, Kitsu)
+val allTrackers: List<Tracker> get() = listOf(AniList, MyAnimeList, Kitsu, Hardcover)
 
 internal val web = OkHttpClient()
 internal val lenient = Json { ignoreUnknownKeys = true }
@@ -253,6 +256,59 @@ object Kitsu : Tracker {
                 }
             }.toString().toRequestBody(vnd)
             call { Request.Builder().url("$API/library-entries").auth(it).post(body).build() }
+        }
+    }
+}
+
+/** Books and novels. Signed in with the token from the account's API page; only the reading status is sent. */
+object Hardcover : Tracker {
+    private const val API = "https://api.hardcover.app/v1/graphql"
+    private val tokens = Tokens("hardcover")
+    private val json = "application/json; charset=utf-8".toMediaType()
+
+    override val name = "Hardcover"
+    override val signedIn get() = tokens.access != null
+    override val usesPassword = false
+    override val tokenOnly = true
+    override fun authUrl(): String = "https://hardcover.app/account/api"
+
+    override fun signOut() = tokens.set(null, null)
+
+    private suspend fun query(text: String, variables: JsonObject = JsonObject(emptyMap())): JsonObject {
+        val body = buildJsonObject { put("query", text); put("variables", variables) }.toString().toRequestBody(json)
+        val reply = lenient.parseToJsonElement(authed(tokens, {}) { Request.Builder().url(API).header("Authorization", "Bearer $it").post(body).build() }).jsonObject
+        reply["errors"].list().firstOrNull()?.jsonObject?.get("message").text()?.let { error(it) }
+        return reply["data"].obj() ?: JsonObject(emptyMap())
+    }
+
+    override suspend fun signIn(a: String, b: String) {
+        tokens.set(a.trim().removePrefix("Bearer ").trim(), null)
+        runCatching { user() }.onFailure { tokens.set(null, null); throw it }
+    }
+
+    override suspend fun user(): String {
+        val me = query("query { me { username } }")["me"]
+        return (me as? JsonArray)?.firstOrNull()?.obj()?.get("username").text() ?: me.obj()?.get("username").text() ?: "?"
+    }
+
+    override suspend fun search(text: String): List<Hit> {
+        val data = query(
+            "query(\$q: String!) { search(query: \$q, query_type: \"Book\", per_page: 8) { results } }",
+            buildJsonObject { put("q", text) },
+        )
+        return data["search"].obj()?.get("results").obj()?.get("hits").list().mapNotNull {
+            val book = it.obj()?.get("document").obj() ?: return@mapNotNull null
+            Hit(book["id"].text()?.toLongOrNull() ?: return@mapNotNull null, book["title"].text().orEmpty(), book["image"].obj()?.get("url").text(), null)
+        }
+    }
+
+    override suspend fun save(id: Long, progress: Int) {
+        // Pages, not chapters, are counted there: only the status goes, as "currently reading"
+        val existing = (query("query { me { user_books(where: { book_id: { _eq: $id } }, limit: 1) { id } } }")["me"].let { m ->
+            (m as? JsonArray)?.firstOrNull()?.obj() ?: m.obj()
+        })?.get("user_books").list().firstOrNull()?.obj()?.get("id").text()?.toLongOrNull()
+        if (existing == null) {
+            query("mutation(\$o: UserBookCreateInput!) { insert_user_book(object: \$o) { error } }", buildJsonObject { putJsonObject("o") { put("book_id", id); put("status_id", 2) } })
         }
     }
 }

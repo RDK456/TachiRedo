@@ -226,8 +226,8 @@ fun main(args: Array<String>) {
             }
             // A window narrower than this cannot hold the rail and a page side by side
             LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(900, 620) }
-            MaterialTheme(colorScheme = colors, typography = typography) {
-                Surface(Modifier.fillMaxSize()) { App(store, stack, ::back) }
+            MaterialTheme(colorScheme = Accent.scheme(), typography = typography) {
+                Surface(Modifier.fillMaxSize()) { if (Lock.open) App(store, stack, ::back) else LockScreen() }
             }
         }
     }
@@ -1267,6 +1267,8 @@ private fun SettingsPage(store: Store) {
         item { StatsCard(store) }
         item { PrivacyCard() }
         item { AutoDownloadCard() }
+        item { AppearanceCard() }
+        item { LockCard() }
         item { BackupCard(store) }
         item { TelegramCard() }
         item { UpdateCard() }
@@ -1294,6 +1296,13 @@ private fun TrackerCard(tracker: Tracker) {
                 Text("Signed in: ${user ?: "checking"}")
                 OutlinedButton(onClick = { tracker.signOut() }) { Label("Sign out") }
                 Text("Open a title, press Track on ${tracker.name}, and what you read here is sent to your list.", style = MaterialTheme.typography.bodySmall)
+            } else if (tracker.tokenOnly) {
+                Text("Copy your token from the account's API page, then paste it here.", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(tracker.authUrl()!!)) } }) { Label("Open ${tracker.name} API page") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(a, { a = it }, singleLine = true, placeholder = { Text("Token") }, modifier = Modifier.width(520.dp))
+                    Button(onClick = { scope.launch { message = runCatching { tracker.signIn(a) }.exceptionOrNull()?.message; a = "" } }) { Label("Sign in") }
+                }
             } else if (tracker.usesPassword) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(a, { a = it }, singleLine = true, placeholder = { Text("User name or email") })
