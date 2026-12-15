@@ -130,6 +130,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -398,7 +399,7 @@ private fun SharedTransitionScope.Cover(
 
 @Composable
 /** [small] decodes the picture tiny: for backdrops, stretching a few pixels looks blurred and costs far less than a blur filter. */
-internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop, small: Boolean = false) {
+internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop, small: Boolean = false, crisp: Boolean = false) {
     val context = LocalPlatformContext.current
     AsyncImage(
         model = remember(url, source, small) {
@@ -410,6 +411,8 @@ internal fun Picture(url: String?, source: String, modifier: Modifier, scale: Co
         },
         contentDescription = null,
         contentScale = scale,
+        // Pages the source sent small are stretched with a cubic filter, which keeps edges and letters sharper than the default
+        filterQuality = if (crisp) FilterQuality.High else FilterQuality.Low,
         modifier = modifier,
     )
 }
@@ -638,7 +641,7 @@ private fun applySync(store: Store, bytes: ByteArray, save: (ByteArray) -> Unit)
     val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } ?: name.removePrefix(PHONE_ONLY).removePrefix(SERVER_SOURCE).toLongOrNull().takeIf { name.startsWith(PHONE_ONLY) || name.startsWith(SERVER_SOURCE) } }, System.currentTimeMillis() / 1000)
     if (changed > 0) save(out)
     // What was marked unread here has reached the file; the mark is not kept, or it would block a later read on the phone
-    if (all.any { it.unread.isNotEmpty() }) store.replace(all.map { if (it.unread.isEmpty()) it else it.copy(unread = emptySet()) })
+    if (all.any { it.unread.isNotEmpty() || it.unmarked.isNotEmpty() || it.removed }) store.replace(all.map { if (it.unread.isEmpty() && it.unmarked.isEmpty() && !it.removed) it else it.copy(unread = emptySet(), unmarked = emptySet(), removed = false) })
     return "The file holds $lastFileFavorites library titles. Synced: ${all.count { it.saved } - before} new here, ${all.count { it.saved }} in all, $changed updated on the phone" +
         if (skipped > 0) ", skipped $skipped from sources this app lacks" else ""
 }
@@ -791,7 +794,7 @@ private fun SharedTransitionScope.DetailsPage(
                 IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 Cover(current, visibility, title = false)
                 Button(
-                    onClick = { store.put(current.copy(saved = !current.saved)) },
+                    onClick = { store.put(current.copy(saved = !current.saved, removed = current.saved)) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (current.saved) "In library" else "Add to library") }
                 EntryDoctor(store, current)
@@ -913,7 +916,7 @@ private fun SharedTransitionScope.DetailsPage(
                                     Tip(if (chapter.url in current.bookmarks) "Remove bookmark" else "Bookmark") {
                                         IconButton(onClick = {
                                             val now = store.get(entry)
-                                            store.put(now.copy(bookmarks = if (chapter.url in now.bookmarks) now.bookmarks - chapter.url else now.bookmarks + chapter.url))
+                                            store.put(if (chapter.url in now.bookmarks) now.copy(bookmarks = now.bookmarks - chapter.url, unmarked = now.unmarked + chapter.url) else now.copy(bookmarks = now.bookmarks + chapter.url, unmarked = now.unmarked - chapter.url))
                                         }) {
                                             if (chapter.url in current.bookmarks) Icon(Icons.Rounded.Bookmark, "Bookmarked", tint = MaterialTheme.colorScheme.primary)
                                             else Icon(Icons.Rounded.BookmarkBorder, "Bookmark")
@@ -1049,7 +1052,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                                 cameraDistance = 16f * density
                             },
                         ) {
-                            Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center), ContentScale.Fit)
+                            Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center), ContentScale.Fit, crisp = true)
                         }
                     }
                     Row(Modifier.fillMaxSize()) {
@@ -1065,6 +1068,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                         page.entry.source,
                         Modifier.widthIn(max = Reading.width.dp).fillMaxWidth().heightIn(min = 300.dp),
                         ContentScale.FillWidth,
+                        crisp = true,
                     )
                 }
                 item {
@@ -1156,7 +1160,7 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
                     Text("${now.size} selected", Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer)
                     TextButton(onClick = { picked = library.map { it.key }.toSet() }) { Label("Select all", Icons.Rounded.SelectAll) }
                     TextButton(enabled = now.isNotEmpty(), onClick = {
-                        store.replace(store.entries.map { if (it.key in now) it.copy(saved = false) else it })
+                        store.replace(store.entries.map { if (it.key in now) it.copy(saved = false, removed = true) else it })
                         picked = null
                     }) { Label("Remove from library", Icons.Rounded.Delete) }
                 }

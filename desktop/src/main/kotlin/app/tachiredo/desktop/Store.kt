@@ -41,6 +41,9 @@ data class Entry(
     val notes: String = "",
     /** Chapters marked unread here and not yet taken to the phone: the phone's file says read, this side says otherwise. */
     val unread: Set<String> = emptySet(),
+    /** Bookmarks taken off here, and a title taken out of the library here: told to the phone once, then forgotten. */
+    val unmarked: Set<String> = emptySet(),
+    val removed: Boolean = false,
 ) {
     val key get() = "$source|$url"
 }
@@ -148,7 +151,7 @@ fun importBackup(
         }
         val incoming = Entry(source, manga.url, manga.title, manga.cover)
         val known = all[incoming.key] ?: incoming
-        if (known.moved) return@forEach
+        if (known.moved || known.removed) return@forEach
         all[incoming.key] = known.copy(
             saved = true,
             cover = known.cover ?: manga.cover,

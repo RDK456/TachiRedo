@@ -101,6 +101,12 @@ class StoreTest {
         // Importing the old file does not bring the unread chapter back while the mark is held
         assertEquals(setOf("/a/2"), importBackup(file, listOf(entry)) { "ONE" }.first.single().read)
         assertEquals(0, writeBack(out, listOf(entry), { 1L }, 2_000).second)
+        // A title taken out of the library here leaves it on the phone, and stays out when the old file is read again
+        val gone = Entry("ONE", "/a", "A", removed = true)
+        val (out2, changed2) = writeBack(file, listOf(gone), { 1L }, 3_000)
+        assertEquals(1, changed2)
+        assertEquals(false, importBackup(out2, emptyList()) { "ONE" }.first.any { it.saved })
+        assertEquals(false, importBackup(file, listOf(gone)) { "ONE" }.first.any { it.saved })
     }
 
     @Test

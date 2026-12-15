@@ -7,6 +7,8 @@ import java.util.zip.GZIPOutputStream
 // Writes what was done here back into the phone's sync file. The file is edited as raw protobuf fields, so every
 // part this app does not know about (trackers, categories, settings) stays exactly as the phone wrote it.
 
+private const val CHAPTER_STEP = 100L
+
 /** One protobuf field: [wire] 0 is a number in [num], 2 is bytes in [data], 1 and 5 are kept as raw bytes. */
 private class Field(val no: Int, val wire: Int, val num: Long = 0, val data: ByteArray = ByteArray(0))
 
@@ -97,7 +99,7 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
         seen += key
         val entry = byKey[key] ?: continue
         var touched = false
-        if (entry.moved && (manga.num(100) ?: 1L) == 1L) {
+        if ((entry.moved || entry.removed) && (manga.num(100) ?: 1L) == 1L) {
             manga.set(100, 0)
             manga.set(107, nowSeconds)
             touched = true
@@ -110,6 +112,7 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
                 (chapter.num(4) ?: 0) == 0L && url in entry.read -> 4 to 1L
                 (chapter.num(4) ?: 0) == 1L && url in entry.unread && url !in entry.read -> 4 to 0L
                 (chapter.num(5) ?: 0) == 0L && url in entry.bookmarks -> 5 to 1L
+                (chapter.num(5) ?: 0) == 1L && url in entry.unmarked && url !in entry.bookmarks -> 5 to 0L
                 else -> null
             }
             if (wanted != null) {
@@ -117,7 +120,8 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
                 // A chapter read and bookmarked here is brought in line in one go
                 if (wanted.first == 4 && url in entry.bookmarks && (chapter.num(5) ?: 0) == 0L) chapter.set(5, 1)
                 chapter.set(11, nowSeconds)
-                chapter.set(12, (chapter.num(12) ?: 0) + 1)
+                // The phone keeps the higher version of a chapter changed on both sides: a bigger step makes this change win
+                chapter.set(12, (chapter.num(12) ?: 0) + CHAPTER_STEP)
                 manga[c] = Field(16, 2, data = encode(chapter))
                 touched = true
             }
