@@ -1,9 +1,9 @@
 # TachiRedo
 
-A free, open source Android reader for manga, comics and web novels.
-Requires Android 8.0 or newer.
+A free, open source reader for manga, comics and web novels, for Android and Windows.
+The phone app needs Android 8.0 or newer.
 
-**[Download](https://github.com/RDK456/TachiRedo/releases)** - currently in beta. Most phones need the `arm64-v8a` APK.
+**[Download](https://github.com/RDK456/TachiRedo/releases)** - the phone app is stable (`v0.0.1`); the Windows app is still in beta. Most phones need the `arm64-v8a` APK.
 
 | Home | Rising | Discover |
 |:---:|:---:|:---:|
@@ -51,7 +51,7 @@ Covers shown belong to their owners.
 - Automatic and whole-library tracking.
 - ComicK, MangaBaka and Hardcover too; import your library from tracker lists.
 - Restores Kotatsu and Komikku/Mihon backups.
-- Sync through a file in Google Drive with no key, or WebDAV or SyncYomi.
+- Sync with Google Drive (sign in once, no key to load; the phone and the Windows app share one file), a Telegram bot, a sync file, WebDAV or SyncYomi.
 - Scheduled backups, optional upload to your own Telegram bot (finds the chat for you).
 - Library shelf and continue-reading widgets.
 
@@ -64,6 +64,18 @@ Covers shown belong to their owners.
 All built-in sources are on. Turn off any under **Browse -> filter**.
 
 Not in TachiRedo: Kotatsu-Redo's community ratings and comments.
+
+## Windows app
+
+A desktop app with the same library, sync and look. Download the `-windows-setup.exe` (or the zip) from the releases page.
+
+- Home with continue reading, suggestions and recommendations; Explore shelves that change each visit.
+- Library with the phone's filter, sort and display options and categories.
+- Reader: scroll, or pages left to right or right to left; zoom, page-turn motion, key and click turns.
+- Scan and fix, cover repair and tracking by every alternate name, with a log. **Stop here** keeps what was found so far.
+- Extensions run inside the app: set them up once in Settings → Browse → Extensions.
+- Pull and Push buttons for Telegram or Google Drive sync, plus automatic sync after you read.
+- Settings in the phone's sections, with interface size, accent colours, full screen and monitor choice.
 
 ## Help
 

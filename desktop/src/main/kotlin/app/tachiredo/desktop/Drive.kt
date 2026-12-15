@@ -45,9 +45,10 @@ object Drive {
     private val choiceFile get() = File(dir, "sync-service.txt")
 
     /** Where the PC syncs: "telegram" (default) or "drive". */
+    private var serviceState by androidx.compose.runtime.mutableStateOf(choiceFile.takeIf { it.exists() }?.readText()?.trim().takeIf { it == "drive" } ?: "telegram")
     var service: String
-        get() = choiceFile.takeIf { it.exists() }?.readText()?.trim().takeIf { it == "drive" } ?: "telegram"
-        set(v) { dir.mkdirs(); choiceFile.writeText(v) }
+        get() = serviceState
+        set(v) { serviceState = v; dir.mkdirs(); choiceFile.writeText(v) }
 
     /** A key built into this app (the way the phone build carries one), used when none was loaded by hand. */
     private fun bundled() = Drive::class.java.getResourceAsStream("/google-key.json")?.use { it.readBytes().toString(Charsets.UTF_8) }

@@ -23,6 +23,7 @@ import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -360,7 +361,21 @@ class GoogleDriveService(private val context: Context) {
                 }
             }.mapCatching { code ->
                 var failure: String? = null
-                handleAuthorizationCode(code, redirect, onSuccess = {}, onFailure = { failure = it })
+                var attempt = 0
+                // Some phones cut the network of an app that sits behind the browser ("connection abort"), so try again a few times
+                while (true) {
+                    attempt++
+                    failure = null
+                    try {
+                        handleAuthorizationCode(code, redirect, onSuccess = {}, onFailure = { failure = it })
+                        break
+                    } catch (e: com.google.api.client.http.HttpResponseException) {
+                        throw e
+                    } catch (e: java.io.IOException) {
+                        if (attempt >= 4) throw e
+                        delay(3_000)
+                    }
+                }
                 failure?.let(::error)
                 syncFromNowOn()
             }
@@ -380,10 +395,15 @@ class GoogleDriveService(private val context: Context) {
     private fun answer(socket: Socket): Map<String, String> {
         socket.soTimeout = 10_000
         val line = socket.getInputStream().bufferedReader().readLine().orEmpty()
-        val page = "Done. Go back to TachiRedo."
+        // The page sends the browser straight back to the app; the button is there in case the browser asks for a tap first
+        val open = "intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${context.packageName};end"
+        val page = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>" +
+            "<body style='font:22px sans-serif;text-align:center;margin-top:25vh'><p>Signed in.</p>" +
+            "<a href='$open' style='display:inline-block;padding:14px 28px;background:#6750a4;color:#fff;border-radius:24px;text-decoration:none'>Open TachiRedo</a>" +
+            "<script>location.href='$open'</script></body>"
+        val bytes = page.toByteArray()
         socket.getOutputStream().write(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${page.length}\r\nConnection: close\r\n\r\n$page"
-                .toByteArray(),
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray() + bytes,
         )
         val uri = Uri.parse("http://127.0.0.1" + line.split(' ').getOrElse(1) { "/" })
         return uri.queryParameterNames.associateWith { uri.getQueryParameter(it).orEmpty() }
