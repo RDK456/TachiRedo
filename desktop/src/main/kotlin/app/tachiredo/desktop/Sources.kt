@@ -71,6 +71,7 @@ object Sources : MangaLoaderContext() {
             }
             .addInterceptor(Suwayomi.auth)
             .addInterceptor(SourceInterceptor())
+            .addInterceptor(Avif.interceptor)
             .addInterceptor(BrotliInterceptor)
             .build()
     }

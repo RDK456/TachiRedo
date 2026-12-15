@@ -141,6 +141,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
@@ -241,7 +242,7 @@ fun main(args: Array<String>) {
         val startedOn = remember { Display.monitor }
         var askExit by remember { mutableStateOf(false) }
         fun toggleFullscreen() {
-            windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
+            windowState.placement = if (windowState.placement == WindowPlacement.Maximized) WindowPlacement.Floating else WindowPlacement.Maximized
         }
         Window(
             onCloseRequest = { if (Options["confirm_exit", "off"] == "on") askExit = true else exitApplication() },
@@ -251,7 +252,7 @@ fun main(args: Array<String>) {
             onKeyEvent = {
                 Lock.touch()
                 when {
-                    // F11 fills the screen and back, so a book can be read without anything around it
+                    // F11 maximises the window and back; the window stays an ordinary one (taskbar, Alt+Tab), never exclusive full screen
                     it.key == Key.F11 && it.type == KeyEventType.KeyUp -> { toggleFullscreen(); true }
                     it.key == Key.Escape && it.type == KeyEventType.KeyUp -> { if (stack.lastOrNull() == Page.Settings && SettingsNav.pop()) true else { back(); true } }
                     else -> false
@@ -262,17 +263,21 @@ fun main(args: Array<String>) {
                 ImageLoader.Builder(context)
                     .components { add(OkHttpNetworkFetcherFactory(callFactory = { Sources.httpClient })) }
                     // Covers are kept on disk: the next visit shows them at once instead of downloading again
-                    .diskCache { coil3.disk.DiskCache.Builder().directory(java.io.File(Store.dataDir(), "covers").toOkioPath()).maxSizeBytes(400L * 1024 * 1024).build() }
+                    .diskCache {
+                        // "covers" kept AVIF pictures that could not be drawn; the new folder starts clean and the old one is removed
+                        runCatching { java.io.File(Store.dataDir(), "covers").deleteRecursively() }
+                        coil3.disk.DiskCache.Builder().directory(java.io.File(Store.dataDir(), "covers2").toOkioPath()).maxSizeBytes(400L * 1024 * 1024).build()
+                    }
                     .build()
             }
             // A window narrower than this cannot hold the rail and a page side by side
             LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(500, 620) }
-            // Opens on the chosen monitor, then fills it like a console unless the user turned that off
+            // Opens on the chosen monitor, then maximises it (never exclusive full screen) unless the user turned that off
             LaunchedEffect(Unit) {
                 Display.origin(startedOn)?.let { (x, y) -> window.setLocation(x, y) }
                 if (Display.startFullscreen) {
                     delay(400)
-                    windowState.placement = WindowPlacement.Fullscreen
+                    windowState.placement = WindowPlacement.Maximized
                 }
             }
             val density = androidx.compose.ui.platform.LocalDensity.current
@@ -742,7 +747,8 @@ private fun SharedTransitionScope.BrowsePage(store: Store, visibility: AnimatedV
                     it.title.contains(text, ignoreCase = true)
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(Suwayomi.sources.filter { (!english || it.lang == "en" || it.lang == "all") && (adult || !it.nsfw) && it.name.contains(text, ignoreCase = true) }, key = { "sw" + it.id }) {
+                // An installed extension is shown whatever its language, so none goes missing
+                items(Suwayomi.sources.filter { it.name.contains(text, ignoreCase = true) }, key = { "sw" + it.id }) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -770,9 +776,16 @@ private fun SharedTransitionScope.BrowsePage(store: Store, visibility: AnimatedV
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { sourceName = "" }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Sources") }
             Heading(source?.title ?: server!!.name)
-            Box(Modifier.weight(1f))
-            OutlinedTextField(text, { text = it }, placeholder = { Label("Search") }, singleLine = true)
-            Button(onClick = { query = text.trim() }) { Label("Search") }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                text, { text = it }, placeholder = { Text("Search this source") }, singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                modifier = Modifier.weight(1f).onPreviewKeyEvent {
+                    if (it.key == Key.Enter && it.type == KeyEventType.KeyDown) { query = text.trim(); true } else false
+                },
+            )
+            Button(onClick = { query = text.trim() }) { Icon(Icons.Filled.Search, null, Modifier.padding(end = 6.dp)); Text("Search") }
         }
         var latest by remember(sourceName) { mutableStateOf(false) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

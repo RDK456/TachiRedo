@@ -60,8 +60,8 @@ internal fun DisplayCard() {
         Heading("Display")
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Open full screen")
-                Text("Like a console: the app fills the monitor. F11 switches.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Open maximised")
+                Text("The window fills the monitor but the taskbar stays. F11 switches.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(Display.startFullscreen, { Display.chooseFullscreen(it) })
         }

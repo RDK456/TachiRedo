@@ -122,7 +122,7 @@ internal fun TopBar(page: Page, go: (Page) -> Unit, fullscreen: () -> Unit) {
                 !(target == Page.Updates && Options["hide_updates", "off"] == "on") && !(target == Page.History && Options["hide_history", "off"] == "on")
             }.forEach { (target, icon, name) -> Tab(page == target, icon, if (Options["tab_labels", "on"] == "on") name else "", compact) { go(target) } }
         }
-        Tip("Full screen (F11)") {
+        Tip("Maximise (F11)") {
             IconButton(onClick = fullscreen) { Icon(Icons.Rounded.Fullscreen, "Full screen", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         Text(time, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -229,7 +229,7 @@ internal fun Launcher(items: List<Entry>, open: (Entry) -> Unit, modifier: Modif
         ) {
             Hint("← →", "Browse")
             Hint("Enter", if (current.lastReadAt > 0) "Continue" else "Open")
-            Hint("F11", "Full screen")
+            Hint("F11", "Maximise")
         }
     }
 }

@@ -190,7 +190,12 @@ internal object Suwayomi {
             r.body.string()
         }
         val root = json.parseToJsonElement(text).jsonObject
-        root["errors"]?.jsonArray?.firstOrNull()?.let { throw IOException(it.jsonObject["message"]?.str() ?: "The server refused the request") }
+        root["errors"]?.jsonArray?.firstOrNull()?.let {
+            // The server's text carries a long stack trace; only its first line is for the person
+            val first = it.jsonObject["message"]?.str()?.lineSequence()?.firstOrNull().orEmpty()
+            val code = Regex("HTTP error (\\d+)").find(first)?.groupValues?.get(1)
+            throw IOException(if (code != null) "This source's website answered with error $code. It may be down or blocking requests; try again later." else first.ifEmpty { "The server refused the request" })
+        }
         root["data"]?.jsonObject ?: throw IOException("The server sent nothing back")
     }
 
