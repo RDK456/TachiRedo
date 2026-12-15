@@ -147,6 +147,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Window
@@ -223,6 +224,8 @@ fun main(args: Array<String>) {
         LaunchedEffect(Unit) { Links.listen(); Links.startedWith?.let(Links::handle) }
         // Extensions: the engine starts with the app once it has been set up
         LaunchedEffect(Unit) { if (Engine.state == Engine.State.STOPPED) Engine.start() }
+        LaunchedEffect(Unit) { AutoBackup.run(store) }
+        LaunchedEffect(Unit) { Lock.watch() }
         val stack = remember { mutableStateListOf<Page>(Page.Home) }
         fun back() {
             if (stack.size > 1) stack.removeAt(stack.lastIndex)
@@ -239,6 +242,7 @@ fun main(args: Array<String>) {
             icon = androidx.compose.ui.res.painterResource("icon.png"),
             state = windowState,
             onKeyEvent = {
+                Lock.touch()
                 when {
                     // F11 fills the screen and back, so a book can be read without anything around it
                     it.key == Key.F11 && it.type == KeyEventType.KeyUp -> { toggleFullscreen(); true }
@@ -275,7 +279,11 @@ fun main(args: Array<String>) {
             )
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalCompact provides (maxWidth < 1180.dp), LocalPortrait provides (maxHeight > maxWidth)) {
-                        Surface(Modifier.fillMaxSize()) { if (Lock.open) App(store, stack, ::back) { toggleFullscreen() } else LockScreen() }
+                        Surface(
+                            Modifier.fillMaxSize().pointerInput(Unit) {
+                                awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); Lock.touch() } }
+                            },
+                        ) { if (Lock.open) App(store, stack, ::back) { toggleFullscreen() } else LockScreen() }
                     }
                 }
             }
@@ -346,7 +354,7 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
                     Box(if (width == Dp.Unspecified) Modifier.fillMaxSize() else Modifier.widthIn(max = width).fillMaxSize()) {
                     when (shown) {
                         Page.Home -> HomePage(store, this@AnimatedContent, { target -> stack.clear(); stack.add(target) }, open)
-                        Page.Browse -> BrowsePage(this@AnimatedContent, open)
+                        Page.Browse -> BrowsePage(store, this@AnimatedContent, open)
                         Page.Library -> LibraryPage(store, this@AnimatedContent, stack, open)
                         Page.Updates -> UpdatesPage(store, open)
                         Page.History -> HistoryPage(store, open)
@@ -694,7 +702,7 @@ internal fun applySync(store: Store, bytes: ByteArray, pull: Boolean = true, pus
 }
 
 @Composable
-private fun SharedTransitionScope.BrowsePage(visibility: AnimatedVisibilityScope, open: (Entry) -> Unit) {
+private fun SharedTransitionScope.BrowsePage(store: Store, visibility: AnimatedVisibilityScope, open: (Entry) -> Unit) {
     var sourceName by rememberSaved("")
     var text by rememberSaved("")
     var query by rememberSaved("")
@@ -779,7 +787,8 @@ private fun SharedTransitionScope.BrowsePage(visibility: AnimatedVisibilityScope
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                itemsIndexed(found.distinctBy { it.url }, key = { _, it -> it.url }) { index, manga ->
+                val owned = if (Options["hide_in_library", "off"] == "on") store.entries.filter { it.saved }.map { it.key }.toSet() else emptySet()
+                itemsIndexed(found.distinctBy { it.url }.filter { it.toEntry().key !in owned }, key = { _, it -> it.url }) { index, manga ->
                     val entry = manga.toEntry()
                     Cover(entry, visibility, index = index) { open(entry) }
                 }
@@ -998,8 +1007,18 @@ private fun MangaChapter.name() = title?.takeIf { it.isNotBlank() } ?: "Chapter 
 @Composable
 private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: (Int) -> Unit) {
     val chapter = page.chapters[page.index]
+    // "Skip read chapters": the next one is the next unread chapter
+    fun nextIndex(): Int {
+        val read = store.get(page.entry).read
+        if (Options["skip_read", "off"] != "on") return page.index + 1
+        return (page.index + 1..page.chapters.lastIndex).firstOrNull { page.chapters[it].url !in read } ?: page.index + 1
+    }
+    val hasNext = page.index < page.chapters.lastIndex
+    val hideBar = Options["reader_fullscreen", "off"] == "on"
+    // Incognito for the whole app, or only for 18+ sources when that is chosen in Settings
+    val incognito = Reading.incognito || (Options["incognito_adult", "off"] == "on" && Sources.named(page.entry.source)?.contentType == ContentType.HENTAI)
     Column(Modifier.fillMaxSize().background(Options.readerBackground)) {
-        Row(
+        if (!hideBar) Row(
             Modifier.fillMaxWidth().padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1012,7 +1031,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
             Tip("Narrower") { IconButton(onClick = { Reading.width = (Reading.width - 100).coerceAtLeast(400) }) { Icon(Icons.Rounded.ZoomOut, "Narrower") } }
             Tip("Wider") { IconButton(onClick = { Reading.width = (Reading.width + 100).coerceAtMost(1600) }) { Icon(Icons.Rounded.ZoomIn, "Wider") } }
             OutlinedButton(onClick = { goTo(page.index - 1) }, enabled = page.index > 0) { Label("Previous") }
-            OutlinedButton(onClick = { goTo(page.index + 1) }, enabled = page.index < page.chapters.lastIndex) { Label("Next") }
+            OutlinedButton(onClick = { goTo(nextIndex()) }, enabled = hasNext) { Label("Next") }
         }
         Load(chapter.url, block = {
             val saved = Downloads.files(page.entry, chapter)
@@ -1020,7 +1039,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
         }) { (saved, pages) ->
             val count = saved?.size ?: pages.size
             LaunchedEffect(chapter.url) {
-                if (Reading.incognito) return@LaunchedEffect
+                if (incognito) return@LaunchedEffect
                 val current = store.get(page.entry)
                 store.put(current.copy(lastChapter = chapter.url, lastReadAt = System.currentTimeMillis()))
                 AutoSync.kick()
@@ -1031,13 +1050,13 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
             // Read once the end has been reached: scrolled to, or the last page turned to
             val atEnd = if (paged) shown >= count - 1 else list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == count
             LaunchedEffect(atEnd) {
-                if (atEnd && count > 0 && !Reading.incognito) {
+                if (atEnd && count > 0 && !incognito) {
                     delay(1_000)
                     val current = store.get(page.entry)
                     store.put(current.copy(read = current.read + chapter.url))
                     if (Options["delete_after_read", "off"] == "on") Downloads.remove(page.entry, chapter)
                     AutoSync.kick()
-                    if (chapter.number >= 1f) {
+                    if (chapter.number >= 1f && Options["track_auto", "on"] == "on") {
                         allTrackers.filter { it.signedIn }.forEach { t ->
                             current.tracked[t.name]?.let { id ->
                                 val result = runCatching { t.save(id, chapter.number.toInt()) }
@@ -1065,7 +1084,12 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(chapter.url) { focus.requestFocus() }
                 val rtl = Reading.mode == ReadingMode.RIGHT_TO_LEFT
-                val step = { delta: Int -> shown = (shown + delta).coerceIn(0, count - 1) }
+                val step = { delta: Int ->
+                    // At the last page, forward goes on to the next chapter when asked to
+                    if (delta > 0 && shown >= count - 1 && hasNext && Options["auto_next", "off"] == "on") goTo(nextIndex())
+                    else if (delta < 0 && shown == 0 && page.index > 0 && Options["auto_next", "off"] == "on") goTo(page.index - 1)
+                    else shown = (shown + delta).coerceIn(0, count - 1)
+                }
                 // The next picture is asked for while this one is read
                 if (shown + 1 < count) pictureUrl(shown + 1).let { }
                 Box(
@@ -1076,6 +1100,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                             Key.DirectionLeft -> { step(if (rtl) 1 else -1); true }
                             Key.Spacebar, Key.PageDown -> { step(1); true }
                             Key.PageUp -> { step(-1); true }
+                            Key.Escape -> { back(); true }
                             else -> false
                         }
                     },
@@ -1096,11 +1121,11 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                         }
                         Box(
                             Modifier.fillMaxSize().graphicsLayer {
-                                rotationY = if (rtl) -turn else turn
+                                rotationY = if (Options["page_turn", "on"] != "on") 0f else if (rtl) -turn else turn
                                 cameraDistance = 16f * density
                             },
                         ) {
-                            Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center), ContentScale.Fit, crisp = true)
+                            Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center), if (Options["fit", "screen"] == "width") ContentScale.FillWidth else ContentScale.Fit, crisp = true)
                         }
                     }
                     Row(Modifier.fillMaxSize()) {
@@ -1114,15 +1139,15 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     Picture(
                         pictureUrl(n),
                         page.entry.source,
-                        Modifier.widthIn(max = Reading.width.dp).fillMaxWidth().heightIn(min = 300.dp),
+                        Modifier.widthIn(max = Reading.width.dp).fillMaxWidth().heightIn(min = 300.dp).padding(horizontal = (Options["side_padding", "0"].toIntOrNull() ?: 0).dp),
                         ContentScale.FillWidth,
                         crisp = true,
                     )
                 }
                 item {
                     Button(
-                        onClick = { goTo(page.index + 1) },
-                        enabled = page.index < page.chapters.lastIndex,
+                        onClick = { goTo(nextIndex()) },
+                        enabled = hasNext,
                         modifier = Modifier.padding(24.dp),
                     ) { Label("Next chapter") }
                 }
@@ -1134,7 +1159,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
 @Composable
 private fun SharedTransitionScope.LibraryPage(store: Store, visibility: AnimatedVisibilityScope, stack: MutableList<Page>, open: (Entry) -> Unit) {
     var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf<String?>(null) }
+    var category by remember { mutableStateOf<String?>(Options["start_category", ""].ifBlank { null }) }
     val names = store.entries.filter { it.saved }.flatMap { it.categories }.distinct().sorted()
     var options by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Set<String>?>(null) }
@@ -1275,7 +1300,8 @@ private fun ago(at: Long): String {
 /** Library titles with chapters not read yet, found by asking each source. */
 @Composable
 private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
-    val library = store.entries.filter { it.saved }
+    // "Update only titles I have started" leaves out the ones with nothing read
+    val library = store.entries.filter { it.saved && (Options["update_started", "off"] != "on" || it.read.isNotEmpty()) }
     // Sources the library uses, then the well-stocked one, are asked for a cover that is missing
     val repairTargets = remember(library.size) {
         (library.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }.map { it.key } + "MANGADEX")
@@ -1292,11 +1318,11 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
                         runCatching {
                             val manga = details(entry)
                             val chapters = inReadingOrder(manga.chapters.orEmpty()).firstOrNull()?.second.orEmpty()
-                            val kept = Doctor.repairCover(store.get(entry), manga, repairTargets)
+                            val kept = if (Options["repair_covers", "on"] == "on") Doctor.repairCover(store.get(entry), manga, repairTargets) else store.get(entry)
                             if (kept.cover != store.get(entry).cover) store.put(kept)
                             val unread = chapters.filter { it.url !in entry.read }
                             // A few at a time per title, so one big backlog does not fill the disk
-                            if (Reading.autoDownload) unread.take(AUTO_CHAPTERS).forEach { runCatching { Downloads.save(store.get(entry), it) } }
+                            if (Reading.autoDownload) unread.take(Options["auto_count", "3"].toIntOrNull() ?: AUTO_CHAPTERS).forEach { runCatching { Downloads.save(store.get(entry), it) } }
                             unread.takeIf { it.isNotEmpty() }?.let { Triple(entry, it.size, it.last().name()) }
                         }.getOrNull()
                     }

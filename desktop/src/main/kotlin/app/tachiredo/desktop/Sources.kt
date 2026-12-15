@@ -57,6 +57,18 @@ object Sources : MangaLoaderContext() {
             .cookieJar(cookieJar)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            // Network options from Settings, read at each request so a change needs no restart
+            .proxySelector(object : java.net.ProxySelector() {
+                override fun select(uri: java.net.URI?): List<java.net.Proxy> {
+                    val (host, port) = Options["proxy", ""].trim().split(':').let { it.getOrNull(0).orEmpty() to it.getOrNull(1)?.toIntOrNull() }
+                    return if (host.isNotEmpty() && port != null && uri?.host != "127.0.0.1") listOf(java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress.createUnresolved(host, port))) else listOf(java.net.Proxy.NO_PROXY)
+                }
+                override fun connectFailed(uri: java.net.URI?, address: java.net.SocketAddress?, failure: java.io.IOException?) {}
+            })
+            .addInterceptor { chain ->
+                val agent = Options["user_agent", ""].trim()
+                chain.proceed(if (agent.isEmpty()) chain.request() else chain.request().newBuilder().header("User-Agent", agent).build())
+            }
             .addInterceptor(Suwayomi.auth)
             .addInterceptor(SourceInterceptor())
             .addInterceptor(BrotliInterceptor)

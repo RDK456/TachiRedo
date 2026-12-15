@@ -39,17 +39,19 @@ object Downloads {
         busy[chapter.url] = "starting"
         try {
             withContext(Dispatchers.IO) {
-                val source = Sources.named(entry.source) ?: error("This source is not available")
-                val parser = Sources.parser(source)
-                val pages = parser.getPages(chapter)
+                val server = Suwayomi.isServerSource(entry.source)
+                val source = if (server) null else Sources.named(entry.source) ?: error("This source is not available")
+                val parser = source?.let { Sources.parser(it) }
+                val pages = if (server) Suwayomi.pages(chapter) else parser!!.getPages(chapter)
                 val dir = folder(entry, chapter).also { it.deleteRecursively(); it.mkdirs() }
-                val gate = Semaphore(3)
+                val gate = Semaphore((Options["dl_pages", "3"].toIntOrNull() ?: 3).coerceIn(1, 8))
                 var done = 0
                 coroutineScope {
                     pages.mapIndexed { n, page ->
                         async {
                             gate.withPermit {
-                                val request = Request.Builder().url(parser.getPageUrl(page)).header(SOURCE_HEADER, source.name).build()
+                                val request = if (server) Request.Builder().url(page.url).build()
+                                else Request.Builder().url(parser!!.getPageUrl(page)).header(SOURCE_HEADER, source!!.name).build()
                                 Sources.httpClient.newCall(request).execute().use { r ->
                                     check(r.isSuccessful) { "Page ${n + 1}: ${r.code}" }
                                     File(dir, "%04d".format(n)).writeBytes(r.body.bytes())

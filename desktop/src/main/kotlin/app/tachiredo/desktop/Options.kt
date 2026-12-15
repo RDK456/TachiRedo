@@ -13,11 +13,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.awt.Desktop
 import java.io.File
@@ -78,6 +81,12 @@ internal fun ReaderOptionsCard() {
         OptionChoice("Reader background", "readerbg", "black", listOf("black" to "Black", "gray" to "Dark gray", "white" to "White"))
         OptionToggle("Page counter", "Show \"3 / 20\" over the page.", "pagecount", "on")
         OptionToggle("Swap the tap sides", "Left tap goes forward and right tap goes back.", "tap_invert")
+        OptionToggle("Hide the toolbar while reading", "A bigger page. Esc goes back.", "reader_fullscreen")
+        OptionToggle("Page-turn animation", "The leaf that swings when a page turns.", "page_turn", "on")
+        OptionToggle("Go on to the next chapter at the last page", "Forward at the end opens the next chapter; back at the start opens the one before.", "auto_next")
+        OptionToggle("Skip chapters already read", "Next goes to the next unread chapter.", "skip_read")
+        OptionChoice("Fit pages to", "fit", "screen", listOf("screen" to "Screen", "width" to "Width"))
+        OptionChoice("Side padding in scroll mode", "side_padding", "0", listOf("0" to "None", "24" to "Small", "64" to "Medium", "120" to "Large"))
     }
 }
 
@@ -105,10 +114,119 @@ internal fun BrowseOptionsCard() {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         OptionToggle("English sources only", "The default for the Browse list.", "english_only", "on")
         OptionToggle("Show 18+ sources", "The default for the Browse list.", "show_adult")
+        OptionToggle("Hide titles already in the library", "Browse results leave out titles you have saved.", "hide_in_library")
     }
 }
 
 @Composable
 internal fun DeleteOptionCard() {
     OptionToggle("Delete a saved chapter after reading it", "Frees the space once the chapter is read.", "delete_after_read")
+}
+
+@Composable
+internal fun LibraryOptionsCard() {
+    var name by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Options["start_category", ""]) }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OptionToggle("Update only titles I have started", "Updates leaves out titles with nothing read.", "update_started")
+        OptionToggle("Fix covers while updating", "A cover that will not load is looked up again.", "repair_covers", "on")
+        OptionChoice("Chapters saved per title", "auto_count", "3", listOf("1" to "1", "3" to "3", "5" to "5", "10" to "10"))
+        androidx.compose.material3.OutlinedTextField(
+            name, { value -> name = value; Options.set("start_category", value.trim()) }, label = { Text("Category the Library opens on (empty for all)") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+internal fun DownloadOptionsCard() {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OptionChoice("Pages saved at the same time", "dl_pages", "3", listOf("1" to "1", "3" to "3", "5" to "5", "8" to "8"))
+    }
+}
+
+/** Saves the library to a file in the data folder every few days and keeps the newest few, when asked to in Settings. */
+internal object AutoBackup {
+    private val folder get() = File(Store.dataDir(), "backups")
+
+    suspend fun run(store: Store) {
+        kotlinx.coroutines.delay(30_000)
+        while (true) {
+            val days = Options["backup_days", "0"].toLongOrNull() ?: 0
+            val last = Options["backup_last", "0"].toLongOrNull() ?: 0
+            if (days > 0 && System.currentTimeMillis() - last >= days * 86_400_000) runCatching { now(store) }
+            kotlinx.coroutines.delay(30 * 60_000L)
+        }
+    }
+
+    fun now(store: Store): String {
+        folder.mkdirs()
+        val file = File(folder, "tachiredo-backup-${java.time.LocalDate.now()}-${System.currentTimeMillis() % 100000}.json")
+        file.writeText(Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Entry.serializer()), store.entries))
+        folder.listFiles { f -> f.name.startsWith("tachiredo-backup-") }.orEmpty().sortedByDescending { it.lastModified() }
+            .drop((Options["backup_keep", "5"].toIntOrNull() ?: 5).coerceAtLeast(1)).forEach { it.delete() }
+        Options.set("backup_last", System.currentTimeMillis().toString())
+        return "Saved ${store.entries.size} titles to ${file.name}"
+    }
+}
+
+@Composable
+internal fun BackupOptionsCard(store: Store) {
+    var message by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OptionChoice("Back up by itself", "backup_days", "0", listOf("0" to "Off", "1" to "Every day", "3" to "Every 3 days", "7" to "Every week"))
+        OptionChoice("Backups kept", "backup_keep", "5", listOf("3" to "3", "5" to "5", "10" to "10"))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { message = runCatching { AutoBackup.now(store) }.getOrElse { "Failed: ${it.message}" } }) { Label("Back up now", Icons.Rounded.Info) }
+            OutlinedButton(onClick = { runCatching { File(Store.dataDir(), "backups").also { it.mkdirs() }.let(Desktop.getDesktop()::open) } }) { Label("Open the backups folder", Icons.Rounded.Info) }
+        }
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+internal fun NetworkOptionsCard() {
+    var proxy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Options["proxy", ""]) }
+    var agent by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Options["user_agent", ""]) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        androidx.compose.material3.OutlinedTextField(proxy, { v -> proxy = v; Options.set("proxy", v.trim()) }, label = { Text("Proxy (host:port, empty for none)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        androidx.compose.material3.OutlinedTextField(agent, { v -> agent = v; Options.set("user_agent", v.trim()) }, label = { Text("User agent (empty for the default)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Text("Both apply to sources from the next request on.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun CleanupCard(store: Store) {
+    var message by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var sure by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { sure = "history" }) { Label("Clear reading history", Icons.Rounded.Info) }
+            OutlinedButton(onClick = { sure = "chapters" }) { Label("Delete all saved chapters", Icons.Rounded.Info) }
+        }
+        sure?.let {
+            Text(if (it == "history") "This empties Continue reading and History. Read marks stay." else "This deletes every chapter saved on this PC.", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Button(onClick = {
+                    message = if (it == "history") { store.replace(store.entries.map { e -> e.copy(lastReadAt = 0, lastChapter = null) }); "History cleared" }
+                    else { File(Store.dataDir(), "downloads").deleteRecursively(); "Saved chapters deleted" }
+                    sure = null
+                }) { Text("Yes, do it") }
+                OutlinedButton(onClick = { sure = null }) { Text("Cancel") }
+            }
+        }
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+internal fun SecurityOptionsCard() {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OptionChoice("Lock again after being idle", "lock_idle", "0", listOf("0" to "Never", "1" to "1 min", "5" to "5 min", "15" to "15 min", "60" to "1 hour"))
+        OptionToggle("Incognito for 18+ sources only", "Nothing from an 18+ source is added to history or marked read.", "incognito_adult")
+    }
+}
+
+@Composable
+internal fun TrackingOptionsCard() {
+    OptionToggle("Update trackers after a chapter is read", "Sends the chapter number to every tracker you are signed in to.", "track_auto", "on")
 }

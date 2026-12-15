@@ -269,6 +269,19 @@ internal object Lock {
 
     fun clear() { file.delete(); enabled = false; open = true }
 
+    /** Any key or mouse use; "Lock after being idle" counts from the last one. */
+    @Volatile var lastUse = System.currentTimeMillis()
+    fun touch() { lastUse = System.currentTimeMillis() }
+
+    /** Locks the app again when it has been left alone for the chosen minutes. */
+    suspend fun watch() {
+        while (true) {
+            kotlinx.coroutines.delay(15_000)
+            val minutes = Options["lock_idle", "0"].toLongOrNull() ?: 0
+            if (enabled && open && minutes > 0 && System.currentTimeMillis() - lastUse > minutes * 60_000) open = false
+        }
+    }
+
     fun tryOpen(pin: String): Boolean {
         val (salt, expected) = runCatching { file.readLines() }.getOrNull()?.takeIf { it.size >= 2 } ?: return true.also { open = true }
         return (hash(pin, salt) == expected).also { if (it) open = true }

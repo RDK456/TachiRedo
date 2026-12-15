@@ -118,6 +118,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
             }
             SettingsSection.LIBRARY -> {
                 item { Group("Library view") { LibraryViewRow() } }
+                item { Group("Updates and categories") { LibraryOptionsCard() } }
                 item { Group("Statistics") { StatsCard(store) } }
             }
             SettingsSection.READER -> {
@@ -140,9 +141,11 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
             SettingsSection.DOWNLOADS -> {
                 item { Group("Automatic") { AutoDownloadCard() } }
                 item { Group("Delete chapters") { DeleteOptionCard() } }
+                item { Group("Speed") { DownloadOptionsCard() } }
                 item { Group("Saved chapters") { Pref(Icons.Rounded.Download, "Saved on this PC", "Open the Downloads page") { go(Page.Downloads) } } }
             }
             SettingsSection.TRACKING -> {
+                item { Group("Progress") { TrackingOptionsCard() } }
                 item {
                     Group("Services") {
                         allTrackers.forEach { TrackerCard(it) }
@@ -161,6 +164,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
             }
             SettingsSection.DATA -> {
                 item { Group("Backup") { BackupCard(store) } }
+                item { Group("Automatic backups") { BackupOptionsCard(store) } }
                 item {
                     Group("Sync") {
                         SyncChoiceCard()
@@ -172,10 +176,13 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
             }
             SettingsSection.SECURITY -> {
                 item { Group("App lock") { LockCard() } }
+                item { Group("Locking and privacy") { SecurityOptionsCard() } }
                 item { Group("Privacy") { PrivacyCard() } }
             }
             SettingsSection.ADVANCED -> {
                 item { Group("This app") { AdvancedOptionsCard() } }
+                item { Group("Network") { NetworkOptionsCard() } }
+                item { Group("Clean up") { CleanupCard(store) } }
                 item {
                     Group("Library tools") {
                         Pref(Icons.Rounded.Sync, "Scan, fix and track library", "Find titles that no longer load and move them") { go(Page.Doctor) }
