@@ -65,7 +65,9 @@ Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not
 - 🟡 High refresh rate, off in battery saver
 - 🟡 In-app updates: stable or beta
 
-## Added 15 Dec 2026 (beta.4 to beta.12)
+## Added 15 Dec 2026 (beta.4 to beta.13)
+- ✅ Google Drive sync on phone and PC (sign-in built in, same file on both)
+- ✅ Stop here keeps scan results; Pull and Push buttons on PC
 - ✅ Reading time estimate (was already there)
 - ✅ Ignore SSL errors option (Settings → Advanced)
 - ✅ Press back twice to leave, incognito for 18+ (Settings → Security)
