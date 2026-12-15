@@ -108,6 +108,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -189,7 +190,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.1-beta.9", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.1-beta.10", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -209,6 +210,7 @@ fun main(args: Array<String>) {
             if (stack.size > 1) stack.removeAt(stack.lastIndex)
         }
         val windowState = rememberWindowState(size = DpSize(1280.dp, 840.dp))
+        val startedOn = remember { Display.monitor }
         fun toggleFullscreen() {
             windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
         }
@@ -232,9 +234,21 @@ fun main(args: Array<String>) {
                     .build()
             }
             // A window narrower than this cannot hold the rail and a page side by side
-            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(900, 620) }
+            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(500, 620) }
+            // Opens on the chosen monitor, then fills it like a console unless the user turned that off
+            LaunchedEffect(Unit) {
+                Display.origin(startedOn)?.let { (x, y) -> window.setLocation(x, y) }
+                if (Display.startFullscreen) {
+                    delay(400)
+                    windowState.placement = WindowPlacement.Fullscreen
+                }
+            }
             MaterialTheme(colorScheme = Accent.scheme(), typography = typography) {
-                Surface(Modifier.fillMaxSize()) { if (Lock.open) App(store, stack, ::back) { toggleFullscreen() } else LockScreen() }
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalCompact provides (maxWidth < 1180.dp), LocalPortrait provides (maxHeight > maxWidth)) {
+                        Surface(Modifier.fillMaxSize()) { if (Lock.open) App(store, stack, ::back) { toggleFullscreen() } else LockScreen() }
+                    }
+                }
             }
         }
     }
@@ -436,7 +450,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
     val syncScope = rememberCoroutineScope()
     var syncing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (Updater.available == null && Updater.status.isEmpty()) Updater.check() }
-    val reading = store.entries.filter { it.lastReadAt > 0 }.sortedByDescending { it.lastReadAt }.take(12)
+    val reading = store.entries.filter { it.lastReadAt > HomeClear.at }.sortedByDescending { it.lastReadAt }.take(12)
     val library = store.entries.filter { it.saved }.sortedBy { it.title.lowercase() }
     val featured = (reading + library).distinctBy { it.key }.take(8)
     val launcherItems = (reading + library).distinctBy { it.key }.take(30)
@@ -463,6 +477,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                     )
                 }
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (reading.isNotEmpty()) OutlinedButton(onClick = { HomeClear.now() }) { Label("Clear continue reading", Icons.Rounded.ClearAll) }
                 OutlinedButton(onClick = { message = syncWithPhone(store, false) ?: message }) { Label("Sync with phone") }
                 run {
                     OutlinedButton(
@@ -485,7 +500,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 }
             }
         }
-        if (featured.isNotEmpty()) item { Launcher(launcherItems, open, Modifier.height(620.dp)) }
+        if (featured.isNotEmpty()) item { Launcher(launcherItems, open, Modifier.height(if (LocalPortrait.current) 1000.dp else 620.dp)) }
         if (reading.isNotEmpty()) {
             item {
                 Shelf(Icons.Rounded.PlayArrow, "Continue reading") {
@@ -1299,6 +1314,7 @@ private fun SettingsPage(store: Store) {
         item { PrivacyCard() }
         item { AutoDownloadCard() }
         item { AppearanceCard() }
+        item { DisplayCard() }
         item { LockCard() }
         item { BackupCard(store) }
         item { TelegramCard() }

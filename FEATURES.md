@@ -65,7 +65,7 @@ Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not
 - 🟡 High refresh rate, off in battery saver
 - 🟡 In-app updates: stable or beta
 
-## Added 15 Dec 2026 (beta.4 to beta.9)
+## Added 15 Dec 2026 (beta.4 to beta.10)
 - ✅ Reading time estimate (was already there)
 - ✅ Ignore SSL errors option (Settings → Advanced)
 - ✅ Press back twice to leave, incognito for 18+ (Settings → Security)

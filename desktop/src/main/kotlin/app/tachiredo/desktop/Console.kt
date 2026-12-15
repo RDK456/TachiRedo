@@ -106,18 +106,19 @@ internal fun TopBar(page: Page, go: (Page) -> Unit, fullscreen: () -> Unit) {
         }
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().padding(horizontal = if (LocalCompact.current) 14.dp else 28.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (LocalCompact.current) 8.dp else 18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
                 Icon(Icons.Rounded.MenuBook, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             }
-            Text("TachiRedo", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+            if (!LocalCompact.current) Text("TachiRedo", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
         }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-            tabs.forEach { (target, icon, name) -> Tab(page == target, icon, name) { go(target) } }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (LocalCompact.current) 0.dp else 6.dp, Alignment.CenterHorizontally)) {
+            val compact = LocalCompact.current
+            tabs.forEach { (target, icon, name) -> Tab(page == target, icon, name, compact) { go(target) } }
         }
         Tip("Full screen (F11)") {
             IconButton(onClick = fullscreen) { Icon(Icons.Rounded.Fullscreen, "Full screen", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -127,17 +128,17 @@ internal fun TopBar(page: Page, go: (Page) -> Unit, fullscreen: () -> Unit) {
 }
 
 @Composable
-private fun Tab(selected: Boolean, icon: ImageVector, name: String, onClick: () -> Unit) {
+private fun Tab(selected: Boolean, icon: ImageVector, name: String, compact: Boolean, onClick: () -> Unit) {
     val fill by animateFloatAsState(if (selected) 1f else 0f, tween(260), label = "tab")
     Row(
         Modifier.clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = fill))
-            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
+            .clickable(onClick = onClick).padding(horizontal = if (compact) 10.dp else 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(icon, name, Modifier.size(18.dp), tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
+        if (!compact || selected) Text(
             name, style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -133,10 +133,13 @@ data object HomeTab : Tab {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
         val tabNavigator = LocalTabNavigator.current
-        val history by remember {
+        // "Clear" empties the Continue reading list on this screen only; History keeps everything
+        val clearedAt = remember { Injekt.get<tachiyomi.core.common.preference.PreferenceStore>().getLong("tachiredo_home_cleared_at", 0L) }
+        val cleared by clearedAt.collectAsState()
+        val history by remember(cleared) {
             Injekt.get<GetHistory>()
                 .subscribe("", unfinishedManga = null, unfinishedChapter = null, nonLibraryEntries = null)
-                .map { it.take(12) }
+                .map { list -> list.filter { (it.readAt?.time ?: 0L) > cleared }.take(12) }
         }.collectFlow(emptyList())
         var officialOnly by rememberSaveable { mutableStateOf(false) }
         // The catalogue is a download of some 15 MB: only fetched once the user asks for it
@@ -209,6 +212,7 @@ data object HomeTab : Tab {
                                 },
                                 onOpen = { navigator.push(MangaScreen(it.mangaId)) },
                                 onHistory = { tabNavigator.current = HistoryTab },
+                                onClear = { clearedAt.set(System.currentTimeMillis()) },
                             )
                         }
                     }
@@ -448,7 +452,7 @@ private fun SearchBar(officialOnly: Boolean, onOfficialOnly: (Boolean) -> Unit, 
 }
 
 @Composable
-private fun SectionTitle(title: String, onShowAll: () -> Unit) {
+private fun SectionTitle(title: String, onClear: (() -> Unit)? = null, onShowAll: () -> Unit) {
     Row(modifier = Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
@@ -467,6 +471,7 @@ private fun SectionTitle(title: String, onShowAll: () -> Unit) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
+        if (onClear != null) TextButton(onClick = onClear) { Text(stringResource(KMR.strings.tachiredo_clear)) }
         TextButton(onClick = onShowAll) { Text(stringResource(KMR.strings.tachiredo_show_all)) }
     }
 }
@@ -629,9 +634,10 @@ private fun ContinueReading(
     onContinue: (HistoryWithRelations) -> Unit,
     onOpen: (HistoryWithRelations) -> Unit,
     onHistory: () -> Unit,
+    onClear: () -> Unit,
 ) {
     Column {
-        SectionTitle(stringResource(KMR.strings.tachiredo_continue), onHistory)
+        SectionTitle(stringResource(KMR.strings.tachiredo_continue), onClear = onClear, onShowAll = onHistory)
         Stage(history, onContinue, onOpen)
     }
 }

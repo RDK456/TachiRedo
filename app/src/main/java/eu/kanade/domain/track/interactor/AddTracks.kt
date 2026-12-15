@@ -107,7 +107,7 @@ class AddTracks(
 
     /**
      * Tracks the entry on every signed-in service that lists it under the same name, and returns how many were
-     * added. Only an exact name counts: a wrong entry on someone's list is worse than a missing one.
+     * added. Only an exact name counts (any name the source lists for it): a wrong entry on someone's list is worse than a missing one.
      */
     suspend fun bindByTitle(manga: Manga): Int = withIOContext {
         if (skipsTracking(manga)) return@withIOContext 0
@@ -118,9 +118,13 @@ class AddTracks(
             .filter { it.id != trackerManager.hardcover.id || isText(manga.source) }
             .count { service ->
                 try {
-                    val match = service.search(manga.ogTitle)
-                        .firstOrNull { Replacement.sameTitle(it.title, manga.ogTitle) }
-                        ?: return@count false
+                    // The tracking site may know it under another name: the ones its source lists are tried too
+                    val names = Replacement.names(manga.ogTitle, manga.memo)
+                    val match = Replacement.queries(names).firstNotNullOfOrNull { query ->
+                        service.search(query).firstOrNull { hit ->
+                            names.withIndex().any { (i, name) -> (i == 0 || Replacement.key(name).length >= 5) && Replacement.sameTitle(hit.title, name) }
+                        }
+                    } ?: return@count false
                     service.register(match, manga.id)
                     app.tachiredo.doctor.ActivityLog.add("Tracked", manga.title, service.name)
                     true
