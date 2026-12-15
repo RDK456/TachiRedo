@@ -188,7 +188,12 @@ internal object Suwayomi {
         }
 
     /** Asks the repositories for their lists again. */
-    suspend fun refreshExtensions() { gql("mutation { fetchExtensions(input: {}) { extensions { pkgName } } }") }
+    // A server that has just been given a repository can answer the first ask with an empty list: asked once more
+    suspend fun refreshExtensions() {
+        val ask = "mutation { fetchExtensions(input: {}) { extensions { pkgName } } }"
+        val list = gql(ask)["fetchExtensions"]?.jsonObject?.get("extensions")?.jsonArray
+        if (list.isNullOrEmpty() && repos().isNotEmpty()) { kotlinx.coroutines.delay(2_000); gql(ask) }
+    }
 
     suspend fun change(pkg: String, install: Boolean? = null, update: Boolean? = null, uninstall: Boolean? = null) {
         val patch = listOfNotNull(install?.let { "install: $it" }, update?.let { "update: $it" }, uninstall?.let { "uninstall: $it" }).joinToString()

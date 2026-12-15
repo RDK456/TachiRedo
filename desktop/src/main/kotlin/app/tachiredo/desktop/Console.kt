@@ -185,7 +185,7 @@ internal fun Launcher(items: List<Entry>, open: (Entry) -> Unit, modifier: Modif
         // The cover, large and blurred, behind everything; it fades from one title to the next
         Crossfade(current, animationSpec = tween(700), label = "stage") { shown ->
             Box(Modifier.fillMaxSize()) {
-                Picture(shown.cover, shown.source, Modifier.fillMaxSize().blur(36.dp).graphicsLayer { scaleX = 1.25f; scaleY = 1.25f; alpha = 0.75f })
+                Picture(shown.cover, shown.source, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.25f; scaleY = 1.25f; alpha = 0.75f }, small = true)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.15f), MaterialTheme.colorScheme.background))))
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))))
             }

@@ -144,6 +144,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import coil3.ImageLoader
+import okio.Path.Companion.toOkioPath
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
@@ -231,6 +232,8 @@ fun main(args: Array<String>) {
             SingletonImageLoader.setSafe { context ->
                 ImageLoader.Builder(context)
                     .components { add(OkHttpNetworkFetcherFactory(callFactory = { Sources.httpClient })) }
+                    // Covers are kept on disk: the next visit shows them at once instead of downloading again
+                    .diskCache { coil3.disk.DiskCache.Builder().directory(java.io.File(Store.dataDir(), "covers").toOkioPath()).maxSizeBytes(400L * 1024 * 1024).build() }
                     .build()
             }
             // A window narrower than this cannot hold the rail and a page side by side
@@ -394,12 +397,14 @@ private fun SharedTransitionScope.Cover(
 }
 
 @Composable
-internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
+/** [small] decodes the picture tiny: for backdrops, stretching a few pixels looks blurred and costs far less than a blur filter. */
+internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop, small: Boolean = false) {
     val context = LocalPlatformContext.current
     AsyncImage(
-        model = remember(url, source) {
+        model = remember(url, source, small) {
             ImageRequest.Builder(context)
                 .data(url)
+                .apply { if (small) size(48, 72) }
                 .httpHeaders(NetworkHeaders.Builder().set(SOURCE_HEADER, source).build())
                 .build()
         },
@@ -571,7 +576,7 @@ private fun Hero(entry: Entry, open: (Entry) -> Unit) {
     Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(28.dp)).clickable { open(entry) }) {
         Crossfade(entry, animationSpec = tween(900), label = "hero") { shown ->
             Box(Modifier.fillMaxSize()) {
-                Picture(shown.cover, shown.source, Modifier.fillMaxSize().blur(50.dp).graphicsLayer { alpha = 0.55f })
+                Picture(shown.cover, shown.source, Modifier.fillMaxSize().graphicsLayer { alpha = 0.55f }, small = true)
                 Row(Modifier.fillMaxSize().padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp))) {
                         Picture(shown.cover, shown.source, Modifier.fillMaxSize())
@@ -771,7 +776,7 @@ private fun SharedTransitionScope.DetailsPage(
 ) {
     val current = store.get(entry)
     Box(Modifier.fillMaxSize()) {
-        Picture(current.cover, current.source, Modifier.fillMaxWidth().height(360.dp).blur(60.dp).graphicsLayer { alpha = 0.35f })
+        Picture(current.cover, current.source, Modifier.fillMaxWidth().height(360.dp).graphicsLayer { alpha = 0.35f }, small = true)
         // Fades the glow out, so it has no lower edge
         Box(
             Modifier
