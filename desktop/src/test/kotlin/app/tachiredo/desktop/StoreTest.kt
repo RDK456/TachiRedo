@@ -113,4 +113,11 @@ class StoreTest {
         assertEquals(listOf("Match", "Plain"), rank(found, taste, setOf("owned")).map { it.title })
         assertEquals(listOf("Match"), rank(found, taste, setOf("owned"), perSource = 1).map { it.title })
     }
+
+    @Test
+    fun `MyAnimeList code is found in an address or on its own`() {
+        assertEquals("abc123", MyAnimeList.codeFrom("tachiyomi://myanimelist-auth?code=abc123&state=x"))
+        assertEquals("abc123", MyAnimeList.codeFrom(" abc123 "))
+        assertEquals(null, MyAnimeList.codeFrom("https://myanimelist.net/nothing"))
+    }
 }

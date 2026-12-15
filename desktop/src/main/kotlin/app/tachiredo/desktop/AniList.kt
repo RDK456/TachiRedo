@@ -28,7 +28,16 @@ data class Hit(val id: Long, val title: String, val cover: String?, val chapters
  * AniList from the PC, with the phone app's own client id. AniList sends the token to the phone app's address, which
  * this PC cannot receive, so it is taken from the address the browser ends up on, pasted into the settings page.
  */
-object AniList {
+object AniList : Tracker {
+    override val name = "AniList"
+    override val signedIn get() = token != null
+    override val usesPassword = false
+    override fun authUrl() = AUTH_URL
+
+    override suspend fun signIn(a: String, b: String) {
+        check(signIn(a)) { "No token found in that text" }
+    }
+
     private const val CLIENT_ID = "16801"
     const val AUTH_URL = "https://anilist.co/api/v2/oauth/authorize?client_id=$CLIENT_ID&response_type=token"
 
@@ -53,7 +62,7 @@ object AniList {
         return true
     }
 
-    fun signOut() {
+    override fun signOut() {
         file.delete()
         token = null
     }
@@ -76,10 +85,10 @@ object AniList {
         }
     }
 
-    suspend fun user(): String =
+    override suspend fun user(): String =
         call("query { Viewer { name } }")["Viewer"]!!.jsonObject["name"]!!.jsonPrimitive.content
 
-    suspend fun search(text: String): List<Hit> =
+    override suspend fun search(text: String): List<Hit> =
         call(
             "query(\$s: String) { Page(perPage: 8) { media(search: \$s, type: MANGA) { id chapters title { userPreferred } coverImage { medium } } } }",
             buildJsonObject { put("s", text) },
@@ -94,11 +103,11 @@ object AniList {
         }
 
     /** Reading progress for a title; it is added to the list as "reading" if it was not there. */
-    suspend fun save(mediaId: Long, progress: Int) {
+    override suspend fun save(id: Long, progress: Int) {
         call(
             "mutation(\$id: Int, \$p: Int) { SaveMediaListEntry(mediaId: \$id, progress: \$p, status: CURRENT) { id } }",
             buildJsonObject {
-                put("id", mediaId)
+                put("id", id)
                 put("p", progress)
             },
         )

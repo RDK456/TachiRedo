@@ -32,8 +32,8 @@ data class Entry(
     val categories: Set<String> = emptySet(),
     val tracks: List<Track> = emptyList(),
     val genres: Set<String> = emptySet(),
-    /** The AniList title this one is tracked as here, 0 for none. */
-    val aniId: Long = 0,
+    /** Tracker name to the id of this title there, for the ones set up on this PC. */
+    val tracked: Map<String, Long> = emptyMap(),
 ) {
     val key get() = "$source|$url"
 }

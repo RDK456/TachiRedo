@@ -655,12 +655,14 @@ private fun SharedTransitionScope.DetailsPage(
                     onClick = { store.put(current.copy(saved = !current.saved)) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (current.saved) "In library" else "Add to library") }
-                if (AniList.token != null) {
+                allTrackers.filter { it.signedIn }.forEach { tracker ->
                     var searching by remember { mutableStateOf(false) }
                     OutlinedButton(onClick = { searching = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (current.aniId > 0) "Tracked on AniList" else "Track on AniList")
+                        Text(if (tracker.name in current.tracked) "Tracked on ${tracker.name}" else "Track on ${tracker.name}")
                     }
-                    if (searching) AniListDialog(current, { searching = false }) { store.put(current.copy(aniId = it)) }
+                    if (searching) {
+                        TrackDialog(tracker, current, { searching = false }) { store.put(current.copy(tracked = current.tracked + (tracker.name to it))) }
+                    }
                 }
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -775,8 +777,10 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     delay(1_000)
                     val current = store.get(page.entry)
                     store.put(current.copy(read = current.read + chapter.url))
-                    if (current.aniId > 0 && AniList.token != null && chapter.number >= 1f) {
-                        runCatching { AniList.save(current.aniId, chapter.number.toInt()) }
+                    if (chapter.number >= 1f) {
+                        allTrackers.filter { it.signedIn }.forEach { t ->
+                            current.tracked[t.name]?.let { runCatching { t.save(it, chapter.number.toInt()) } }
+                        }
                     }
                 }
             }
@@ -924,15 +928,15 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
 }
 
 @Composable
-private fun AniListDialog(entry: Entry, close: () -> Unit, bind: (Long) -> Unit) {
+private fun TrackDialog(tracker: Tracker, entry: Entry, close: () -> Unit, bind: (Long) -> Unit) {
     var text by remember { mutableStateOf(entry.title) }
     var hits by remember { mutableStateOf<Result<List<Hit>>?>(null) }
     var go by remember { mutableStateOf(0) }
-    LaunchedEffect(go) { hits = runCatching { AniList.search(text) } }
+    LaunchedEffect(go) { hits = runCatching { tracker.search(text) } }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = close,
         confirmButton = { TextButton(onClick = close) { Text("Close") } },
-        title = { Text("Track on AniList") },
+        title = { Text("Track on ${tracker.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -959,29 +963,55 @@ private fun AniListDialog(entry: Entry, close: () -> Unit, bind: (Long) -> Unit)
 
 @Composable
 private fun SettingsPage(store: Store) {
-    var paste by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf<String?>(null) }
-    val user by produceState<String?>(null, AniList.token) {
-        value = if (AniList.token == null) null else runCatching { AniList.user() }.getOrElse { it.message }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { Heading("Settings") }
+        items(allTrackers, key = { it.name }) { TrackerCard(it) }
+        item {
+            Text("Other trackers (ComicK, MangaBaka, Hardcover and more) are tracked on the phone; their status shows on each title here.", style = MaterialTheme.typography.bodySmall)
+            Text("Phone sync file: ${store.syncFile?.path ?: "not chosen yet (Home, Sync with phone)"}", style = MaterialTheme.typography.bodySmall)
+        }
     }
-    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Heading("Settings")
-        Text("AniList", style = MaterialTheme.typography.titleLarge)
-        if (AniList.token != null) {
-            Text("Signed in: ${user ?: "checking"}")
-            OutlinedButton(onClick = { AniList.signOut() }) { Text("Sign out") }
-            Text("Open a title, press Track on AniList, and what you read here is sent to your list.", style = MaterialTheme.typography.bodySmall)
-        } else {
-            Text("1. Open the sign-in page and allow access. 2. The browser then shows an error page: copy its whole address and paste it below.", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(AniList.AUTH_URL)) } }) { Text("Open AniList sign-in") }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(paste, { paste = it }, singleLine = true, placeholder = { Text("Pasted address") }, modifier = Modifier.width(520.dp))
-                Button(onClick = { message = if (AniList.signIn(paste)) null else "No token found in that text"; paste = "" }) { Text("Sign in") }
+}
+
+@Composable
+private fun TrackerCard(tracker: Tracker) {
+    var a by remember { mutableStateOf("") }
+    var b by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val user by produceState<String?>(null, tracker.signedIn) {
+        value = if (!tracker.signedIn) null else runCatching { tracker.user() }.getOrElse { it.message }
+    }
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(tracker.name, style = MaterialTheme.typography.titleLarge)
+            if (tracker.signedIn) {
+                Text("Signed in: ${user ?: "checking"}")
+                OutlinedButton(onClick = { tracker.signOut() }) { Text("Sign out") }
+                Text("Open a title, press Track on ${tracker.name}, and what you read here is sent to your list.", style = MaterialTheme.typography.bodySmall)
+            } else if (tracker.usesPassword) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(a, { a = it }, singleLine = true, placeholder = { Text("User name or email") })
+                    OutlinedTextField(
+                        b, { b = it }, singleLine = true, placeholder = { Text("Password") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    )
+                    Button(onClick = {
+                        scope.launch { message = runCatching { tracker.signIn(a, b) }.exceptionOrNull()?.message; b = "" }
+                    }) { Text("Sign in") }
+                }
+            } else {
+                Text("1. Open the sign-in page and allow access. 2. The browser then shows an error page: copy its whole address and paste it below.", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(tracker.authUrl()!!)) } }) { Text("Open ${tracker.name} sign-in") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(a, { a = it }, singleLine = true, placeholder = { Text("Pasted address") }, modifier = Modifier.width(520.dp))
+                    Button(onClick = {
+                        scope.launch { message = runCatching { tracker.signIn(a) }.exceptionOrNull()?.message; a = "" }
+                    }) { Text("Sign in") }
+                }
             }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-        Text("Other trackers (MyAnimeList, Kitsu, ComicK and more) are tracked on the phone; their status shows on each title here.", style = MaterialTheme.typography.bodySmall)
-        Text("Phone sync file: ${store.syncFile?.path ?: "not chosen yet (Home, Sync with phone)"}", style = MaterialTheme.typography.bodySmall)
     }
 }
 
