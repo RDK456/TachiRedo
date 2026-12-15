@@ -40,7 +40,6 @@ object Drive {
     private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
     private val dir get() = System.getProperty("tachiredo.drive")?.let(::File) ?: Store.dataDir()
-    internal val keyFile get() = File(dir, "google-key.json")
     private val tokenFile get() = File(dir, "google-token.txt")
     private val choiceFile get() = File(dir, "sync-service.txt")
 
@@ -52,27 +51,17 @@ object Drive {
 
     /** A key built into this app (the way the phone build carries one), used when none was loaded by hand. */
     private fun bundled() = Drive::class.java.getResourceAsStream("/google-key.json")?.use { it.readBytes().toString(Charsets.UTF_8) }
-    private fun keyText() = if (keyFile.exists()) keyFile.readText() else bundled()
+    private fun keyText() = bundled()
 
-    val hasKey get() = keyFile.exists() || bundled() != null
+    val hasKey get() = bundled() != null
     val signedIn get() = tokenFile.exists() && tokenFile.readText().isNotBlank()
 
     private class Key(val id: String, val secret: String)
 
     private fun key(): Key {
-        val text = keyText() ?: error("Load your Google key file first.")
+        val text = keyText() ?: error("This build has no Google key.")
         val o = json.parseToJsonElement(text).jsonObject["installed"]?.jsonObject ?: error("That is not a Desktop app key.")
         return Key(o["client_id"]!!.jsonPrimitive.content, o["client_secret"]!!.jsonPrimitive.content)
-    }
-
-    /** Keeps [source] as the key when it is a Desktop app key, as the phone does. */
-    fun importKey(source: File): Boolean {
-        val ok = runCatching {
-            val o = json.parseToJsonElement(source.readText()).jsonObject["installed"]?.jsonObject
-            !o?.get("client_id")?.jsonPrimitive?.contentOrNull.isNullOrEmpty() && !o?.get("client_secret")?.jsonPrimitive?.contentOrNull.isNullOrEmpty()
-        }.getOrDefault(false)
-        if (ok) { dir.mkdirs(); source.copyTo(keyFile, overwrite = true) }
-        return ok
     }
 
     private fun tokenRequest(vararg pairs: Pair<String, String>): JsonObject {
@@ -192,10 +181,10 @@ internal fun SyncChoiceCard() {
     }
 }
 
-/** Google Drive, as in the phone's Sync settings: key file, sign in, clear sync data. */
+/** Google Drive, as in the phone's Sync settings: sign in, clear sync data. */
 @androidx.compose.runtime.Composable
 internal fun DriveCard() {
-    var key by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Drive.hasKey) }
+    val key = Drive.hasKey
     var signed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Drive.signedIn) }
     var result by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -203,19 +192,9 @@ internal fun DriveCard() {
     androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
         Heading("Sync through Google Drive")
         androidx.compose.material3.Text(
-            "Use the same Google key file as on the phone (a Desktop app key from your own Google Cloud project, with the Drive API on). " +
-                "Load it, sign in once, and both keep one file in Drive.",
+            "Sign in once with Google. The phone and this app then keep one sync file in your own Drive.",
             style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
         )
-        androidx.compose.material3.OutlinedButton(onClick = {
-            val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Google key file (JSON)", java.awt.FileDialog.LOAD)
-            dialog.isVisible = true
-            val name = dialog.file
-            if (name != null) {
-                key = Drive.importKey(java.io.File(dialog.directory, name))
-                result = if (key) "Key loaded. Now sign in." else "That is not a Desktop app key file"
-            }
-        }) { androidx.compose.material3.Text(if (key) "Replace the Google key file" else "Load the Google key file") }
         androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.OutlinedButton(enabled = key && !busy, onClick = {
                 scope.launch { busy = true; result = "Waiting for the browser…"; result = runCatching { Drive.signIn() }.getOrElse { "Sign-in failed: ${it.message}" }; signed = Drive.signedIn; busy = false }

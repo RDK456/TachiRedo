@@ -719,22 +719,7 @@ object SettingsDataScreen : SearchableSettings {
     private fun getDriveAccountPreferences(): List<Preference> {
         val context = LocalContext.current
         val googleDriveSync = remember { GoogleDriveService(context) }
-        val pickKey = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
-            val kept = runCatching {
-                context.contentResolver.openInputStream(uri)!!.use { GoogleDriveService.importKey(context, it) }
-            }.getOrDefault(false)
-            context.toast(
-                if (kept) KMR.strings.tachiredo_drive_key_loaded else KMR.strings.tachiredo_drive_key_wrong,
-                Toast.LENGTH_LONG,
-            )
-        }
         return listOf(
-            Preference.PreferenceItem.TextPreference(
-                title = stringResource(KMR.strings.tachiredo_drive_key),
-                subtitle = stringResource(KMR.strings.tachiredo_drive_key_how),
-                onClick = { pickKey.launch(arrayOf("*/*")) },
-            ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(SYMR.strings.pref_google_drive_sign_in),
                 subtitle = stringResource(KMR.strings.tachiredo_drive_once),

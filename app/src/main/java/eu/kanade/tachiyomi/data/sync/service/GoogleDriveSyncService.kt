@@ -38,7 +38,6 @@ import tachiyomi.i18n.sy.SYMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.IOException
-import java.io.InputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.net.InetAddress
@@ -259,19 +258,6 @@ class GoogleDriveService(private val context: Context) {
     companion object {
         private const val DEFAULT_INTERVAL_MINUTES = 360
         private const val SIGN_IN_WAIT_MS = 5 * 60 * 1000
-
-        private fun keyFile(context: Context) = java.io.File(context.filesDir, "google_client_secrets.json")
-
-        /** Keeps the user's own OAuth key; false if the file is not a "Desktop app" key. */
-        fun importKey(context: Context, input: InputStream): Boolean {
-            val bytes = input.readBytes()
-            val key = runCatching {
-                GoogleClientSecrets.load(GsonFactory.getDefaultInstance(), bytes.inputStream().reader()).installed
-            }.getOrNull()
-            if (key?.clientId.isNullOrEmpty() || key?.clientSecret.isNullOrEmpty()) return false
-            keyFile(context).writeBytes(bytes)
-            return true
-        }
     }
     private val syncPreferences = Injekt.get<SyncPreferences>()
 
@@ -343,9 +329,7 @@ class GoogleDriveService(private val context: Context) {
             .build()
     }
     private fun clientSecrets(): GoogleClientSecrets {
-        val own = keyFile(context)
-        val input = if (own.exists()) own.inputStream() else context.assets.open("client_secrets.json")
-        return input.reader().use { GoogleClientSecrets.load(GsonFactory.getDefaultInstance(), it) }
+        return context.assets.open("client_secrets.json").reader().use { GoogleClientSecrets.load(GsonFactory.getDefaultInstance(), it) }
     }
 
     /** Waits for the browser to come back with the code, then signs in. */

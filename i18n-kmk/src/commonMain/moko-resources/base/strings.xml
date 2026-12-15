@@ -420,8 +420,4 @@
     <string name="tachiredo_import_failed">Could not read %1$s</string>
     <string name="tachiredo_hardcover_name">Any name (token goes below)</string>
     <string name="tachiredo_track_not_found">Not found on any service; tap to add it by hand</string>
-    <string name="tachiredo_drive_key">Google key file (this build has none)</string>
-    <string name="tachiredo_drive_key_how">In Google Cloud Console: enable the Drive API, create an OAuth client of type Desktop app, download its JSON, pick it here. Then sign in.</string>
-    <string name="tachiredo_drive_key_loaded">Key loaded. Now sign in.</string>
-    <string name="tachiredo_drive_key_wrong">That is not a Desktop app key file</string>
 </resources>

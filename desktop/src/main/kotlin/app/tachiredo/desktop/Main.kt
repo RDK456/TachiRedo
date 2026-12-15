@@ -206,7 +206,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.1-beta.13", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.1-beta.14", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -222,6 +222,13 @@ fun main(args: Array<String>) {
             if (moved != store.entries) store.replace(moved)
         }
         LaunchedEffect(Unit) { Links.listen(); Links.startedWith?.let(Links::handle) }
+        // With the setting on, extensions that the library's phone-only titles need are installed as soon as the engine runs
+        LaunchedEffect(Engine.state, Suwayomi.sources.size) {
+            if (Options["autoext", "off"] == "on" && Engine.state == Engine.State.RUNNING) {
+                val m = Suwayomi.missingExtensions(store.entries)
+                if (m.isNotEmpty()) Suwayomi.installMissing(m.keys)
+            }
+        }
         // Extensions: the engine starts with the app once it has been set up
         LaunchedEffect(Unit) { if (Engine.state == Engine.State.STOPPED) Engine.start() }
         LaunchedEffect(Unit) { AutoBackup.run(store) }
@@ -710,7 +717,7 @@ private fun SharedTransitionScope.BrowsePage(store: Store, visibility: AnimatedV
     val server = Suwayomi.source(sourceName)
     var extensions by remember { mutableStateOf(false) }
     if (extensions) {
-        ExtensionsPanel { extensions = false }
+        ExtensionsPanel(store) { extensions = false }
         return
     }
     LaunchedEffect(Unit) { if (Suwayomi.sources.isEmpty()) runCatching { Suwayomi.loadSources() } }

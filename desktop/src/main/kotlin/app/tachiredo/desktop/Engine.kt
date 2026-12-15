@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -64,9 +65,14 @@ object Engine {
         web.newCall(Request.Builder().url("$LOCAL/api/v1/settings/about").build()).execute().use { it.isSuccessful }
     }.getOrDefault(false)
 
+    /** The work runs here, not in the caller's scope, so leaving the screen can never stop a download or a start half way. */
+    private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+
     /** Downloads the server once (about [DOWNLOAD_MB] MB) and starts it. */
-    suspend fun setUp() {
-        if (state == State.DOWNLOADING || installed()) return start()
+    suspend fun setUp() = background.async { doSetUp() }.await()
+
+    private suspend fun doSetUp() {
+        if (state == State.DOWNLOADING || installed()) return doStart()
         state = State.DOWNLOADING; progress = 0f; message = ""
         try {
             withContext(Dispatchers.IO) {
@@ -104,11 +110,13 @@ object Engine {
             return
         }
         state = State.STOPPED
-        start()
+        doStart()
     }
 
     /** Starts the engine if it is set up, and waits until it answers. A server already answering on this PC is used as it is. */
-    suspend fun start() = lock.withLock {
+    suspend fun start() = background.async { doStart() }.await()
+
+    private suspend fun doStart() = lock.withLock {
         if (state == State.STARTING || state == State.RUNNING || state == State.DOWNLOADING) return@withLock
         if (!installed()) { state = State.NOT_SET_UP; return@withLock }
         state = State.STARTING; message = ""

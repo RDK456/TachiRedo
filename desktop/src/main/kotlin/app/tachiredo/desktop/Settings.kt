@@ -104,7 +104,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
     val sub = SettingsNav.path.getOrNull(1)
     if (section == SettingsSection.BROWSE && sub == "Extensions") {
         // The panel scrolls by itself and has its own heading and Back: it must not sit inside another scrolling list
-        ExtensionsPanel(back = { SettingsNav.pop() })
+        ExtensionsPanel(store, back = { SettingsNav.pop() })
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {

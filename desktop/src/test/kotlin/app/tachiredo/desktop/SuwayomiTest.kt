@@ -60,6 +60,28 @@ class SuwayomiTest {
     }
 
     @Test
+    fun `extensions for sources the library needs are found in the repository index`() = runBlocking {
+        var base = ""
+        val (http, url) = server { _, _ -> """{"data":{"settings":{"extensionRepos":["$base/index.min.json"]}}}""" }
+        http.createContext("/index.min.json") { ex ->
+            val out = """[{"pkg":"p.one","sources":[{"id":"11"},{"id":"12"}]},{"pkg":"p.two","sources":[{"id":"21"}]}]""".toByteArray()
+            ex.sendResponseHeaders(200, out.size.toLong()); ex.responseBody.use { it.write(out) }
+        }
+        base = url
+        try {
+            Suwayomi.useTemporarily(url)
+            Suwayomi.sources.add(ServerSource(21, "Two", "en", false, true))
+            val library = listOf(
+                Entry("${PHONE_ONLY}11", "/a", "A"), Entry("${PHONE_ONLY}12", "/b", "B"), // both from p.one
+                Entry("${PHONE_ONLY}21", "/c", "C"), // p.two is installed already
+                Entry("${PHONE_ONLY}99", "/d", "D"), // no repository carries it
+                Entry("sw:11", "/e", "E"), // not phone-only
+            )
+            assertEquals(mapOf("p.one" to 2), Suwayomi.missingExtensions(library))
+        } finally { Suwayomi.sources.removeAll { it.id == 21L }; http.stop(0) }
+    }
+
+    @Test
     fun `the login goes on and a server error is reported`() = runBlocking {
         var seen: String? = null
         val (http, url) = server { q, auth ->

@@ -182,14 +182,9 @@ class StoreTest {
     }
 
     @Test
-    fun `drive takes a desktop key only, reads the sign-in address and remembers the chosen service`() {
+    fun `drive reads the sign-in address and remembers the chosen service`() {
         val dir = java.nio.file.Files.createTempDirectory("drive").toFile()
         System.setProperty("tachiredo.drive", dir.path)
-        fun file(text: String) = java.io.File.createTempFile("key", ".json").also { it.writeText(text) }
-        assertEquals(false, Drive.importKey(file("""{"web":{"client_id":"a","client_secret":"b"}}""")))
-        assertEquals(false, Drive.keyFile.exists())
-        assertEquals(true, Drive.importKey(file("""{"installed":{"client_id":"a","client_secret":"b"}}""")))
-        assertEquals(true, Drive.keyFile.exists())
         assertEquals(mapOf("code" to "x y", "state" to "s"), Drive.parse("/?code=x%20y&state=s"))
         assertEquals("telegram", Drive.service)
         Drive.service = "drive"

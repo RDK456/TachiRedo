@@ -55,6 +55,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.Credentials
 import okhttp3.Interceptor
@@ -111,6 +112,37 @@ internal object Suwayomi {
     fun adopt(entries: List<Entry>): List<Entry> = entries.map {
         val id = it.source.removePrefix(PHONE_ONLY).toLongOrNull()
         if (it.source.startsWith(PHONE_ONLY) && id != null && sources.any { s -> s.id == id }) it.copy(source = "$SERVER_SOURCE$id") else it
+    }
+
+    /** Extensions in the repositories that carry the sources the library's phone-only titles come from, and how many titles each one covers. */
+    suspend fun missingExtensions(entries: List<Entry>): Map<String, Int> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val want = entries.filter { it.source.startsWith(PHONE_ONLY) }
+            .mapNotNull { it.source.removePrefix(PHONE_ONLY).toLongOrNull() }
+            .filter { id -> sources.none { it.id == id } }
+            .groupingBy { it }.eachCount()
+        if (want.isEmpty()) return@withContext emptyMap()
+        val pkgOf = mutableMapOf<Long, String>()
+        repos().forEach { r ->
+            runCatching {
+                val text = Sources.httpClient.newCall(Request.Builder().url(r).build()).execute().use { it.body.string() }
+                json.parseToJsonElement(text).jsonArray.forEach { e ->
+                    val o = e.jsonObject
+                    val pkg = o["pkg"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                    o["sources"]?.jsonArray?.forEach { s -> s.jsonObject["id"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()?.let { pkgOf.putIfAbsent(it, pkg) } }
+                }
+            }
+        }
+        val out = linkedMapOf<String, Int>()
+        want.forEach { (id, n) -> pkgOf[id]?.let { out.merge(it, n, Int::plus) } }
+        out
+    }
+
+    /** Installs each of [pkgs] on the engine (one that fails does not stop the others), then reloads the sources. Returns how many went in. */
+    suspend fun installMissing(pkgs: Collection<String>): Int {
+        var n = 0
+        pkgs.forEach { p -> runCatching { change(p, install = true); n++ } }
+        runCatching { loadSources() }
+        return n
     }
 
     var url: String
@@ -299,7 +331,7 @@ internal object Suwayomi {
 
 /** The server's address, its login, and the extensions on it: add a repository, install, update and remove. */
 @Composable
-internal fun ExtensionsPanel(back: () -> Unit) {
+internal fun ExtensionsPanel(store: Store, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -341,6 +373,19 @@ internal fun ExtensionsPanel(back: () -> Unit) {
             if (extensions.isEmpty()) {
                 kotlinx.coroutines.delay(2_500)
                 runCatching { Suwayomi.refreshExtensions(); reload() }
+            }
+        }
+        var missing by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+        LaunchedEffect(extensions.size, Suwayomi.sources.size) {
+            missing = if (Engine.state == Engine.State.RUNNING) runCatching { Suwayomi.missingExtensions(store.entries) }.getOrDefault(emptyMap()) else emptyMap()
+        }
+        if (missing.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${missing.values.sum()} titles in your library come from ${missing.size} extension${if (missing.size == 1) "" else "s"} that ${if (missing.size == 1) "isn't" else "aren't"} installed here.",
+                Modifier.weight(1f),
+            )
+            Button(enabled = !busy, onClick = { run("Installing ${missing.size} extensions…") { val n = Suwayomi.installMissing(missing.keys); reload(); status = "Installed $n of ${missing.size}" } }) {
+                Icon(Icons.Rounded.Download, null, Modifier.padding(end = 6.dp)); Text("Install all ${missing.size}")
             }
         }
         var another by remember { mutableStateOf(Suwayomi.url != "http://127.0.0.1:4567") }
