@@ -84,8 +84,26 @@ internal object Suwayomi {
     private val json = Json { ignoreUnknownKeys = true }
     private var config = runCatching { json.decodeFromString<ServerConfig>(file.readText()) }.getOrDefault(ServerConfig())
 
-    /** The server's sources, loaded when the Browse page opens, so a title's source can be named without a request. */
-    val sources = mutableStateListOf<ServerSource>()
+    private val sourcesFile get() = File(Store.dataDir(), "suwayomi-sources.json")
+
+    /** The server's sources, loaded when the Browse page opens and kept for next time, so a title's source can be named without a request. */
+    val sources = mutableStateListOf<ServerSource>().also { list ->
+        runCatching {
+            json.parseToJsonElement(sourcesFile.readText()).jsonArray.forEach {
+                val o = it.jsonObject
+                list.add(ServerSource(o["id"]!!.str()!!.toLong(), o["name"]!!.str()!!, o["lang"]!!.str()!!, o["nsfw"]!!.str() == "true", o["latest"]!!.str() == "true"))
+            }
+        }
+    }
+
+    /** The name a title from the phone's source [id] gets here: the server's, when it has that extension. */
+    fun nameFor(id: Long) = if (sources.any { it.id == id }) "$SERVER_SOURCE$id" else "$PHONE_ONLY$id"
+
+    /** Titles that came from phone-only sources move onto the server's, where it has the same extension: same address, so read marks stay. */
+    fun adopt(entries: List<Entry>): List<Entry> = entries.map {
+        val id = it.source.removePrefix(PHONE_ONLY).toLongOrNull()
+        if (it.source.startsWith(PHONE_ONLY) && id != null && sources.any { s -> s.id == id }) it.copy(source = "$SERVER_SOURCE$id") else it
+    }
 
     var url: String
         get() = config.url
@@ -153,6 +171,10 @@ internal object Suwayomi {
         }.filter { it.id != 0L }.sortedBy { it.name.lowercase() }
         sources.clear()
         sources.addAll(found)
+        runCatching {
+            sourcesFile.parentFile.mkdirs()
+            sourcesFile.writeText(JsonArray(found.map { f -> buildJsonObject { put("id", f.id.toString()); put("name", f.name); put("lang", f.lang); put("nsfw", f.nsfw.toString()); put("latest", f.latest.toString()) } }).toString())
+        }
         return found
     }
 
@@ -182,11 +204,13 @@ internal object Suwayomi {
 
     private fun mangaOf(o: JsonObject, source: MangaSource): Manga {
         val id = o["id"]!!.str()!!
+        val sourceId = (o["sourceId"]?.str() ?: source.name.removePrefix(SERVER_SOURCE))
+        o["url"]?.str()?.let { serverIds["$sourceId|$it"] = id.toInt() }
         return Manga(
             id = id.toLong(),
             title = o["title"]?.str() ?: "",
             altTitles = emptySet(),
-            url = id,
+            url = o["url"]?.str() ?: id,
             publicUrl = o["realUrl"]?.str() ?: "",
             rating = -1f,
             contentRating = null,
@@ -209,24 +233,39 @@ internal object Suwayomi {
         val id = sourceName.removePrefix(SERVER_SOURCE)
         val type = if (query.isNotEmpty()) "SEARCH" else if (latest) "LATEST" else "POPULAR"
         val search = if (query.isNotEmpty()) ", query: ${q(query)}" else ""
-        val d = gql("mutation { fetchSourceManga(input: {source: ${q(id)}, type: $type, page: $page$search}) { mangas { id title thumbnailUrl } } }")
+        val d = gql("mutation { fetchSourceManga(input: {source: ${q(id)}, type: $type, page: $page$search}) { mangas { id sourceId url title thumbnailUrl } } }")
         val source = ServerMangaSource(sourceName)
         return d["fetchSourceManga"]!!.jsonObject["mangas"]!!.jsonArray.map { mangaOf(it.jsonObject, source) }
+    }
+
+    /** The server's own number for a title; it keeps the address the extension gave, which is the one the phone has. */
+    private val serverIds = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    private suspend fun serverId(entry: Entry): Int {
+        val sourceId = entry.source.removePrefix(SERVER_SOURCE)
+        val key = "$sourceId|${entry.url}"
+        serverIds[key]?.let { return it }
+        val known = gql("{ mangas(condition: {sourceId: ${q(sourceId)}, url: ${q(entry.url)}}) { nodes { id } } }")["mangas"]!!.jsonObject["nodes"]!!.jsonArray
+        known.firstOrNull()?.jsonObject?.get("id")?.str()?.toInt()?.let { serverIds[key] = it; return it }
+        // Not on the server yet: a search for its name brings it in
+        list(entry.source, latest = false, query = entry.title)
+        return serverIds[key] ?: throw IOException("The server's source does not list \"${entry.title}\" any more")
     }
 
     /** The title with its chapters, in the model the rest of the app reads. */
     suspend fun details(entry: Entry): Manga {
         val source = ServerMangaSource(entry.source)
-        val m = gql("mutation { fetchManga(input: {id: ${entry.url.toInt()}}) { manga { id title thumbnailUrl realUrl author artist description genre status } } }")
+        val sid = serverId(entry)
+        val m = gql("mutation { fetchManga(input: {id: $sid}) { manga { id sourceId url title thumbnailUrl realUrl author artist description genre status } } }")
             .let { it["fetchManga"]!!.jsonObject["manga"]!!.jsonObject }
-        val chapters = gql("mutation { fetchChapters(input: {mangaId: ${entry.url.toInt()}}) { chapters { id name chapterNumber scanlator uploadDate } } }")
+        val chapters = gql("mutation { fetchChapters(input: {mangaId: $sid}) { chapters { id url name chapterNumber scanlator uploadDate } } }")
             .let { it["fetchChapters"]!!.jsonObject["chapters"]!!.jsonArray }
             .map {
                 val o = it.jsonObject
                 val id = o["id"]!!.str()!!
                 MangaChapter(
                     id = id.toLong(), title = o["name"]?.str(), number = o["chapterNumber"]?.str()?.toFloatOrNull() ?: 0f, volume = 0,
-                    url = id, scanlator = o["scanlator"]?.str(), uploadDate = o["uploadDate"]?.str()?.toLongOrNull() ?: 0L,
+                    url = o["url"]?.str() ?: id, scanlator = o["scanlator"]?.str(), uploadDate = o["uploadDate"]?.str()?.toLongOrNull() ?: 0L,
                     branch = null, source = source,
                 )
             }
@@ -235,7 +274,7 @@ internal object Suwayomi {
 
     suspend fun pages(chapter: MangaChapter): List<MangaPage> {
         val source = chapter.source
-        val d = gql("mutation { fetchChapterPages(input: {chapterId: ${chapter.url.toInt()}}) { pages } }")
+        val d = gql("mutation { fetchChapterPages(input: {chapterId: ${chapter.id}}) { pages } }")
         return d["fetchChapterPages"]!!.jsonObject["pages"]!!.jsonArray.mapIndexed { i, p ->
             MangaPage(id = chapter.id * 10_000 + i, url = absolute(p.str())!!, preview = null, source = source)
         }

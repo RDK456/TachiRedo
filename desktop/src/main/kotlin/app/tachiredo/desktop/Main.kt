@@ -199,6 +199,11 @@ fun main(args: Array<String>) {
     application {
         val store = remember { Store() }
         LaunchedEffect(Unit) { AutoSync.run(store) }
+        // Titles from phone-only sources move onto the server's once it has the same extension
+        LaunchedEffect(Suwayomi.sources.size) {
+            val moved = Suwayomi.adopt(store.entries)
+            if (moved != store.entries) store.replace(moved)
+        }
         val stack = remember { mutableStateListOf<Page>(Page.Home) }
         fun back() {
             if (stack.size > 1) stack.removeAt(stack.lastIndex)
@@ -608,8 +613,8 @@ internal fun syncWithTelegram(store: Store): String = runCatching {
 private fun applySync(store: Store, bytes: ByteArray, save: (ByteArray) -> Unit): String {
     val byId = Sources.all.associateBy { sourceId(it.name) }
     val before = store.entries.count { it.saved }
-    val (all, skipped) = importBackup(bytes, store.entries) { byId[it]?.name ?: "$PHONE_ONLY$it" }
-    store.replace(all)
+    val (all, skipped) = importBackup(bytes, store.entries) { byId[it]?.name ?: Suwayomi.nameFor(it) }
+    store.replace(Suwayomi.adopt(all))
     val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } ?: name.removePrefix(PHONE_ONLY).removePrefix(SERVER_SOURCE).toLongOrNull().takeIf { name.startsWith(PHONE_ONLY) || name.startsWith(SERVER_SOURCE) } }, System.currentTimeMillis() / 1000)
     if (changed > 0) save(out)
     return "The file holds $lastFileFavorites library titles. Synced: ${all.count { it.saved } - before} new here, ${all.count { it.saved }} in all, $changed updated on the phone" +

@@ -178,8 +178,8 @@ internal fun BackupCard(store: Store) {
 private fun restoreKomikku(store: Store, bytes: ByteArray): String {
     val byId = Sources.all.associateBy { sourceId(it.name) }
     val before = store.entries.count { it.saved }
-    val (all, _) = importBackup(bytes, store.entries) { byId[it]?.name ?: "$PHONE_ONLY$it" }
-    store.replace(all)
+    val (all, _) = importBackup(bytes, store.entries) { byId[it]?.name ?: Suwayomi.nameFor(it) }
+    store.replace(Suwayomi.adopt(all))
     return "The backup holds $lastFileFavorites library titles; ${all.count { it.saved } - before} added, ${all.count { it.saved }} in all."
 }
 
