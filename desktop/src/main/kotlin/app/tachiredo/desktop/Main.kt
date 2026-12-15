@@ -56,6 +56,36 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.MarkEmailUnread
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.VerticalAlignTop
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Slider
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
@@ -140,14 +170,6 @@ sealed interface Page {
     data class Reader(val entry: Entry, val chapters: List<MangaChapter>, val index: Int) : Page
 }
 
-internal val colors = darkColorScheme(
-    primary = Color(0xFFE5C07B),
-    onPrimary = Color(0xFF2B1F00),
-    tertiary = Color(0xFF9DB4FF),
-    background = Color(0xFF0E0D12),
-    surface = Color(0xFF0E0D12),
-)
-
 fun main(args: Array<String>) {
     // A look at one source without a window: --check MANGADEX
     if (args.firstOrNull() == "--check") return check(args.getOrElse(1) { "MANGADEX" })
@@ -182,7 +204,7 @@ fun main(args: Array<String>) {
                     .components { add(OkHttpNetworkFetcherFactory(callFactory = { Sources.httpClient })) }
                     .build()
             }
-            MaterialTheme(colorScheme = colors) {
+            MaterialTheme(colorScheme = colors, typography = typography) {
                 Surface(Modifier.fillMaxSize()) { App(store, stack, ::back) }
             }
         }
@@ -224,71 +246,9 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit) {
     val page = stack.last()
     Row(Modifier.fillMaxSize()) {
         if (page !is Page.Reader) {
-            NavigationRail {
-                NavigationRailItem(
-                    selected = page == Page.Home,
-                    onClick = {
-                        stack.clear()
-                        stack.add(Page.Home)
-                    },
-                    icon = { Icon(Icons.Filled.Home, null) },
-                    label = { Text("Home") },
-                )
-                NavigationRailItem(
-                    selected = page == Page.Explore,
-                    onClick = {
-                        stack.clear()
-                        stack.add(Page.Explore)
-                    },
-                    icon = { Icon(Icons.Filled.Star, null) },
-                    label = { Text("Explore") },
-                )
-                NavigationRailItem(
-                    selected = page == Page.Library,
-                    onClick = {
-                        stack.clear()
-                        stack.add(Page.Library)
-                    },
-                    icon = { Icon(Icons.Filled.Favorite, null) },
-                    label = { Text("Library") },
-                )
-                NavigationRailItem(
-                    selected = page == Page.Updates,
-                    onClick = {
-                        stack.clear()
-                        stack.add(Page.Updates)
-                    },
-                    icon = { Icon(Icons.Filled.Notifications, null) },
-                    label = { Text("Updates") },
-                )
-                NavigationRailItem(
-                    selected = page == Page.History,
-                    onClick = {
-                        stack.clear()
-                        stack.add(Page.History)
-                    },
-                    icon = { Icon(Icons.Filled.DateRange, null) },
-                    label = { Text("History") },
-                )
-                NavigationRailItem(
-                    selected = page == Page.Browse,
-                    onClick = {
-                        stack.clear()
-                        stack.add(Page.Browse)
-                    },
-                    icon = { Icon(Icons.Filled.Search, null) },
-                    label = { Text("Browse") },
-                )
-                Box(Modifier.weight(1f))
-                NavigationRailItem(
-                    selected = page == Page.Settings,
-                    onClick = {
-                        stack.clear()
-                        stack.add(Page.Settings)
-                    },
-                    icon = { Icon(Icons.Filled.Settings, null) },
-                    label = { Text("Settings") },
-                )
+            Rail(page) { target ->
+                stack.clear()
+                stack.add(target)
             }
         }
         SharedTransitionLayout(Modifier.weight(1f).fillMaxHeight()) {
@@ -303,7 +263,7 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit) {
                 val open: (Entry) -> Unit = { stack.add(Page.Details(it)) }
                 saved.SaveableStateProvider(shown.toString().take(200)) {
                     when (shown) {
-                        Page.Home -> HomePage(store, this@AnimatedContent, open)
+                        Page.Home -> HomePage(store, this@AnimatedContent, { target -> stack.clear(); stack.add(target) }, open)
                         Page.Browse -> BrowsePage(this@AnimatedContent, open)
                         Page.Library -> LibraryPage(store, this@AnimatedContent, stack, open)
                         Page.Updates -> UpdatesPage(store, open)
@@ -331,6 +291,7 @@ private fun SharedTransitionScope.Cover(
     modifier: Modifier = Modifier,
     index: Int = 0,
     title: Boolean = true,
+    badge: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -339,8 +300,10 @@ private fun SharedTransitionScope.Cover(
         if (hovered && onClick != null) 1.06f else 1f,
         spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
     )
-    val risen = remember { Animatable(0f) }
+    // Only the first screenful rises in; covers scrolled into view later just appear, which saves work on a big library
+    val risen = remember { Animatable(if (index >= 18) 1f else 0f) }
     LaunchedEffect(Unit) {
+        if (index >= 18) return@LaunchedEffect
         delay((index % 12) * 40L)
         risen.animateTo(1f, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessLow))
     }
@@ -360,6 +323,15 @@ private fun SharedTransitionScope.Cover(
             .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)),
     ) {
         Picture(entry.cover, entry.source, Modifier.fillMaxSize())
+        if (badge != null) {
+            Text(
+                badge,
+                color = MaterialTheme.colorScheme.onPrimary,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
         if (title) {
             Text(
                 entry.title,
@@ -419,19 +391,17 @@ private fun <T> Load(vararg keys: Any?, block: suspend () -> T, content: @Compos
                 Alignment.CenterHorizontally,
             ) {
                 Text(now.exceptionOrNull()?.message ?: "Could not load", Modifier.widthIn(max = 500.dp))
-                Button(onClick = { attempt++ }) { Text("Try again") }
+                Button(onClick = { attempt++ }) { Label("Try again") }
             }
         }
     }
 }
 
 @Composable
-private fun Heading(text: String) {
-    Text(text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-}
+private fun Heading(text: String) = Section(headingIcon(text), text)
 
 @Composable
-private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVisibilityScope, open: (Entry) -> Unit) {
+private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVisibilityScope, go: (Page) -> Unit, open: (Entry) -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     val syncScope = rememberCoroutineScope()
     var syncing by remember { mutableStateOf(false) }
@@ -442,54 +412,90 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
     var turn by remember { mutableStateOf(0) }
     LaunchedEffect(featured.size) {
         while (featured.size > 1) {
-            delay(6_000)
+            delay(8_000)
             turn++
         }
     }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(160.dp),
-        contentPadding = PaddingValues(28.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Updater.available?.let { r ->
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Update ${r.tag} is ready: Settings, Updates.", color = MaterialTheme.colorScheme.primary)
-            }
-        }
-        if (featured.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Hero(featured[turn % featured.size], open)
-            }
-        }
-        if (reading.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Heading("Continue reading") }
-            items(reading.take(6), key = { "read" + it.key }) {
-                // The same title may sit in the library below: only one of the two can glide
-                if (it.saved) PlainCover(it) { open(it) } else Cover(it, visibility) { open(it) }
-            }
-        }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Heading("Library")
-                Box(Modifier.weight(1f))
+    // Recommendations come from the web once per library, in the background, and are kept for the next visit
+    val recommended by produceState<List<Entry>?>(null, library.size) { value = withContext(Dispatchers.IO) { Picks.recommended(library) } }
+    val trending by produceState<List<Entry>?>(null, library.size) { value = withContext(Dispatchers.IO) { Picks.trending(library) } }
+    val last = reading.firstOrNull()
+    val similar = last?.let { l -> recommended.orEmpty().filter { it.genres.intersect(l.genres).size >= 2 }.take(16) }.orEmpty()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(30.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Welcome back", style = MaterialTheme.typography.headlineLarge)
+                    Text(
+                        if (library.isEmpty()) "Sync your phone's library to begin" else "${library.size} titles in your library",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                OutlinedButton(onClick = { message = syncWithPhone(store, false) ?: message }) { Text("Sync with phone") }
+                OutlinedButton(onClick = { message = syncWithPhone(store, false) ?: message }) { Label("Sync with phone") }
                 if (Telegram.signedIn) {
-                    OutlinedButton(enabled = !syncing, onClick = { syncScope.launch { syncing = true; message = withContext(Dispatchers.IO) { syncWithTelegram(store) }; syncing = false } }) { Text("Sync with Telegram") }
+                    OutlinedButton(
+                        enabled = !syncing,
+                        onClick = { syncScope.launch { syncing = true; message = withContext(Dispatchers.IO) { syncWithTelegram(store) }; syncing = false } },
+                    ) { Label("Sync with Telegram") }
                 }
                 if (store.syncFile != null) {
-                    TextButton(onClick = { message = syncWithPhone(store, true) ?: message }) { Text("Change file") }
+                    TextButton(onClick = { message = syncWithPhone(store, true) ?: message }) { Label("Change file") }
                 }
             }
         }
-        if (library.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Save titles from Browse, or import your phone's sync file (Google Drive for Windows shows it).")
+        Updater.available?.let { r ->
+            item {
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().clickable { go(Page.Settings) }) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Rounded.SystemUpdateAlt, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("Update ${r.tag} is ready. Open Settings to install it.", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
             }
         }
-        itemsIndexed(library, key = { _, it -> it.key }) { index, it ->
-            Cover(it, visibility, index = index) { open(it) }
+        if (featured.isNotEmpty()) item { Hero(featured[turn % featured.size], open) }
+        if (reading.isNotEmpty()) {
+            item {
+                Shelf(Icons.Rounded.PlayArrow, "Continue reading") {
+                    items(reading.take(10), key = { "read" + it.key }) { Box(Modifier.width(150.dp)) { PlainCover(it) { open(it) } } }
+                }
+            }
+        }
+        if (similar.isNotEmpty() && last != null) {
+            item {
+                Shelf(Icons.Rounded.AutoAwesome, "Because you read ${last.title}") {
+                    items(similar, key = { "like" + it.key }) { Box(Modifier.width(150.dp)) { PlainCover(it) { open(it) } } }
+                }
+            }
+        }
+        item {
+            Shelf(Icons.Rounded.Explore, "Recommended for you", action = {
+                TextButton(onClick = { go(Page.Explore) }) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Text("More"); Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp)) } }
+            }) {
+                val picks = recommended
+                when {
+                    picks == null -> item { Row(Modifier.height(120.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(22.dp)); Text("Finding titles for you") } }
+                    picks.isEmpty() -> item { Text(if (library.isEmpty()) "Recommendations appear once your library is here." else "Nothing found right now.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    else -> items(picks.take(20), key = { "rec" + it.key }) { Box(Modifier.width(150.dp)) { PlainCover(it) { open(it) } } }
+                }
+            }
+        }
+        if (!trending.isNullOrEmpty()) {
+            item {
+                Shelf(Icons.Rounded.LocalFireDepartment, "Popular now") {
+                    items(trending.orEmpty(), key = { "pop" + it.key }) { Box(Modifier.width(150.dp)) { PlainCover(it) { open(it) } } }
+                }
+            }
+        }
+        if (library.isNotEmpty()) {
+            item {
+                Shelf(Icons.Rounded.LibraryBooks, "Your library", action = {
+                    TextButton(onClick = { go(Page.Library) }) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Text("See all"); Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp)) } }
+                }) {
+                    items(library.take(16), key = { "lib" + it.key }) { Box(Modifier.width(150.dp)) { PlainCover(it) { open(it) } } }
+                }
+            }
         }
     }
 }
@@ -532,6 +538,8 @@ private fun Hero(entry: Entry, open: (Entry) -> Unit) {
                             maxLines = 3,
                         )
                         Text(Sources.named(shown.source)?.title.orEmpty(), color = MaterialTheme.colorScheme.primary)
+                        if (shown.genres.isNotEmpty()) Text(shown.genres.take(4).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(onClick = { open(shown) }) { Label(if (shown.lastReadAt > 0) "Continue reading" else "Start reading") }
                     }
                 }
             }
@@ -622,8 +630,8 @@ private fun SharedTransitionScope.BrowsePage(visibility: AnimatedVisibilityScope
             IconButton(onClick = { sourceName = "" }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Sources") }
             Heading(source.title)
             Box(Modifier.weight(1f))
-            OutlinedTextField(text, { text = it }, placeholder = { Text("Search") }, singleLine = true)
-            Button(onClick = { query = text.trim() }) { Text("Search") }
+            OutlinedTextField(text, { text = it }, placeholder = { Label("Search") }, singleLine = true)
+            Button(onClick = { query = text.trim() }) { Label("Search") }
         }
         Load(source.name, query, block = {
             val parser = Sources.parser(source)
@@ -723,6 +731,11 @@ private fun SharedTransitionScope.DetailsPage(
                     var branch by remember(manga) { mutableStateOf(0) }
                     val chapters = branches.getOrNull(branch)?.second.orEmpty()
                     val next = chapters.indexOfFirst { it.url !in current.read }
+                    val newestFirst = rememberSaved("1")
+                    var onlyUnread by remember { mutableStateOf(false) }
+                    var more by remember { mutableStateOf(false) }
+                    val shown = chapters.let { if (newestFirst.value == "1") it.asReversed() else it }
+                        .filter { !onlyUnread || it.url !in current.read }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -739,11 +752,24 @@ private fun SharedTransitionScope.DetailsPage(
                                 if (current.categories.isNotEmpty()) {
                                     Text(current.categories.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                                 }
+                                if (manga.tags.isNotEmpty()) {
+                                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(manga.tags.map { it.title }.take(12)) {
+                                            AssistChip(onClick = {}, label = { Text(it) })
+                                        }
+                                    }
+                                }
                                 Text(
                                     manga.description.orEmpty().replace(Regex("<[^>]+>"), " ").trim(),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 6,
+                                    maxLines = if (more) Int.MAX_VALUE else 5,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable { more = !more },
+                                )
+                                OutlinedTextField(
+                                    current.notes, { store.put(store.get(entry).copy(notes = it)) },
+                                    label = { Text("My notes") }, leadingIcon = { Icon(Icons.Rounded.EditNote, null) },
+                                    modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 4,
                                 )
                                 if (next >= 0) {
                                     Button(onClick = { read(chapters, next) }) {
@@ -753,7 +779,7 @@ private fun SharedTransitionScope.DetailsPage(
                                 val scope = rememberCoroutineScope()
                                 OutlinedButton(onClick = {
                                     scope.launch { chapters.filter { it.url !in current.read }.forEach { runCatching { Downloads.save(current, it) } } }
-                                }) { Text("Download unread") }
+                                }) { Label("Download unread") }
                                 if (branches.size > 1) {
                                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         itemsIndexed(branches) { index, it ->
@@ -761,28 +787,66 @@ private fun SharedTransitionScope.DetailsPage(
                                         }
                                     }
                                 }
-                                Heading("${chapters.size} chapters")
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Heading("${chapters.size} chapters")
+                                    Box(Modifier.weight(1f))
+                                    FilterChip(onlyUnread, { onlyUnread = !onlyUnread }, { Text("Unread") }, leadingIcon = { Icon(Icons.Rounded.MarkEmailUnread, null, Modifier.size(18.dp)) })
+                                    Tip(if (newestFirst.value == "1") "Newest first" else "Oldest first") {
+                                        IconButton(onClick = { newestFirst.value = if (newestFirst.value == "1") "0" else "1" }) {
+                                            Icon(Icons.Rounded.SwapVert, "Order")
+                                        }
+                                    }
+                                    Tip("Mark all read") {
+                                        IconButton(onClick = { store.put(store.get(entry).let { it.copy(read = it.read + chapters.map { c -> c.url }) }) }) { Icon(Icons.Rounded.DoneAll, "Mark all read") }
+                                    }
+                                    Tip("Open the title's page in the browser") {
+                                        IconButton(onClick = { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(manga.publicUrl)) } }) { Icon(Icons.Rounded.OpenInBrowser, "Open in browser") }
+                                    }
+                                }
                             }
                         }
-                        itemsIndexed(chapters.asReversed(), key = { _, it -> it.url }) { reversed, chapter ->
+                        items(shown, key = { it.url }) { chapter ->
                             val scope = rememberCoroutineScope()
+                            val isRead = chapter.url in current.read
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
-                                onClick = { read(chapters, chapters.lastIndex - reversed) },
+                                onClick = { read(chapters, chapters.indexOf(chapter)) },
                             ) {
                                 Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         chapter.name(),
                                         Modifier.weight(1f).padding(vertical = 12.dp),
-                                        color = if (chapter.url in current.read) Color.Gray else Color.Unspecified,
+                                        color = if (isRead) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else Color.Unspecified,
                                     )
                                     val progress = Downloads.busy[chapter.url]
                                     when {
                                         progress != null -> Text(progress, style = MaterialTheme.typography.bodySmall)
-                                        Downloads.has(current, chapter) -> Text("Saved", style = MaterialTheme.typography.bodySmall)
-                                        else -> TextButton(onClick = { scope.launch { runCatching { Downloads.save(current, chapter) } } }) { Text("Save") }
+                                        Downloads.has(current, chapter) -> Tip("Saved on this PC") { Icon(Icons.Rounded.DownloadDone, "Saved", tint = MaterialTheme.colorScheme.primary) }
+                                        else -> Tip("Save for offline") { IconButton(onClick = { scope.launch { runCatching { Downloads.save(current, chapter) } } }) { Icon(Icons.Rounded.Download, "Save") } }
+                                    }
+                                    Tip(if (chapter.url in current.bookmarks) "Remove bookmark" else "Bookmark") {
+                                        IconButton(onClick = {
+                                            val now = store.get(entry)
+                                            store.put(now.copy(bookmarks = if (chapter.url in now.bookmarks) now.bookmarks - chapter.url else now.bookmarks + chapter.url))
+                                        }) {
+                                            if (chapter.url in current.bookmarks) Icon(Icons.Rounded.Bookmark, "Bookmarked", tint = MaterialTheme.colorScheme.primary)
+                                            else Icon(Icons.Rounded.BookmarkBorder, "Bookmark")
+                                        }
+                                    }
+                                    Tip(if (isRead) "Mark unread" else "Mark read") {
+                                        IconButton(onClick = {
+                                            val now = store.get(entry)
+                                            store.put(now.copy(read = if (chapter.url in now.read) now.read - chapter.url else now.read + chapter.url))
+                                        }) { Icon(if (isRead) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (isRead) "Read" else "Unread") }
+                                    }
+                                    Tip("Mark this and everything before it read") {
+                                        IconButton(onClick = {
+                                            val now = store.get(entry)
+                                            val upTo = chapters.indexOf(chapter)
+                                            store.put(now.copy(read = now.read + chapters.take(upTo + 1).map { it.url }))
+                                        }) { Icon(Icons.Rounded.VerticalAlignTop, "Mark above read") }
                                     }
                                 }
                             }
@@ -808,8 +872,13 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
         ) {
             IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text("${page.entry.title} · ${chapter.name()}", Modifier.weight(1f), maxLines = 1)
-            OutlinedButton(onClick = { goTo(page.index - 1) }, enabled = page.index > 0) { Text("Previous") }
-            OutlinedButton(onClick = { goTo(page.index + 1) }, enabled = page.index < page.chapters.lastIndex) { Text("Next") }
+            Tip("Reading mode: ${Reading.mode.label}") {
+                IconButton(onClick = { Reading.mode = Reading.mode.next() }) { Icon(Reading.mode.icon, Reading.mode.label) }
+            }
+            Tip("Narrower") { IconButton(onClick = { Reading.width = (Reading.width - 100).coerceAtLeast(400) }) { Icon(Icons.Rounded.ZoomOut, "Narrower") } }
+            Tip("Wider") { IconButton(onClick = { Reading.width = (Reading.width + 100).coerceAtMost(1600) }) { Icon(Icons.Rounded.ZoomIn, "Wider") } }
+            OutlinedButton(onClick = { goTo(page.index - 1) }, enabled = page.index > 0) { Label("Previous") }
+            OutlinedButton(onClick = { goTo(page.index + 1) }, enabled = page.index < page.chapters.lastIndex) { Label("Next") }
         }
         Load(chapter.url, block = {
             val saved = Downloads.files(page.entry, chapter)
@@ -821,8 +890,10 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 store.put(current.copy(lastChapter = chapter.url, lastReadAt = System.currentTimeMillis()))
             }
             val list = rememberLazyListState()
-            // Read once the end has been scrolled to
-            val atEnd = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == count
+            var shown by remember(chapter.url) { mutableStateOf(0) }
+            val paged = Reading.mode != ReadingMode.WEBTOON
+            // Read once the end has been reached: scrolled to, or the last page turned to
+            val atEnd = if (paged) shown >= count - 1 else list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == count
             LaunchedEffect(atEnd) {
                 if (atEnd && count > 0) {
                     delay(1_000)
@@ -841,21 +912,49 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     }
                 }
             }
-            LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
-                items(count) { n ->
-                    val source = Sources.named(page.entry.source)!!
-                    val mangaPage = pages.getOrNull(n)
-                    val url by produceState(saved?.get(n), mangaPage) {
-                        if (mangaPage != null) {
-                            value = withContext(Dispatchers.IO) {
-                                runCatching { Sources.parser(source).getPageUrl(mangaPage) }.getOrNull()
-                            }
-                        }
+            val source = Sources.named(page.entry.source)!!
+            @Composable
+            fun pictureUrl(n: Int): String? {
+                val mangaPage = pages.getOrNull(n)
+                val url by produceState(saved?.get(n), mangaPage) {
+                    if (mangaPage != null) {
+                        value = withContext(Dispatchers.IO) { runCatching { Sources.parser(source).getPageUrl(mangaPage) }.getOrNull() }
                     }
+                }
+                return url
+            }
+            if (paged && count > 0) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(chapter.url) { focus.requestFocus() }
+                val rtl = Reading.mode == ReadingMode.RIGHT_TO_LEFT
+                val step = { delta: Int -> shown = (shown + delta).coerceIn(0, count - 1) }
+                // The next picture is asked for while this one is read
+                if (shown + 1 < count) pictureUrl(shown + 1).let { }
+                Box(
+                    Modifier.fillMaxSize().focusRequester(focus).focusable().onKeyEvent {
+                        if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
+                        when (it.key) {
+                            Key.DirectionRight -> { step(if (rtl) -1 else 1); true }
+                            Key.DirectionLeft -> { step(if (rtl) 1 else -1); true }
+                            Key.Spacebar, Key.PageDown -> { step(1); true }
+                            Key.PageUp -> { step(-1); true }
+                            else -> false
+                        }
+                    },
+                ) {
+                    Picture(pictureUrl(shown), source.name, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center), ContentScale.Fit)
+                    Row(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl) 1 else -1) })
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl) -1 else 1) })
+                    }
+                    Text("${shown + 1} / $count", Modifier.align(Alignment.BottomCenter).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
+                }
+            } else LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
+                items(count) { n ->
                     Picture(
-                        url,
+                        pictureUrl(n),
                         source.name,
-                        Modifier.widthIn(max = 800.dp).fillMaxWidth().heightIn(min = 300.dp),
+                        Modifier.widthIn(max = Reading.width.dp).fillMaxWidth().heightIn(min = 300.dp),
                         ContentScale.FillWidth,
                     )
                 }
@@ -864,7 +963,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                         onClick = { goTo(page.index + 1) },
                         enabled = page.index < page.chapters.lastIndex,
                         modifier = Modifier.padding(24.dp),
-                    ) { Text("Next chapter") }
+                    ) { Label("Next chapter") }
                 }
             }
         }
@@ -876,29 +975,70 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
     val names = store.entries.filter { it.saved }.flatMap { it.categories }.distinct().sorted()
+    val sort = rememberSaved("A-Z")
+    val show = rememberSaved("All")
+    var size by remember { mutableStateOf(160f) }
+    var sortMenu by remember { mutableStateOf(false) }
     val library = store.entries.filter {
-        it.saved && it.title.contains(query, ignoreCase = true) && (category == null || category in it.categories)
-    }.sortedBy { it.title.lowercase() }
+        it.saved && it.title.contains(query, ignoreCase = true) && (category == null || category in it.categories) &&
+            when (show.value) {
+                "Started" -> it.lastReadAt > 0
+                "Not started" -> it.lastReadAt == 0L
+                "Bookmarked" -> it.bookmarks.isNotEmpty()
+                else -> true
+            }
+    }.let { list ->
+        when (sort.value) {
+            "Z-A" -> list.sortedByDescending { it.title.lowercase() }
+            "Last read" -> list.sortedByDescending { it.lastReadAt }
+            "Most read" -> list.sortedByDescending { it.read.size }
+            else -> list.sortedBy { it.title.lowercase() }
+        }
+    }
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Heading("Library")
-            Text("${library.size} titles", style = MaterialTheme.typography.bodyMedium)
+            Text(if (library.size == 1) "1 title" else "${library.size} titles", style = MaterialTheme.typography.bodyMedium)
             Box(Modifier.weight(1f))
-            OutlinedButton(onClick = { stack.add(Page.Doctor) }) { Text("Scan and fix") }
-            OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search library") })
+            Box {
+                OutlinedButton(onClick = { sortMenu = true }) { Label("Sort: ${sort.value}", Icons.Rounded.SwapVert) }
+                DropdownMenu(sortMenu, { sortMenu = false }) {
+                    listOf("A-Z", "Z-A", "Last read", "Most read").forEach { o ->
+                        DropdownMenuItem(text = { Text(o) }, onClick = { sort.value = o; sortMenu = false })
+                    }
+                }
+            }
+            Tip("Cover size") { Slider(size, { size = it }, valueRange = 110f..260f, modifier = Modifier.width(110.dp)) }
+            OutlinedButton(onClick = { stack.add(Page.Doctor) }) { Label("Scan and fix") }
+            OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search library") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, shape = RoundedCornerShape(24.dp))
         }
-        if (names.isNotEmpty()) {
-            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { FilterChip(category == null, { category = null }, { Text("All") }) }
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(listOf("All", "Started", "Not started", "Bookmarked")) { o ->
+                FilterChip(show.value == o, { show.value = o }, { Text(o) })
+            }
+            if (names.isNotEmpty()) {
+                item { FilterChip(category == null, { category = null }, { Text("All categories") }) }
                 items(names) { FilterChip(category == it, { category = if (category == it) null else it }, { Text(it) }) }
             }
         }
+        if (library.isEmpty()) {
+            Text(
+                when {
+                    store.entries.none { it.saved } -> "Nothing saved yet. Sync with the phone on Home, or save a title from Browse."
+                    else -> "No title matches. Clear the search or pick All."
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(top = 24.dp),
+            )
+        }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(160.dp),
+            columns = GridCells.Adaptive(size.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            itemsIndexed(library, key = { _, it -> it.key }) { index, it -> Cover(it, visibility, index = index) { open(it) } }
+            itemsIndexed(library, key = { _, it -> it.key }) { index, it ->
+                Cover(it, visibility, index = index, badge = it.read.size.takeIf { n -> n > 0 }?.toString()) { open(it) }
+            }
         }
     }
 }
@@ -972,7 +1112,7 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Heading("Updates")
                 Box(Modifier.weight(1f))
-                OutlinedButton(onClick = { attempt++ }) { Text("Check again") }
+                OutlinedButton(onClick = { attempt++ }) { Label("Check again") }
             }
         }
         if (found == null) item { CircularProgressIndicator() }
@@ -1001,13 +1141,13 @@ private fun TrackDialog(tracker: Tracker, entry: Entry, close: () -> Unit, bind:
     LaunchedEffect(go) { hits = runCatching { tracker.search(text) } }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = close,
-        confirmButton = { TextButton(onClick = close) { Text("Close") } },
+        confirmButton = { TextButton(onClick = close) { Label("Close") } },
         title = { Text("Track on ${tracker.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(text, { text = it }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { go++ }) { Text("Search") }
+                    OutlinedButton(onClick = { go++ }) { Label("Search") }
                 }
                 val result = hits
                 when {
@@ -1055,7 +1195,7 @@ private fun TrackerCard(tracker: Tracker) {
             Text(tracker.name, style = MaterialTheme.typography.titleLarge)
             if (tracker.signedIn) {
                 Text("Signed in: ${user ?: "checking"}")
-                OutlinedButton(onClick = { tracker.signOut() }) { Text("Sign out") }
+                OutlinedButton(onClick = { tracker.signOut() }) { Label("Sign out") }
                 Text("Open a title, press Track on ${tracker.name}, and what you read here is sent to your list.", style = MaterialTheme.typography.bodySmall)
             } else if (tracker.usesPassword) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1066,16 +1206,16 @@ private fun TrackerCard(tracker: Tracker) {
                     )
                     Button(onClick = {
                         scope.launch { message = runCatching { tracker.signIn(a, b) }.exceptionOrNull()?.message; b = "" }
-                    }) { Text("Sign in") }
+                    }) { Label("Sign in") }
                 }
             } else {
                 Text("1. Open the sign-in page and allow access. 2. The browser then shows an error page: copy its whole address and paste it below.", style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(tracker.authUrl()!!)) } }) { Text("Open ${tracker.name} sign-in") }
+                OutlinedButton(onClick = { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(tracker.authUrl()!!)) } }) { Label("Open ${tracker.name} sign-in") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(a, { a = it }, singleLine = true, placeholder = { Text("Pasted address") }, modifier = Modifier.width(520.dp))
                     Button(onClick = {
                         scope.launch { message = runCatching { tracker.signIn(a) }.exceptionOrNull()?.message; a = "" }
-                    }) { Text("Sign in") }
+                    }) { Label("Sign in") }
                 }
             }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -1094,7 +1234,7 @@ private fun SharedTransitionScope.ExplorePage(store: Store, visibility: Animated
             Text("Picked from the genres in your library", style = MaterialTheme.typography.bodyMedium)
             Box(Modifier.weight(1f))
             OutlinedTextField(hide.value, { hide.value = it }, singleLine = true, placeholder = { Text("Hide genres: a, b") })
-            OutlinedButton(onClick = { again++ }) { Text("Refresh") }
+            OutlinedButton(onClick = { again++ }) { Label("Refresh") }
         }
         if (library.isEmpty()) Text("Sync your library from the phone first (Home, Sync with phone).")
         Load(library.size, again, block = {
@@ -1130,7 +1270,7 @@ private fun DoctorPage(store: Store, stack: MutableList<Page>) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Heading("Scan and fix")
                     Box(Modifier.weight(1f))
-                    OutlinedButton(onClick = { stack.add(Page.Log) }) { Text("Log of fixes and tracking") }
+                    OutlinedButton(onClick = { stack.add(Page.Log) }) { Label("Log of fixes and tracking") }
                 }
                 Text("Finds titles whose source no longer works or whose cover is gone, and offers a source with the same title and as many chapters or more. Nothing changes until you approve it.", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1222,9 +1362,9 @@ private fun UpdateCard(exit: () -> Unit = { kotlin.system.exitProcess(0) }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(Updater.beta, { Updater.chooseBeta(true) }, { Text("Beta") })
                 FilterChip(!Updater.beta, { Updater.chooseBeta(false) }, { Text("Stable") })
-                OutlinedButton(enabled = !Updater.busy, onClick = { scope.launch { Updater.check() } }) { Text("Check for updates") }
+                OutlinedButton(enabled = !Updater.busy, onClick = { scope.launch { Updater.check() } }) { Label("Check for updates") }
                 Updater.available?.let { r ->
-                    Button(enabled = !Updater.busy, onClick = { scope.launch { Updater.install(r, exit) } }) { Text("Update to ${r.tag}") }
+                    Button(enabled = !Updater.busy, onClick = { scope.launch { Updater.install(r, exit) } }) { Label("Update to ${r.tag}") }
                 }
             }
             if (Updater.status.isNotEmpty()) Text(Updater.status, style = MaterialTheme.typography.bodySmall)
@@ -1240,7 +1380,7 @@ private fun LogPage() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Heading("Log of fixes and tracking")
                 Box(Modifier.weight(1f))
-                if (Log.entries.isNotEmpty()) OutlinedButton(onClick = { Log.clear() }) { Text("Clear") }
+                if (Log.entries.isNotEmpty()) OutlinedButton(onClick = { Log.clear() }) { Label("Clear") }
             }
         }
         if (Log.entries.isEmpty()) item { Text("Nothing yet. Fixed covers, moves to other sources and tracking are listed here.") }
@@ -1282,10 +1422,10 @@ private fun EntryDoctor(store: Store, entry: Entry) {
             }
             busy = false
         }
-    }) { Text("Scan and fix this title") }
+    }) { Label("Scan and fix this title") }
     text?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     proposal?.let { p ->
-        Button(modifier = Modifier.fillMaxWidth(), onClick = { p.apply(store); proposal = null; text = "Fixed." }) { Text("Apply") }
+        Button(modifier = Modifier.fillMaxWidth(), onClick = { p.apply(store); proposal = null; text = "Fixed." }) { Label("Apply") }
     }
 }
 

@@ -56,3 +56,36 @@ suspend fun suggestions(library: List<Entry>, excluded: Set<String>): List<Entry
     rank(found, taste, library.mapTo(HashSet()) { it.title })
         .filterNot { e -> found.first { it.first.key == e.key }.second.any { key(it) in excluded } }
 }
+
+/** What Home shows: remembered while the library stays the same, so a visit costs no new requests. */
+object Picks {
+    private var libraryKey: Int? = null
+    private var pool: List<Entry> = emptyList()
+    private var popular: List<Entry> = emptyList()
+
+    suspend fun recommended(library: List<Entry>): List<Entry> {
+        val k = library.map { it.key }.hashCode()
+        if (k != libraryKey) {
+            pool = suggestions(library, emptySet())
+            popular = emptyList()
+            libraryKey = k
+        }
+        return pool
+    }
+
+    /** What is popular on the library's main source (or MangaDex), minus what is owned. */
+    suspend fun trending(library: List<Entry>): List<Entry> {
+        if (popular.isNotEmpty()) return popular
+        val source = library.groupingBy { it.source }.eachCount().maxByOrNull { it.value }?.key?.let(Sources::named)
+            ?: Sources.named("MANGADEX") ?: return emptyList()
+        val owned = library.mapTo(HashSet()) { key(it.title) }
+        popular = runCatching {
+            withTimeoutOrNull(30_000) {
+                val parser = Sources.parser(source)
+                val order = SortOrder.POPULARITY.takeIf { it in parser.availableSortOrders } ?: parser.availableSortOrders.first()
+                parser.getList(0, order, MangaListFilter.EMPTY).map { it.toEntry() }.filter { key(it.title) !in owned }.take(20)
+            }.orEmpty()
+        }.getOrDefault(emptyList())
+        return popular
+    }
+}

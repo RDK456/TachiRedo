@@ -309,7 +309,7 @@
     <string name="tachiredo_suggestions_notify">A suggestion notification each day</string>
     <string name="tachiredo_suggestion_today">Read next?</string>
     <string name="tachiredo_drive_once">Once per phone. Phones on the same Google account then stay in step by themselves.</string>
-    <string name="tachiredo_tools">Library tools</string>
+    <string name="tachiredo_tools">Scan, fix and track library</string>
     <string name="tachiredo_scanning">Scanning library</string>
     <string name="tachiredo_finding">Finding fixes</string>
     <string name="tachiredo_fixing">Applying fixes</string>

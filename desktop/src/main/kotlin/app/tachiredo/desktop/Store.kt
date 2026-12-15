@@ -36,6 +36,9 @@ data class Entry(
     val moved: Boolean = false,
     /** Tracker name to the id of this title there, for the ones set up on this PC. */
     val tracked: Map<String, Long> = emptyMap(),
+    /** Chapter addresses starred here, and a note of the reader's own. Kept on this PC only. */
+    val bookmarks: Set<String> = emptySet(),
+    val notes: String = "",
 ) {
     val key get() = "$source|$url"
 }

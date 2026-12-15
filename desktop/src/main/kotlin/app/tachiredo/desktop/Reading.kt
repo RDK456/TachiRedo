@@ -1,0 +1,41 @@
+package app.tachiredo.desktop
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.ViewDay
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import java.io.File
+
+enum class ReadingMode(val label: String, val icon: ImageVector) {
+    WEBTOON("Vertical scroll", Icons.Rounded.ViewDay),
+    LEFT_TO_RIGHT("Pages, left to right", Icons.Rounded.AutoStories),
+    RIGHT_TO_LEFT("Pages, right to left", Icons.AutoMirrored.Rounded.MenuBook),
+    ;
+
+    fun next() = entries[(ordinal + 1) % entries.size]
+}
+
+/** How the reader shows a chapter; kept between runs in a small file. */
+object Reading {
+    private val file get() = File(Store.dataDir(), "reader.txt")
+    private fun load(): List<String> = runCatching { file.readText().lines() }.getOrDefault(emptyList())
+
+    private fun save() = runCatching {
+        file.parentFile.mkdirs()
+        file.writeText("${mode.name}\n$width")
+    }
+
+    private var modeState by mutableStateOf(load().getOrNull(0)?.let { n -> ReadingMode.entries.firstOrNull { it.name == n } } ?: ReadingMode.WEBTOON)
+    private var widthState by mutableStateOf(load().getOrNull(1)?.toIntOrNull()?.coerceIn(400, 1600) ?: 800)
+
+    var mode: ReadingMode
+        get() = modeState
+        set(value) { modeState = value; save() }
+    var width: Int
+        get() = widthState
+        set(value) { widthState = value; save() }
+}

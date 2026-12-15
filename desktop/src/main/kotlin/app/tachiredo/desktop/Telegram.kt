@@ -26,7 +26,7 @@ object Telegram {
     private val client = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
     var token: String
-        get() = runCatching { tokenFile.readText().trim() }.getOrDefault("")
+        get() = runCatching { tokenFile.readText().trim().trim('"').removePrefix("bot") }.getOrDefault("")
         set(value) {
             tokenFile.parentFile.mkdirs()
             tokenFile.writeText(value.trim())
