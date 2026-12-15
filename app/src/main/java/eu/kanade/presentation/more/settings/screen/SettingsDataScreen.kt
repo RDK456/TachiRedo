@@ -583,6 +583,7 @@ object SettingsDataScreen : SearchableSettings {
                             SyncManager.SyncService.SYNCYOMI.value to stringResource(SYMR.strings.syncyomi),
                             SyncManager.SyncService.GOOGLE_DRIVE.value to stringResource(KMR.strings.tachiredo_sync_file_title),
                             SyncManager.SyncService.TELEGRAM.value to stringResource(KMR.strings.tachiredo_telegram),
+                            SyncManager.SyncService.DRIVE.value to stringResource(KMR.strings.tachiredo_google_drive),
                             // KMK -->
                             SyncManager.SyncService.WEB_DAV.value to stringResource(KMR.strings.web_dav),
                             // KMK <--
@@ -627,6 +628,7 @@ object SettingsDataScreen : SearchableSettings {
             SyncManager.SyncService.NONE -> emptyList()
             SyncManager.SyncService.SYNCYOMI -> getSelfHostPreferences(syncPreferences)
             SyncManager.SyncService.GOOGLE_DRIVE -> getGoogleDrivePreferences(syncPreferences)
+            SyncManager.SyncService.DRIVE -> getDriveAccountPreferences()
             SyncManager.SyncService.TELEGRAM -> listOf(
                 Preference.PreferenceItem.EditTextPreference(
                     preference = syncPreferences.telegramToken,
@@ -709,6 +711,39 @@ object SettingsDataScreen : SearchableSettings {
                 subtitle = stringResource(KMR.strings.tachiredo_sync_file_old_how),
                 onClick = { oldFile.launch(arrayOf("*/*")) },
             ),
+        )
+    }
+
+    /** Komikku's Google Drive sync: your own Google key, one sign-in, one file in the hidden app-data folder. */
+    @Composable
+    private fun getDriveAccountPreferences(): List<Preference> {
+        val context = LocalContext.current
+        val googleDriveSync = remember { GoogleDriveService(context) }
+        val pickKey = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            val kept = runCatching {
+                context.contentResolver.openInputStream(uri)!!.use { GoogleDriveService.importKey(context, it) }
+            }.getOrDefault(false)
+            context.toast(
+                if (kept) KMR.strings.tachiredo_drive_key_loaded else KMR.strings.tachiredo_drive_key_wrong,
+                Toast.LENGTH_LONG,
+            )
+        }
+        return listOf(
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(KMR.strings.tachiredo_drive_key),
+                subtitle = stringResource(KMR.strings.tachiredo_drive_key_how),
+                onClick = { pickKey.launch(arrayOf("*/*")) },
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(SYMR.strings.pref_google_drive_sign_in),
+                subtitle = stringResource(KMR.strings.tachiredo_drive_once),
+                onClick = {
+                    runCatching { context.startActivity(googleDriveSync.getSignInIntent()) }
+                        .onFailure { context.toast(KMR.strings.tachiredo_drive_not_set_up, Toast.LENGTH_LONG) }
+                },
+            ),
+            getGoogleDrivePurge(),
         )
     }
 

@@ -112,6 +112,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
         when (section) {
             SettingsSection.APPEARANCE -> {
                 item { Group("Theme") { AppearanceCard() } }
+                item { Group("Size and background") { LookCard() } }
                 item { Group("Window") { DisplayCard() } }
             }
             SettingsSection.LIBRARY -> {
@@ -119,6 +120,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
                 item { Group("Statistics") { StatsCard(store) } }
             }
             SettingsSection.READER -> {
+                item { Group("Page") { ReaderOptionsCard() } }
                 item {
                     Group("Reading mode") {
                         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -158,7 +160,8 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
                 item { Group("Backup") { BackupCard(store) } }
                 item {
                     Group("Sync") {
-                        TelegramCard()
+                        SyncChoiceCard()
+                        if (Drive.service == "drive") DriveCard() else TelegramCard()
                         Text("Phone sync file: ${store.syncFile?.path ?: "not chosen yet (Home, Sync with phone)"}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -169,6 +172,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
                 item { Group("Privacy") { PrivacyCard() } }
             }
             SettingsSection.ADVANCED -> {
+                item { Group("This app") { AdvancedOptionsCard() } }
                 item {
                     Group("Library tools") {
                         Pref(Icons.Rounded.Sync, "Scan, fix and track library", "Find titles that no longer load and move them") { go(Page.Doctor) }

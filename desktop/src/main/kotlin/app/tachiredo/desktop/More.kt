@@ -328,7 +328,7 @@ internal object AutoSync {
     /** One sync, never two at once. */
     suspend fun now(store: Store, pull: Boolean = true, push: Boolean = true): String = lock.withLock {
         status = "Syncing…"
-        val result = withContext(Dispatchers.IO) { syncWithTelegram(store, pull, push) }
+        val result = withContext(Dispatchers.IO) { syncRemote(store, pull, push) }
         status = "$result (${java.time.LocalTime.now().withNano(0)})"
         result
     }
@@ -336,7 +336,7 @@ internal object AutoSync {
     suspend fun run(store: Store) {
         delay(5_000)
         while (true) {
-            if (enabled && Telegram.signedIn) runCatching { now(store) }
+            if (enabled && (if (Drive.service == "drive") Drive.signedIn else Telegram.signedIn)) runCatching { now(store) }
             val kicked = withTimeoutOrNull(90_000) { kicks.receive(); true } == true
             if (kicked) delay(8_000)
         }

@@ -182,6 +182,22 @@ class StoreTest {
     }
 
     @Test
+    fun `drive takes a desktop key only, reads the sign-in address and remembers the chosen service`() {
+        val dir = java.nio.file.Files.createTempDirectory("drive").toFile()
+        System.setProperty("tachiredo.drive", dir.path)
+        fun file(text: String) = java.io.File.createTempFile("key", ".json").also { it.writeText(text) }
+        assertEquals(false, Drive.importKey(file("""{"web":{"client_id":"a","client_secret":"b"}}""")))
+        assertEquals(false, Drive.hasKey)
+        assertEquals(true, Drive.importKey(file("""{"installed":{"client_id":"a","client_secret":"b"}}""")))
+        assertEquals(true, Drive.hasKey)
+        assertEquals(mapOf("code" to "x y", "state" to "s"), Drive.parse("/?code=x%20y&state=s"))
+        assertEquals("telegram", Drive.service)
+        Drive.service = "drive"
+        assertEquals("drive", Drive.service)
+        System.clearProperty("tachiredo.drive")
+    }
+
+    @Test
     fun `the engine's zip loses its top folder and refuses a path that leaves the target, and index_pb means the json index`() {
         val dir = java.nio.file.Files.createTempDirectory("engine").toFile()
         fun zip(vararg names: String) = java.io.File.createTempFile("eng", ".zip").also { f ->

@@ -103,7 +103,7 @@ class SyncPreferences(
     fun getSyncTriggerOptions(): SyncTriggerOptions {
         // Once, for those who use Telegram: the phone looks at the latest file when the app opens or resumes and after a chapter is read, so no tap is needed
         val migrated = preferenceStore.getBoolean(Preference.appStateKey("sync_triggers_telegram_v1"), false)
-        if (!migrated.get() && syncService.get() == SyncManager.SyncService.TELEGRAM.value) {
+        if (!migrated.get() && syncService.get().let { it == SyncManager.SyncService.TELEGRAM.value || it == SyncManager.SyncService.DRIVE.value }) {
             preferenceStore.getBoolean("sync_on_chapter_read", true).set(true)
             preferenceStore.getBoolean("sync_on_app_start", true).set(true)
             preferenceStore.getBoolean("sync_on_app_resume", true).set(true)

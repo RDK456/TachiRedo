@@ -54,6 +54,8 @@ internal object Accent {
     fun scheme(): androidx.compose.material3.ColorScheme {
         val c = choices.getValue(name)
         return colors.copy(
+            background = if (Options.amoled) Color.Black else colors.background,
+            surface = if (Options.amoled) Color.Black else colors.surface,
             primary = c,
             primaryContainer = androidx.compose.ui.graphics.lerp(Color(0xFF0C0B10), c, 0.22f),
             onPrimaryContainer = androidx.compose.ui.graphics.lerp(c, Color.White, 0.35f),

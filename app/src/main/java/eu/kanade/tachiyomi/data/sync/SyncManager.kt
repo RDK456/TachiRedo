@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
 import eu.kanade.tachiyomi.data.sync.service.FileSyncService
+import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
 import eu.kanade.tachiyomi.data.sync.service.SyncData
 import eu.kanade.tachiyomi.data.sync.service.SyncYomiSyncService
 import eu.kanade.tachiyomi.data.sync.service.TelegramSyncService
@@ -65,6 +66,8 @@ class SyncManager(
         WEB_DAV(3),
         // KMK <--
         TELEGRAM(4),
+        // The Google account sign-in, as Komikku has it; GOOGLE_DRIVE above stays the sync file
+        DRIVE(5),
         ;
 
         companion object {
@@ -87,7 +90,7 @@ class SyncManager(
 
         val syncOptions = syncPreferences.getSyncSettings()
         // Telegram is for reading the library elsewhere (the PC), so it carries every favourite, not only the ones with a timestamp
-        val databaseManga = getAllMangaThatNeedsSync(everyFavorite = syncPreferences.syncService.get() == SyncService.TELEGRAM.value)
+        val databaseManga = getAllMangaThatNeedsSync(everyFavorite = syncPreferences.syncService.get().let { it == SyncService.TELEGRAM.value || it == SyncService.DRIVE.value })
 
         val backupOptions = BackupOptions(
             libraryEntries = syncOptions.libraryEntries,
@@ -150,6 +153,8 @@ class SyncManager(
             }
 
             SyncService.TELEGRAM -> TelegramSyncService(context, json, syncPreferences, notifier)
+
+            SyncService.DRIVE -> GoogleDriveSyncService(context, json, syncPreferences)
 
             // KMK -->
             SyncService.WEB_DAV -> {

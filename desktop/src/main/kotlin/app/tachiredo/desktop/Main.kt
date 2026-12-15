@@ -263,12 +263,15 @@ fun main(args: Array<String>) {
                     windowState.placement = WindowPlacement.Fullscreen
                 }
             }
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * Options.scale, density.fontScale)) {
             MaterialTheme(colorScheme = Accent.scheme(), typography = typography) {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalCompact provides (maxWidth < 1180.dp), LocalPortrait provides (maxHeight > maxWidth)) {
                         Surface(Modifier.fillMaxSize()) { if (Lock.open) App(store, stack, ::back) { toggleFullscreen() } else LockScreen() }
                     }
                 }
+            }
             }
         }
     }
@@ -988,7 +991,7 @@ private fun MangaChapter.name() = title?.takeIf { it.isNotBlank() } ?: "Chapter 
 @Composable
 private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: (Int) -> Unit) {
     val chapter = page.chapters[page.index]
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize().background(Options.readerBackground)) {
         Row(
             Modifier.fillMaxWidth().padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1096,7 +1099,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                         Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl) 1 else -1) })
                         Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl) -1 else 1) })
                     }
-                    Text("${shown + 1} / $count", Modifier.align(Alignment.BottomCenter).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
+                    if (Options.pageCount) Text("${shown + 1} / $count", Modifier.align(Alignment.BottomCenter).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
                 }
             } else LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                 items(count) { n ->

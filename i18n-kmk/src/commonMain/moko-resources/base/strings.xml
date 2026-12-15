@@ -292,6 +292,7 @@
     <string name="tachiredo_layout_grid">Feed view</string>
     <string name="tachiredo_layout_list">Feed list</string>
     <string name="tachiredo_sync_file_title">Sync file</string>
+    <string name="tachiredo_google_drive">Google Drive</string>
     <string name="tachiredo_telegram">Telegram</string>
     <string name="tachiredo_telegram_token">Telegram bot token</string>
     <string name="tachiredo_telegram_how">Make a bot with @BotFather in Telegram, paste its token here, then send /start to your bot. The same token on the PC app keeps both in step.</string>
