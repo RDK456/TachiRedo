@@ -43,7 +43,8 @@ object Telegram {
         client.newCall(request).execute().use { response ->
             val reply = Json.parseToJsonElement(response.body.string()).jsonObject
             check(reply["ok"]?.jsonPrimitive?.contentOrNull == "true") {
-                reply["description"]?.jsonPrimitive?.contentOrNull ?: "Telegram refused ($method)"
+                (reply["description"]?.jsonPrimitive?.contentOrNull ?: "Telegram refused ($method)") +
+                    if (method == "getFile") " (bots can download 20 MB at most: update the phone app, sync there once so the file is sent compressed, then sync here)" else ""
             }
             return reply
         }

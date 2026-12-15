@@ -1533,6 +1533,25 @@ private fun EntryDoctor(store: Store, entry: Entry) {
             busy = false
         }
     }) { Label("Scan and fix this title") }
+    var options by remember { mutableStateOf<List<Pair<org.koitharu.kotatsu.parsers.model.Manga, Int>>?>(null) }
+    OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+        busy = true
+        text = "Asking the other sources"
+        scope.launch {
+            options = Doctor.alternatives(entry, Doctor.targetsFor(store.entries.filter { it.saved }))
+            text = if (options.isNullOrEmpty()) "No other source has this title." else "Pick where to move it to."
+            busy = false
+        }
+    }) { Label("Move to another source", Icons.Rounded.SwapVert) }
+    options?.forEach { (found, chapters) ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(found.source.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("${found.title} · $chapters chapters", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            }
+            Button(onClick = { Doctor.migrate(store, entry, found); options = null; text = "Moved to ${found.source.name}. Go back and open it from the Library." }) { Label("Move") }
+        }
+    }
     text?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     proposal?.let { p ->
         Button(modifier = Modifier.fillMaxWidth(), onClick = { p.apply(store); proposal = null; text = "Fixed." }) { Label("Apply") }

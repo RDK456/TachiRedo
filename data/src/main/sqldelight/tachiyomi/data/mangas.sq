@@ -108,6 +108,11 @@ SELECT *
 FROM mangas
 WHERE favorite_modified_at IS NOT NULL;
 
+getMangasForFullSync:
+SELECT *
+FROM mangas
+WHERE favorite = 1 OR favorite_modified_at IS NOT NULL;
+
 getSourceIdWithFavoriteCount:
 SELECT
 source,

@@ -86,7 +86,8 @@ class SyncManager(
         }
 
         val syncOptions = syncPreferences.getSyncSettings()
-        val databaseManga = getAllMangaThatNeedsSync()
+        // Telegram is for reading the library elsewhere (the PC), so it carries every favourite, not only the ones with a timestamp
+        val databaseManga = getAllMangaThatNeedsSync(everyFavorite = syncPreferences.syncService.get() == SyncService.TELEGRAM.value)
 
         val backupOptions = BackupOptions(
             libraryEntries = syncOptions.libraryEntries,
@@ -305,8 +306,10 @@ class SyncManager(
         return handler.awaitList { mangasQueries.getAllManga(::mapManga) }
     }
 
-    private suspend fun getAllMangaThatNeedsSync(): List<Manga> {
-        return handler.awaitList { mangasQueries.getMangasWithFavoriteTimestamp(::mapManga) }
+    private suspend fun getAllMangaThatNeedsSync(everyFavorite: Boolean = false): List<Manga> {
+        return handler.awaitList {
+            if (everyFavorite) mangasQueries.getMangasForFullSync(::mapManga) else mangasQueries.getMangasWithFavoriteTimestamp(::mapManga)
+        }
     }
 
     private suspend fun isMangaDifferent(localManga: Manga, remoteManga: BackupManga): Boolean {

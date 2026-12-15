@@ -203,6 +203,17 @@ object Doctor {
         }
     }
 
+    /** Every source in [targets] that has this title, with its chapter count, for the user to pick one to move to. */
+    suspend fun alternatives(entry: Entry, targets: List<String>): List<Pair<org.koitharu.kotatsu.parsers.model.Manga, Int>> =
+        search(Replacement.names(entry.title, entry.tracks.map { it.title }), targets.filter { it != entry.source })
+            .map { it to reach(it).chapters }
+
+    /** The manual move: same as the automatic one, to the title the user chose. */
+    fun migrate(store: Store, entry: Entry, target: org.koitharu.kotatsu.parsers.model.Manga) {
+        move(store, entry, target)
+        Log.add("Moved", entry.title, "to ${target.source.name} as \"${target.title}\", chosen by hand")
+    }
+
     /** The new title takes over what the old one had: chapters read (matched by whole number), categories, trackers. */
     private fun move(store: Store, entry: Entry, target: org.koitharu.kotatsu.parsers.model.Manga) {
         val old = store.get(entry)

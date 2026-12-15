@@ -55,9 +55,9 @@ class TelegramSyncService(
             val merged = if (remote == null || remote.isEmpty()) {
                 syncData
             } else {
-                mergeSyncData(syncData, SyncData(backup = protoBuf.decodeFromByteArray(Backup.serializer(), remote)))
+                mergeSyncData(syncData, SyncData(backup = protoBuf.decodeFromByteArray(Backup.serializer(), unzip(remote))))
             }
-            merged.backup?.let { push(chat, protoBuf.encodeToByteArray(Backup.serializer(), it), oldMessage) }
+            merged.backup?.let { push(chat, zip(protoBuf.encodeToByteArray(Backup.serializer(), it)), oldMessage) }
             merged.backup
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -67,6 +67,16 @@ class TelegramSyncService(
         }
     }
 
+    /** Telegram lets a bot download 20 MB at most, so the file is sent compressed (a big library is far over that plain). */
+    private fun zip(bytes: ByteArray) = java.io.ByteArrayOutputStream().also { out -> java.util.zip.GZIPOutputStream(out).use { it.write(bytes) } }.toByteArray()
+
+    private fun unzip(bytes: ByteArray) =
+        if (bytes.size > 1 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
+            java.util.zip.GZIPInputStream(bytes.inputStream()).readBytes()
+        } else {
+            bytes
+        }
+
     private fun call(method: String, body: okhttp3.RequestBody): JsonObject {
         val request = Request.Builder().url("https://api.telegram.org/bot$token/$method").post(body).build()
         client.newCall(request).execute().use { response ->
@@ -74,7 +84,12 @@ class TelegramSyncService(
             if (reply["ok"]?.jsonPrimitive?.contentOrNull != "true") {
                 throw IllegalStateException(
                     (reply["description"]?.jsonPrimitive?.contentOrNull ?: "Telegram refused ($method)") +
-                        if (reply["error_code"]?.jsonPrimitive?.contentOrNull == "401") " (the bot token is wrong: copy it again from @BotFather)" else "",
+                        if (method == "getFile") {
+                            " (bots can download 20 MB at most; sync again on the phone with this version, which sends it compressed)"
+                        } else {
+                            "" +
+                                if (reply["error_code"]?.jsonPrimitive?.contentOrNull == "401") " (the bot token is wrong: copy it again from @BotFather)" else ""
+                        },
                 )
             }
             return reply
@@ -114,7 +129,7 @@ class TelegramSyncService(
     private fun push(chat: String, bytes: ByteArray, oldMessage: Long?) {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("chat_id", chat)
-            .addFormDataPart("document", "tachiredo-sync.proto", bytes.toRequestBody("application/octet-stream".toMediaType()))
+            .addFormDataPart("document", "tachiredo-sync.proto.gz", bytes.toRequestBody("application/octet-stream".toMediaType()))
             .build()
         val sent = call("sendDocument", body).getValue("result").jsonObject.getValue("message_id").jsonPrimitive.content
         call("pinChatMessage", form("chat_id" to chat, "message_id" to sent, "disable_notification" to "true"))
