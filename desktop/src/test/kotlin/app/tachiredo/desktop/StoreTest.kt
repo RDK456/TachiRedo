@@ -79,4 +79,17 @@ class StoreTest {
         // A second run finds nothing left to do
         assertEquals(0, writeBack(out, entries, { if (it == "ONE") 1L else null }, 2_000).second)
     }
+
+    @Test
+    fun `import reads category names and tracker entries`() {
+        val bytes = ProtoBuf.encodeToByteArray(
+            SyncBackup(
+                listOf(SyncManga(1, "/a", "A", categories = listOf(2L), tracking = listOf(SyncTrack(2, "u", "A", 12f, 40, 8f, 1)))),
+                listOf(SyncCategory("Favourites", 2)),
+            ),
+        )
+        val e = importBackup(bytes, emptyList()) { "ONE" }.first.single()
+        assertEquals(setOf("Favourites"), e.categories)
+        assertEquals(listOf("AniList", "Reading", 12f), e.tracks.map { listOf(it.tracker, it.status, it.progress) }.single())
+    }
 }

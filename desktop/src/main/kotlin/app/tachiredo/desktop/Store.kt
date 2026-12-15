@@ -28,9 +28,29 @@ data class Entry(
     val read: Set<String> = emptySet(),
     val lastChapter: String? = null,
     val lastReadAt: Long = 0,
+    /** From the phone's file: its category names and tracker entries. Shown here, changed on the phone. */
+    val categories: Set<String> = emptySet(),
+    val tracks: List<Track> = emptyList(),
 ) {
     val key get() = "$source|$url"
 }
+
+@Serializable
+data class Track(
+    val tracker: String,
+    val title: String,
+    val progress: Float,
+    val total: Int,
+    val score: Float,
+    val status: String,
+    val url: String,
+)
+
+private val trackers = mapOf(
+    1 to "MyAnimeList", 2 to "AniList", 3 to "Kitsu", 4 to "Shikimori", 5 to "Bangumi", 7 to "MangaUpdates",
+    60 to "MangaDex", 101 to "ComicK", 102 to "MangaBaka", 103 to "Hardcover",
+)
+private val statuses = mapOf(1 to "Reading", 2 to "Completed", 3 to "On hold", 4 to "Dropped", 5 to "Plan to read", 6 to "Rereading")
 
 fun Manga.toEntry() = Entry(source.name, url, title, coverUrl, publicUrl)
 
@@ -52,7 +72,24 @@ fun inReadingOrder(chapters: List<MangaChapter>): List<Pair<String?, List<MangaC
 // region the phone's sync file: only the parts read here, the rest is skipped over and never written back
 
 @Serializable
-data class SyncBackup(@ProtoNumber(1) val manga: List<SyncManga> = emptyList())
+data class SyncBackup(
+    @ProtoNumber(1) val manga: List<SyncManga> = emptyList(),
+    @ProtoNumber(2) val categories: List<SyncCategory> = emptyList(),
+)
+
+@Serializable
+data class SyncCategory(@ProtoNumber(1) val name: String = "", @ProtoNumber(2) val order: Long = 0)
+
+@Serializable
+data class SyncTrack(
+    @ProtoNumber(1) val syncId: Int = 0,
+    @ProtoNumber(4) val url: String = "",
+    @ProtoNumber(5) val title: String = "",
+    @ProtoNumber(6) val progress: Float = 0f,
+    @ProtoNumber(7) val total: Int = 0,
+    @ProtoNumber(8) val score: Float = 0f,
+    @ProtoNumber(9) val status: Int = 0,
+)
 
 @Serializable
 data class SyncManga(
@@ -61,6 +98,8 @@ data class SyncManga(
     @ProtoNumber(3) val title: String = "",
     @ProtoNumber(9) val cover: String? = null,
     @ProtoNumber(16) val chapters: List<SyncChapter> = emptyList(),
+    @ProtoNumber(17) val categories: List<Long> = emptyList(),
+    @ProtoNumber(18) val tracking: List<SyncTrack> = emptyList(),
     @ProtoNumber(100) val favorite: Boolean = true,
 )
 
@@ -84,6 +123,7 @@ fun importBackup(
     val backup = ProtoBuf.decodeFromByteArray<SyncBackup>(plain)
     val all = entries.associateByTo(LinkedHashMap()) { it.key }
     var skipped = 0
+    val categoryNames = backup.categories.associate { it.order to it.name }
     backup.manga.filter { it.favorite }.forEach { manga ->
         val source = sourceName(manga.source)
         if (source == null) {
@@ -97,6 +137,10 @@ fun importBackup(
             cover = known.cover ?: manga.cover,
             // Read anywhere is read
             read = known.read + manga.chapters.filter { it.read }.map { it.url },
+            categories = manga.categories.mapNotNull { categoryNames[it] }.toSet(),
+            tracks = manga.tracking.map {
+                Track(trackers[it.syncId] ?: "Tracker ${it.syncId}", it.title, it.progress, it.total, it.score, statuses[it.status] ?: "", it.url)
+            },
         )
     }
     return all.values.toList() to skipped

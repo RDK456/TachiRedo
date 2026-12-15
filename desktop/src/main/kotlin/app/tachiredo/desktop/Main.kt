@@ -18,6 +18,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Notifications
@@ -183,6 +185,9 @@ private fun check(name: String) = runBlocking {
         .header(SOURCE_HEADER, source.name)
         .build()
     Sources.httpClient.newCall(request).execute().use { println("first page: ${it.code}, ${it.body.bytes().size} bytes") }
+    val entry = manga.toEntry()
+    Downloads.save(entry, chapters.first())
+    println("saved: ${Downloads.files(entry, chapters.first())?.size} pictures")
 }
 
 @Composable
@@ -636,6 +641,17 @@ private fun SharedTransitionScope.DetailsPage(
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(manga.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                                 Text(manga.authors.joinToString(), color = MaterialTheme.colorScheme.primary)
+                                current.tracks.forEach {
+                                    Text(
+                                        "${it.tracker}: ${it.status} · chapter ${it.progress.toInt()}" +
+                                            (if (it.total > 0) " of ${it.total}" else "") +
+                                            (if (it.score > 0) " · score ${it.score}" else ""),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                if (current.categories.isNotEmpty()) {
+                                    Text(current.categories.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                                }
                                 Text(
                                     manga.description.orEmpty().replace(Regex("<[^>]+>"), " ").trim(),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -647,6 +663,10 @@ private fun SharedTransitionScope.DetailsPage(
                                         Text(if (current.read.isEmpty()) "Start reading" else "Continue")
                                     }
                                 }
+                                val scope = rememberCoroutineScope()
+                                OutlinedButton(onClick = {
+                                    scope.launch { chapters.filter { it.url !in current.read }.forEach { runCatching { Downloads.save(current, it) } } }
+                                }) { Text("Download unread") }
                                 if (branches.size > 1) {
                                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         itemsIndexed(branches) { index, it ->
@@ -658,17 +678,26 @@ private fun SharedTransitionScope.DetailsPage(
                             }
                         }
                         itemsIndexed(chapters.asReversed(), key = { _, it -> it.url }) { reversed, chapter ->
+                            val scope = rememberCoroutineScope()
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                                 onClick = { read(chapters, chapters.lastIndex - reversed) },
                             ) {
-                                Text(
-                                    chapter.name(),
-                                    Modifier.padding(12.dp),
-                                    color = if (chapter.url in current.read) Color.Gray else Color.Unspecified,
-                                )
+                                Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        chapter.name(),
+                                        Modifier.weight(1f).padding(vertical = 12.dp),
+                                        color = if (chapter.url in current.read) Color.Gray else Color.Unspecified,
+                                    )
+                                    val progress = Downloads.busy[chapter.url]
+                                    when {
+                                        progress != null -> Text(progress, style = MaterialTheme.typography.bodySmall)
+                                        Downloads.has(current, chapter) -> Text("Saved", style = MaterialTheme.typography.bodySmall)
+                                        else -> TextButton(onClick = { scope.launch { runCatching { Downloads.save(current, chapter) } } }) { Text("Save") }
+                                    }
+                                }
                             }
                         }
                     }
@@ -696,28 +725,33 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
             OutlinedButton(onClick = { goTo(page.index + 1) }, enabled = page.index < page.chapters.lastIndex) { Text("Next") }
         }
         Load(chapter.url, block = {
-            Sources.parser(Sources.named(page.entry.source)!!).getPages(chapter)
-        }) { pages ->
+            val saved = Downloads.files(page.entry, chapter)
+            saved to if (saved != null) emptyList() else Sources.parser(Sources.named(page.entry.source)!!).getPages(chapter)
+        }) { (saved, pages) ->
+            val count = saved?.size ?: pages.size
             LaunchedEffect(chapter.url) {
                 val current = store.get(page.entry)
                 store.put(current.copy(lastChapter = chapter.url, lastReadAt = System.currentTimeMillis()))
             }
             val list = rememberLazyListState()
             // Read once the end has been scrolled to
-            val atEnd = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == pages.size
+            val atEnd = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == count
             LaunchedEffect(atEnd) {
-                if (atEnd && pages.isNotEmpty()) {
+                if (atEnd && count > 0) {
                     delay(1_000)
                     val current = store.get(page.entry)
                     store.put(current.copy(read = current.read + chapter.url))
                 }
             }
             LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
-                items(pages) { mangaPage ->
+                items(count) { n ->
                     val source = Sources.named(page.entry.source)!!
-                    val url by produceState<String?>(null, mangaPage) {
-                        value = withContext(Dispatchers.IO) {
-                            runCatching { Sources.parser(source).getPageUrl(mangaPage) }.getOrNull()
+                    val mangaPage = pages.getOrNull(n)
+                    val url by produceState(saved?.get(n), mangaPage) {
+                        if (mangaPage != null) {
+                            value = withContext(Dispatchers.IO) {
+                                runCatching { Sources.parser(source).getPageUrl(mangaPage) }.getOrNull()
+                            }
                         }
                     }
                     Picture(
@@ -742,14 +776,23 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
 @Composable
 private fun SharedTransitionScope.LibraryPage(store: Store, visibility: AnimatedVisibilityScope, open: (Entry) -> Unit) {
     var query by remember { mutableStateOf("") }
-    val library = store.entries.filter { it.saved && it.title.contains(query, ignoreCase = true) }
-        .sortedBy { it.title.lowercase() }
+    var category by remember { mutableStateOf<String?>(null) }
+    val names = store.entries.filter { it.saved }.flatMap { it.categories }.distinct().sorted()
+    val library = store.entries.filter {
+        it.saved && it.title.contains(query, ignoreCase = true) && (category == null || category in it.categories)
+    }.sortedBy { it.title.lowercase() }
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Heading("Library")
             Text("${library.size} titles", style = MaterialTheme.typography.bodyMedium)
             Box(Modifier.weight(1f))
             OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search library") })
+        }
+        if (names.isNotEmpty()) {
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { FilterChip(category == null, { category = null }, { Text("All") }) }
+                items(names) { FilterChip(category == it, { category = if (category == it) null else it }, { Text(it) }) }
+            }
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(160.dp),

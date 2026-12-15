@@ -1,0 +1,65 @@
+package app.tachiredo.desktop
+
+import androidx.compose.runtime.mutableStateMapOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import org.koitharu.kotatsu.parsers.model.MangaChapter
+import java.io.File
+
+/** Chapters saved on this PC, one folder of pictures each. A folder counts only once its `done` file is there. */
+object Downloads {
+    /** Chapter url to progress text, for the ones being saved now. */
+    val busy = mutableStateMapOf<String, String>()
+
+    private fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+
+    fun folder(entry: Entry, chapter: MangaChapter) =
+        File(Store.dataDir(), "downloads/${safe(entry.source)}/${safe(entry.url)}/${safe(chapter.url)}")
+
+    fun has(entry: Entry, chapter: MangaChapter) = File(folder(entry, chapter), "done").exists()
+
+    /** The saved pictures as file addresses in reading order, or null when the chapter is not saved. */
+    fun files(entry: Entry, chapter: MangaChapter): List<String>? {
+        val dir = folder(entry, chapter)
+        if (!File(dir, "done").exists()) return null
+        return dir.listFiles { f -> f.name != "done" }.orEmpty().sortedBy { it.name }.map { it.toURI().toString() }
+    }
+
+    suspend fun save(entry: Entry, chapter: MangaChapter) {
+        if (has(entry, chapter) || chapter.url in busy) return
+        busy[chapter.url] = "starting"
+        try {
+            withContext(Dispatchers.IO) {
+                val source = Sources.named(entry.source) ?: error("This source is not available")
+                val parser = Sources.parser(source)
+                val pages = parser.getPages(chapter)
+                val dir = folder(entry, chapter).also { it.deleteRecursively(); it.mkdirs() }
+                val gate = Semaphore(3)
+                var done = 0
+                coroutineScope {
+                    pages.mapIndexed { n, page ->
+                        async {
+                            gate.withPermit {
+                                val request = Request.Builder().url(parser.getPageUrl(page)).header(SOURCE_HEADER, source.name).build()
+                                Sources.httpClient.newCall(request).execute().use { r ->
+                                    check(r.isSuccessful) { "Page ${n + 1}: ${r.code}" }
+                                    File(dir, "%04d".format(n)).writeBytes(r.body.bytes())
+                                }
+                                busy[chapter.url] = "${++done}/${pages.size}"
+                            }
+                        }
+                    }.awaitAll()
+                }
+                File(dir, "done").writeText("")
+            }
+        } finally {
+            busy.remove(chapter.url)
+        }
+    }
+}
