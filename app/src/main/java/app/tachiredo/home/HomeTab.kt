@@ -632,16 +632,6 @@ private fun ContinueReading(
 ) {
     Column {
         SectionTitle(stringResource(KMR.strings.tachiredo_continue), onHistory)
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(history, key = { it.id }) { item ->
-                Column(modifier = Modifier.width(128.dp)) {
-                    PosterCard(item.coverData, item.ogTitle) { onContinue(item) }
-                    TextButton(onClick = { onOpen(item) }) { Text(stringResource(KMR.strings.tachiredo_details)) }
-                }
-            }
-        }
+        Stage(history, onContinue, onOpen)
     }
 }

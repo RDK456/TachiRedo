@@ -113,6 +113,25 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
                 touched = true
             }
         }
+        // What was read last goes into the phone's history, so that "continue reading" there starts from here
+        val lastUrl = entry.lastChapter
+        if (lastUrl != null && entry.lastReadAt > 0) {
+            val at = manga.indices.firstOrNull { manga[it].no == 104 && manga[it].wire == 2 && parse(manga[it].data).text(1) == lastUrl }
+            if (at == null) {
+                val item = mutableListOf<Field>()
+                item.text(1, lastUrl)
+                item.set(2, entry.lastReadAt)
+                manga += Field(104, 2, data = encode(item))
+                touched = true
+            } else {
+                val item = parse(manga[at].data)
+                if ((item.num(2) ?: 0) < entry.lastReadAt) {
+                    item.set(2, entry.lastReadAt)
+                    manga[at] = Field(104, 2, data = encode(item))
+                    touched = true
+                }
+            }
+        }
         if (entry.saved && !entry.moved && manga.num(100) == 0L) {
             manga.set(100, 1)
             manga.set(107, nowSeconds)

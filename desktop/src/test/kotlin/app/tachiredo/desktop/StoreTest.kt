@@ -81,6 +81,15 @@ class StoreTest {
     }
 
     @Test
+    fun `write back puts the last chapter read into the phone's history, once`() {
+        val file = ProtoBuf.encodeToByteArray(SyncBackup(listOf(SyncManga(1, "/a", "A", chapters = listOf(SyncChapter("/a/1"), SyncChapter("/a/2"))))))
+        val entries = listOf(Entry("ONE", "/a", "A", saved = true, lastChapter = "/a/2", lastReadAt = 5_000))
+        val (out, changed) = writeBack(file, entries, { 1L }, 1_000)
+        assertEquals(1, changed)
+        assertEquals(0, writeBack(out, entries, { 1L }, 2_000).second)
+    }
+
+    @Test
     fun `import reads category names and tracker entries`() {
         val bytes = ProtoBuf.encodeToByteArray(
             SyncBackup(
