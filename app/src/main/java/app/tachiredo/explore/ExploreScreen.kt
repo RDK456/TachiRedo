@@ -15,14 +15,22 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +45,7 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
@@ -83,6 +92,13 @@ class ExploreScreen : Screen() {
         val context = LocalContext.current
         val model = rememberScreenModel { ExploreScreenModel() }
         val state by model.state.collectFlow()
+        var settings by remember { mutableStateOf(false) }
+        if (settings) {
+            SuggestionSettings {
+                settings = false
+                model.refresh()
+            }
+        }
 
         Scaffold(
             topBar = { scrollBehavior ->
@@ -90,6 +106,9 @@ class ExploreScreen : Screen() {
                     title = stringResource(KMR.strings.tachiredo_explore_title),
                     navigateUp = navigator::pop,
                     actions = {
+                        IconButton(onClick = { settings = true }) {
+                            Icon(Icons.Outlined.Tune, stringResource(KMR.strings.tachiredo_customise))
+                        }
                         IconButton(onClick = model::refresh) {
                             Icon(Icons.Outlined.Refresh, stringResource(MR.strings.action_retry))
                         }
@@ -164,6 +183,42 @@ class ExploreScreen : Screen() {
                 }
             }
         }
+    }
+
+    /** Which genres never to suggest, and whether to be told of one title a day. */
+    @Composable
+    private fun SuggestionSettings(onDismiss: () -> Unit) {
+        val context = LocalContext.current
+        val preferences = remember { Injekt.get<SourcePreferences>() }
+        var excluded by remember { mutableStateOf(preferences.suggestionExcluded.get()) }
+        var notify by remember { mutableStateOf(preferences.suggestionNotifications.get()) }
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(KMR.strings.tachiredo_suggestions)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = excluded,
+                        onValueChange = { excluded = it },
+                        label = { Text(stringResource(KMR.strings.tachiredo_suggestions_exclude)) },
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(KMR.strings.tachiredo_suggestions_notify), Modifier.weight(1f))
+                        Switch(checked = notify, onCheckedChange = { notify = it })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        preferences.suggestionExcluded.set(excluded)
+                        preferences.suggestionNotifications.set(notify)
+                        SuggestionJob.schedule(context, notify)
+                        onDismiss()
+                    },
+                ) { Text(stringResource(MR.strings.action_ok)) }
+            },
+        )
     }
 
     @Composable

@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.ui.setting.track
 
 import android.net.Uri
 import androidx.lifecycle.lifecycleScope
+import app.tachiredo.track.OAuthTracker
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.launch
 
 class TrackLoginActivity : BaseOAuthLoginActivity() {
@@ -22,7 +24,10 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
 
         lifecycleScope.launch {
             try {
-                when (uri.host) {
+                // ComicK comes back to an address with a path and no host
+                when (uri.host ?: uri.path?.trim('/')) {
+                    "comick-auth" -> handleExtra(trackerManager.comicK, data["code"])
+                    "mangabaka-auth" -> handleExtra(trackerManager.mangaBaka, data["code"])
                     "anilist-auth" -> handleAniList(data["access_token"])
                     "bangumi-auth" -> handleBangumi(data["code"])
                     "myanimelist-auth" -> handleMyAnimeList(data["code"])
@@ -32,6 +37,11 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
                 returnToSettings()
             }
         }
+    }
+
+    private suspend fun handleExtra(tracker: OAuthTracker, code: String?) {
+        if (code == null) return tracker.logout()
+        runCatching { tracker.login(code) }.onFailure { toast(it.message) }
     }
 
     private suspend fun handleAniList(accessToken: String?) {

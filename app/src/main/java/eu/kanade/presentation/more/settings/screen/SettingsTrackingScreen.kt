@@ -139,6 +139,10 @@ object SettingsTrackingScreen : SearchableSettings {
                 subtitle = stringResource(KMR.strings.tachiredo_auto_track_summary),
             ),
             Preference.PreferenceItem.SwitchPreference(
+                preference = trackPreferences.skipAdultTracking,
+                title = stringResource(KMR.strings.tachiredo_skip_adult_tracking),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.trackOnAddingToLibrary,
                 title = stringResource(KMR.strings.pref_track_on_add_library),
             ),
@@ -205,6 +209,24 @@ object SettingsTrackingScreen : SearchableSettings {
                         tracker = trackerManager.bangumi,
                         login = { context.openInBrowser(BangumiApi.authUrl(), forceDefaultBrowser = true) },
                         logout = { dialog = LogoutDialog(trackerManager.bangumi) },
+                    ),
+                    Preference.PreferenceItem.TrackerPreference(
+                        tracker = trackerManager.comicK,
+                        login = { context.openInBrowser(trackerManager.comicK.authUrl(), forceDefaultBrowser = true) },
+                        logout = { dialog = LogoutDialog(trackerManager.comicK) },
+                    ),
+                    Preference.PreferenceItem.TrackerPreference(
+                        tracker = trackerManager.mangaBaka,
+                        login = {
+                            context.openInBrowser(trackerManager.mangaBaka.authUrl(), forceDefaultBrowser = true)
+                        },
+                        logout = { dialog = LogoutDialog(trackerManager.mangaBaka) },
+                    ),
+                    // The name is not used: the token from hardcover.app/account/api goes in as the password
+                    Preference.PreferenceItem.TrackerPreference(
+                        tracker = trackerManager.hardcover,
+                        login = { dialog = LoginDialog(trackerManager.hardcover, KMR.strings.tachiredo_hardcover_name) },
+                        logout = { dialog = LogoutDialog(trackerManager.hardcover) },
                     ),
                     Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.tracking_info)),
                 ),

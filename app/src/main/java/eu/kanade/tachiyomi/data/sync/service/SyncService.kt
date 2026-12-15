@@ -74,6 +74,15 @@ abstract class SyncService(
             // SY -->
             backupSavedSearches = mergedSavedSearchesList,
             // SY <--
+
+            // Both sides' repositories and feeds are kept: left out, a sync would empty them in the shared copy
+            backupExtensionStores = (
+                localSyncData.backup?.backupExtensionStores.orEmpty() +
+                    remoteSyncData.backup?.backupExtensionStores.orEmpty()
+                ).distinctBy { it.indexUrl },
+            backupFeeds = (
+                localSyncData.backup?.backupFeeds.orEmpty() + remoteSyncData.backup?.backupFeeds.orEmpty()
+                ).distinctBy { listOf(it.source, it.global, it.savedSearch?.name, it.savedSearch?.query) },
         )
 
         // Create the merged SData object

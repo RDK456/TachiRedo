@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
+import eu.kanade.tachiyomi.data.sync.service.FileSyncService
 import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
 import eu.kanade.tachiyomi.data.sync.service.SyncData
 import eu.kanade.tachiyomi.data.sync.service.SyncYomiSyncService
@@ -142,7 +143,12 @@ class SyncManager(
             }
 
             SyncService.GOOGLE_DRIVE -> {
-                GoogleDriveSyncService(context, json, syncPreferences)
+                // A picked file needs no key; the signed-in way is for those who made their own
+                if (syncPreferences.syncFile.get().isNotEmpty()) {
+                    FileSyncService(context, json, syncPreferences, notifier)
+                } else {
+                    GoogleDriveSyncService(context, json, syncPreferences)
+                }
             }
 
             // KMK -->

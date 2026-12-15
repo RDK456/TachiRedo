@@ -215,6 +215,13 @@ class ShikimoriApi(
             .build(),
     )
 
+    /** Every title on the signed-in user's manga list. */
+    suspend fun libraryTitles(userId: String): List<String> = withIOContext {
+        val url = "$API_URL/users/$userId/manga_rates?limit=5000"
+        val rows = org.json.JSONArray(authClient.newCall(GET(url)).awaitSuccess().use { it.body.string() })
+        (0 until rows.length()).mapNotNull { rows.getJSONObject(it).optJSONObject("manga")?.optString("name") }
+    }
+
     companion object {
         const val BASE_URL = "https://shikimori.io"
         private const val API_URL = "$BASE_URL/api"

@@ -312,6 +312,19 @@ class MyAnimeListApi(
         }
     }
 
+    /** Every title on the signed-in user's manga list. */
+    suspend fun libraryTitles(@Suppress("UNUSED_PARAMETER") user: String): List<String> = withIOContext {
+        val titles = mutableListOf<String>()
+        var url: String? = "$BASE_API_URL/users/@me/mangalist?limit=1000&nsfw=true"
+        while (url != null) {
+            val page = org.json.JSONObject(authClient.newCall(GET(url)).awaitSuccess().use { it.body.string() })
+            val rows = page.getJSONArray("data")
+            titles += (0 until rows.length()).map { rows.getJSONObject(it).getJSONObject("node").getString("title") }
+            url = page.optJSONObject("paging")?.optString("next")?.ifEmpty { null }
+        }
+        titles
+    }
+
     companion object {
         // Registered under KMK's MAL account
         private const val CLIENT_ID = "2be14959235191ece14eebdc2eea0466"

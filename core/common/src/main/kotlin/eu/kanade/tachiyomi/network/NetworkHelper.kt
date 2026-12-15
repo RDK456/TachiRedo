@@ -111,12 +111,18 @@ import kotlin.random.Random
     }
     // KMK <--
 
-    /* SY --> */ open /* SY <-- */ val client /* KMK --> */ by lazy /* KMK <-- */ {
+    /** Always checks certificates: for accounts, tracking, backups and updates. */
+    val strictClient by lazy {
         clientBuilder()
             .addInterceptor(
                 CloudflareInterceptor(context, cookieJar, ::defaultUserAgentProvider),
             )
             .build()
+    }
+
+    /** What sources use. Certificates go unchecked only if the user asked for that. */
+    /* SY --> */ open /* SY <-- */ val client /* KMK --> */ by lazy /* KMK <-- */ {
+        if (preferences.ignoreSsl.get()) strictClient.newBuilder().ignoreSslErrors().build() else strictClient
     }
 
     // KMK -->

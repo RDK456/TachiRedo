@@ -277,6 +277,11 @@ object SettingsAdvancedScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.label_network),
             preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = networkPreferences.ignoreSsl,
+                    title = stringResource(KMR.strings.tachiredo_ignore_ssl),
+                    subtitle = stringResource(KMR.strings.tachiredo_ignore_ssl_how),
+                ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_cookies),
                     onClick = {

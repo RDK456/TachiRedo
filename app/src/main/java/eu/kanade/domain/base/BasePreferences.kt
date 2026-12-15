@@ -17,6 +17,8 @@ class BasePreferences(
         false,
     )
 
+    val confirmExit: Preference<Boolean> = preferenceStore.getBoolean("tachiredo_confirm_exit", false)
+
     val incognitoMode: Preference<Boolean> = preferenceStore.getBoolean(Preference.appStateKey("incognito_mode"), false)
 
     val extensionInstaller: ExtensionInstallerPreference = ExtensionInstallerPreference(context, preferenceStore)

@@ -2,6 +2,8 @@ package eu.kanade.domain.track.interactor
 
 import android.app.Application
 import app.tachiredo.doctor.Replacement
+import app.tachiredo.source.KotatsuSource
+import app.tachiredo.source.skipsTracking
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.domain.track.service.TrackPreferences
@@ -24,6 +26,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.i18n.kmk.KMR
@@ -107,9 +110,12 @@ class AddTracks(
      * added. Only an exact name counts: a wrong entry on someone's list is worse than a missing one.
      */
     suspend fun bindByTitle(manga: Manga): Int = withIOContext {
+        if (skipsTracking(manga)) return@withIOContext 0
         val tracked = Injekt.get<GetTracks>().await(manga.id).map { it.trackerId }.toSet()
         trackerManager.loggedInTrackers()
             .filter { it !is EnhancedTracker && it.id !in tracked }
+            // Hardcover lists books: a comic of the same name there is something else
+            .filter { it.id != trackerManager.hardcover.id || isText(manga.source) }
             .count { service ->
                 try {
                     val match = service.search(manga.ogTitle)
@@ -125,9 +131,16 @@ class AddTracks(
             }
     }
 
-    suspend fun bindEnhancedTrackers(manga: Manga, source: Source) = withNonCancellableContext {
+    private fun isText(sourceId: Long) = (Injekt.get<SourceManager>().get(sourceId) as? KotatsuSource)?.isText == true
+
+    suspend fun bindEnhancedTrackers(
+        manga: Manga,
+        source: Source,
+        byTitle: Boolean = true,
+    ) = withNonCancellableContext {
+        if (skipsTracking(manga)) return@withNonCancellableContext
         // Every way into the library comes through here
-        if (Injekt.get<TrackPreferences>().autoTrackNewEntries.get()) {
+        if (byTitle && Injekt.get<TrackPreferences>().autoTrackNewEntries.get()) {
             background.launch { bindByTitle(manga) }
         }
         withIOContext {

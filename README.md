@@ -25,6 +25,7 @@ Covers shown belong to their owners.
 - Similar titles, sharing, "Not interested".
 - Custom feeds with several tags and years; export and import them.
 - Arrange the Home sections your way.
+- Four layouts: Showcase, Detail view, Feed view, Feed list.
 
 ### Explore
 - Suggestions from your library's genres, worked out on the phone.
@@ -48,7 +49,9 @@ Covers shown belong to their owners.
 - Tracking services, related titles and recommendations, source migration.
 - Scan and fix the library: repair covers, move dead entries to a working source.
 - Automatic and whole-library tracking.
+- ComicK, MangaBaka and Hardcover too; import your library from tracker lists.
 - Restores Kotatsu and Komikku/Mihon backups.
+- Sync through a file in Google Drive with no key, or WebDAV or SyncYomi.
 - Scheduled backups, optional upload to your own Telegram bot (finds the chat for you).
 - Library shelf and continue-reading widgets.
 

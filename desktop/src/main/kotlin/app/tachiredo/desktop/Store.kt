@@ -1,0 +1,137 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
+package app.tachiredo.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.protobuf.ProtoBuf
+import kotlinx.serialization.protobuf.ProtoNumber
+import org.koitharu.kotatsu.parsers.model.Manga
+import org.koitharu.kotatsu.parsers.model.MangaChapter
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.zip.GZIPInputStream
+
+@Serializable
+data class Entry(
+    val source: String,
+    val url: String,
+    val title: String,
+    val cover: String? = null,
+    val publicUrl: String = "",
+    val saved: Boolean = false,
+    val read: Set<String> = emptySet(),
+    val lastChapter: String? = null,
+    val lastReadAt: Long = 0,
+) {
+    val key get() = "$source|$url"
+}
+
+fun Manga.toEntry() = Entry(source.name, url, title, coverUrl, publicUrl)
+
+/**
+ * Chapters by language or group, English first and then the fullest; each list oldest first. A list whose numbers
+ * start over (by volume, say) is left as the site gave it.
+ */
+fun inReadingOrder(chapters: List<MangaChapter>): List<Pair<String?, List<MangaChapter>>> =
+    chapters.groupBy { it.branch }.toList()
+        .sortedWith(
+            compareByDescending<Pair<String?, List<MangaChapter>>> { it.first?.startsWith("English") == true }
+                .thenByDescending { it.second.size },
+        )
+        .map { (branch, list) ->
+            val numbered = list.map { it.number }.distinct().size == list.size
+            branch to if (numbered) list.sortedBy { it.number } else list
+        }
+
+// region the phone's sync file: only the parts read here, the rest is skipped over and never written back
+
+@Serializable
+data class SyncBackup(@ProtoNumber(1) val manga: List<SyncManga> = emptyList())
+
+@Serializable
+data class SyncManga(
+    @ProtoNumber(1) val source: Long,
+    @ProtoNumber(2) val url: String,
+    @ProtoNumber(3) val title: String = "",
+    @ProtoNumber(9) val cover: String? = null,
+    @ProtoNumber(16) val chapters: List<SyncChapter> = emptyList(),
+    @ProtoNumber(100) val favorite: Boolean = true,
+)
+
+@Serializable
+data class SyncChapter(
+    @ProtoNumber(1) val url: String,
+    @ProtoNumber(2) val name: String = "",
+    @ProtoNumber(4) val read: Boolean = false,
+)
+
+// endregion
+
+/** [entries] after taking in a sync or backup file, and how many titles belong to sources this app lacks. */
+fun importBackup(
+    bytes: ByteArray,
+    entries: List<Entry>,
+    sourceName: (Long) -> String?,
+): Pair<List<Entry>, Int> {
+    val gzipped = bytes.size > 1 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()
+    val plain = if (gzipped) GZIPInputStream(bytes.inputStream()).readBytes() else bytes
+    val backup = ProtoBuf.decodeFromByteArray<SyncBackup>(plain)
+    val all = entries.associateByTo(LinkedHashMap()) { it.key }
+    var skipped = 0
+    backup.manga.filter { it.favorite }.forEach { manga ->
+        val source = sourceName(manga.source)
+        if (source == null) {
+            skipped++
+            return@forEach
+        }
+        val incoming = Entry(source, manga.url, manga.title, manga.cover)
+        val known = all[incoming.key] ?: incoming
+        all[incoming.key] = known.copy(
+            saved = true,
+            cover = known.cover ?: manga.cover,
+            // Read anywhere is read
+            read = known.read + manga.chapters.filter { it.read }.map { it.url },
+        )
+    }
+    return all.values.toList() to skipped
+}
+
+/** The library and reading places, in one JSON file under the user's app data. */
+class Store(private val file: File = File(dataDir(), "library.json")) {
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    var entries by mutableStateOf(load())
+        private set
+
+    private fun load(): List<Entry> {
+        if (!file.exists()) return emptyList()
+        return runCatching { json.decodeFromString<List<Entry>>(file.readText()) }.getOrElse {
+            // Kept aside, not overwritten by the next save
+            file.copyTo(File(file.path + ".unreadable"), overwrite = true)
+            emptyList()
+        }
+    }
+
+    fun get(entry: Entry) = entries.firstOrNull { it.key == entry.key } ?: entry
+
+    fun put(entry: Entry) = replace(entries.filter { it.key != entry.key } + entry)
+
+    fun replace(all: List<Entry>) {
+        entries = all
+        file.parentFile.mkdirs()
+        val next = File(file.path + ".tmp")
+        next.writeText(json.encodeToString<List<Entry>>(all))
+        Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    companion object {
+        fun dataDir() = File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "TachiRedo")
+    }
+}

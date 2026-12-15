@@ -142,7 +142,7 @@ private fun LibraryRegularToolbar(
                         onClick = onClickOpenRandomManga,
                     ),
                     AppBar.OverflowAction(
-                        title = stringResource(KMR.strings.tachiredo_doctor),
+                        title = stringResource(KMR.strings.tachiredo_tools),
                         onClick = onClickDoctor,
                     ),
                     AppBar.OverflowAction(

@@ -79,6 +79,6 @@ object TelegramBackup {
             .url("https://api.telegram.org/bot$token/$method")
             .apply { if (body != null) post(body) }
             .build()
-        return Injekt.get<NetworkHelper>().client.newCall(request).awaitSuccess().use { it.body.string() }
+        return Injekt.get<NetworkHelper>().strictClient.newCall(request).awaitSuccess().use { it.body.string() }
     }
 }

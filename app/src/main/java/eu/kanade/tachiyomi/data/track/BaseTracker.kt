@@ -34,7 +34,7 @@ abstract class BaseTracker(
     private val insertTrack: InsertTrack by injectLazy()
 
     override val client: OkHttpClient
-        get() = networkService.client
+        get() = networkService.strictClient
 
     // Application and remote support for reading dates
     override val supportsReadingDates: Boolean = false

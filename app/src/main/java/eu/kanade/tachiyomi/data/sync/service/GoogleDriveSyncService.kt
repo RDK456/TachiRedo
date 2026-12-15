@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import com.google.api.client.auth.oauth2.TokenResponseException
 import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeFlow
 import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeTokenRequest
@@ -18,6 +19,10 @@ import com.google.api.services.drive.DriveScopes
 import com.google.api.services.drive.model.File
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.sync.SyncDataJob
+import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -25,14 +30,20 @@ import logcat.LogPriority
 import logcat.logcat
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.sy.SYMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.IOException
+import java.io.InputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.UUID
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -245,7 +256,21 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
 class GoogleDriveService(private val context: Context) {
     var driveService: Drive? = null
     companion object {
-        const val REDIRECT_URI = "eu.kanade.google.oauth:/oauth2redirect"
+        private const val DEFAULT_INTERVAL_MINUTES = 360
+        private const val SIGN_IN_WAIT_MS = 5 * 60 * 1000
+
+        private fun keyFile(context: Context) = java.io.File(context.filesDir, "google_client_secrets.json")
+
+        /** Keeps the user's own OAuth key; false if the file is not a "Desktop app" key. */
+        fun importKey(context: Context, input: InputStream): Boolean {
+            val bytes = input.readBytes()
+            val key = runCatching {
+                GoogleClientSecrets.load(GsonFactory.getDefaultInstance(), bytes.inputStream().reader()).installed
+            }.getOrNull()
+            if (key?.clientId.isNullOrEmpty() || key?.clientSecret.isNullOrEmpty()) return false
+            keyFile(context).writeBytes(bytes)
+            return true
+        }
     }
     private val syncPreferences = Injekt.get<SyncPreferences>()
 
@@ -276,7 +301,15 @@ class GoogleDriveService(private val context: Context) {
      * @return An Intent configured to launch a browser for Google Drive OAuth sign-in.
      */
     fun getSignInIntent(): Intent {
-        val authorizationUrl = generateAuthorizationUrl()
+        // The browser is sent back to a port on this phone, which is how Google lets a "Desktop app" key sign in
+        val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        server.soTimeout = SIGN_IN_WAIT_MS
+        val state = UUID.randomUUID().toString()
+        val redirect = "http://127.0.0.1:${server.localPort}"
+        val authorizationUrl = runCatching { generateAuthorizationUrl(redirect, state) }
+            .onFailure { server.close() }
+            .getOrThrow()
+        awaitSignIn(server, redirect, state)
 
         return Intent(Intent.ACTION_VIEW).apply {
             data = Uri.parse(authorizationUrl)
@@ -291,12 +324,9 @@ class GoogleDriveService(private val context: Context) {
      * even if they have previously granted access.
      * @return The authorization URL.
      */
-    private fun generateAuthorizationUrl(): String {
+    private fun generateAuthorizationUrl(redirect: String, state: String): String {
         val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
-        val secrets = GoogleClientSecrets.load(
-            jsonFactory,
-            context.assets.open("client_secrets.json").reader(),
-        )
+        val secrets = clientSecrets()
 
         val flow = GoogleAuthorizationCodeFlow.Builder(
             NetHttpTransport(),
@@ -306,18 +336,64 @@ class GoogleDriveService(private val context: Context) {
         ).setAccessType("offline").build()
 
         return flow.newAuthorizationUrl()
-            .setRedirectUri(REDIRECT_URI)
+            .setRedirectUri(redirect)
+            .setState(state)
             .setApprovalPrompt("force")
             .build()
     }
+    private fun clientSecrets(): GoogleClientSecrets {
+        val own = keyFile(context)
+        val input = if (own.exists()) own.inputStream() else context.assets.open("client_secrets.json")
+        return input.reader().use { GoogleClientSecrets.load(GsonFactory.getDefaultInstance(), it) }
+    }
+
+    /** Waits for the browser to come back with the code, then signs in. */
+    private fun awaitSignIn(server: ServerSocket, redirect: String, state: String) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val result = runCatching {
+                server.use {
+                    var query: Map<String, String>
+                    do {
+                        query = server.accept().use(::answer)
+                    } while (query["state"] != state)
+                    query["code"] ?: error(query["error"] ?: "Sign-in was refused")
+                }
+            }.mapCatching { code ->
+                var failure: String? = null
+                handleAuthorizationCode(code, redirect, onSuccess = {}, onFailure = { failure = it })
+                failure?.let(::error)
+                syncFromNowOn()
+            }
+            withUIContext {
+                context.toast(
+                    result.fold(
+                        { context.stringResource(SYMR.strings.google_drive_login_success) },
+                        { context.stringResource(SYMR.strings.google_drive_login_failed, it.message.orEmpty()) },
+                    ),
+                    Toast.LENGTH_LONG,
+                )
+            }
+        }
+    }
+
+    /** Reads the request line of the browser's visit, thanks it, and returns what the address carried. */
+    private fun answer(socket: Socket): Map<String, String> {
+        socket.soTimeout = 10_000
+        val line = socket.getInputStream().bufferedReader().readLine().orEmpty()
+        val page = "Done. Go back to TachiRedo."
+        socket.getOutputStream().write(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${page.length}\r\nConnection: close\r\n\r\n$page"
+                .toByteArray(),
+        )
+        val uri = Uri.parse("http://127.0.0.1" + line.split(' ').getOrElse(1) { "/" })
+        return uri.queryParameterNames.associateWith { uri.getQueryParameter(it).orEmpty() }
+    }
+
     internal suspend fun refreshToken() = withIOContext {
         val refreshToken = syncPreferences.googleDriveRefreshToken.get()
 
         val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
-        val secrets = GoogleClientSecrets.load(
-            jsonFactory,
-            context.assets.open("client_secrets.json").reader(),
-        )
+        val secrets = clientSecrets()
 
         val credential = GoogleCredential.Builder()
             .setJsonFactory(jsonFactory)
@@ -365,10 +441,7 @@ class GoogleDriveService(private val context: Context) {
      */
     private fun setupGoogleDriveService(accessToken: String, refreshToken: String) {
         val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
-        val secrets = GoogleClientSecrets.load(
-            jsonFactory,
-            context.assets.open("client_secrets.json").reader(),
-        )
+        val secrets = clientSecrets()
 
         val credential = GoogleCredential.Builder()
             .setJsonFactory(jsonFactory)
@@ -397,17 +470,26 @@ class GoogleDriveService(private val context: Context) {
      * @param onSuccess A callback function to be called on successful authorization.
      * @param onFailure A callback function to be called on authorization failure.
      */
-    fun handleAuthorizationCode(
+    // One sign-in is all that is asked: sync at once, and on a schedule from then on.
+    private fun syncFromNowOn() {
+        // A file picked earlier would otherwise be used in place of this account
+        syncPreferences.syncFile.set("")
+        if (syncPreferences.syncInterval.get() == 0) syncPreferences.syncInterval.set(DEFAULT_INTERVAL_MINUTES)
+        SyncDataJob.setupTask(context)
+        SyncDataJob.startNow(context)
+    }
+
+    /** Whether there is a key to sign in with, from the build or loaded by hand. */
+    fun hasKey() = runCatching { clientSecrets() }.isSuccess
+
+    private fun handleAuthorizationCode(
         authorizationCode: String,
-        activity: Activity,
+        redirect: String,
         onSuccess: () -> Unit,
         onFailure: (String) -> Unit,
     ) {
         val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
-        val secrets = GoogleClientSecrets.load(
-            jsonFactory,
-            context.assets.open("client_secrets.json").reader(),
-        )
+        val secrets = clientSecrets()
 
         val tokenResponse: GoogleTokenResponse = GoogleAuthorizationCodeTokenRequest(
             NetHttpTransport(),
@@ -415,7 +497,7 @@ class GoogleDriveService(private val context: Context) {
             secrets.installed.clientId,
             secrets.installed.clientSecret,
             authorizationCode,
-            REDIRECT_URI,
+            redirect,
         ).setGrantType("authorization_code").execute()
 
         try {
@@ -430,14 +512,10 @@ class GoogleDriveService(private val context: Context) {
             setupGoogleDriveService(accessToken, refreshToken)
             initGoogleDriveService()
 
-            activity.runOnUiThread {
-                onSuccess()
-            }
+            onSuccess()
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, throwable = e) { "Failed to handle authorization code" }
-            activity.runOnUiThread {
-                onFailure(e.localizedMessage ?: "Unknown error")
-            }
+            onFailure(e.localizedMessage ?: "Unknown error")
         }
     }
 }

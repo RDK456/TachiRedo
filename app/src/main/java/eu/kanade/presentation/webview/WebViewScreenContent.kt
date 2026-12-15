@@ -1,5 +1,6 @@
 package eu.kanade.presentation.webview
 
+import android.annotation.SuppressLint
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.os.Message
@@ -170,6 +171,7 @@ fun WebViewScreenContent(
                 return false
             }
 
+            @SuppressLint("NewApi")
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 // KMK -->
                 // The WebViews of popup windows stay alive with this client and share the renderer, so each one

@@ -73,7 +73,7 @@ class MyAnimeListLoginTest {
     init {
         // MyAnimeList and its API and interceptor resolve these through Injekt. Factories, not singletons: Injekt
         // keeps a singleton's first instance for the whole JVM, whichever test registered it.
-        val networkHelper = mockk<NetworkHelper> { every { client } returns this@MyAnimeListLoginTest.client }
+        val networkHelper = mockk<NetworkHelper> { every { strictClient } returns this@MyAnimeListLoginTest.client }
         Injekt.addFactory { trackPreferences }
         Injekt.addFactory { networkHelper }
         Injekt.addFactory { json }

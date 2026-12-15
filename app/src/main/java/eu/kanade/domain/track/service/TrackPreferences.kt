@@ -59,6 +59,8 @@ class TrackPreferences(
         AutoTrackState.ALWAYS,
     )
 
+    val skipAdultTracking: Preference<Boolean> = preferenceStore.getBoolean("tachiredo_skip_adult_tracking", false)
+
     val autoTrackNewEntries: Preference<Boolean> = preferenceStore.getBoolean("pref_auto_track_new_entries", true)
 
     // SY -->

@@ -2,6 +2,7 @@ package eu.kanade.presentation.manga.components
 
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -213,7 +214,7 @@ fun MangaCoverDialog(
                                 // Because SSIV needs to thoroughly read the image
                                 // KMK -->
                                 val src = (drawable as? BitmapDrawable)?.bitmap
-                                val config = src?.config?.takeIf { it != Bitmap.Config.HARDWARE } ?: Bitmap.Config.ARGB_8888
+                                val config = src?.config?.takeIf { Build.VERSION.SDK_INT < Build.VERSION_CODES.O || it != Bitmap.Config.HARDWARE } ?: Bitmap.Config.ARGB_8888
                                 // KMK <--
                                 val copy = src?.copy(config, false)
                                     ?.toDrawable(view.context.resources)

@@ -52,8 +52,10 @@ object Suggestions {
 
         val sourceOf = candidates.associate { it.first.item to it.second }
         val best = TasteRanking.rank(candidates.map { it.first }, taste, library.mapTo(HashSet()) { it.title })
+        val excluded = Injekt.get<SourcePreferences>().suggestionExcluded.get()
+            .split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         Injekt.get<NetworkToLocalManga>()(best.map { it.toDomainManga(sourceOf.getValue(it)) })
-            .filterNot { it.favorite }
+            .filterNot { manga -> manga.favorite || manga.genre.orEmpty().any { it.trim().lowercase() in excluded } }
     }
 
     /** The sources the library comes from, then the pinned ones, then the most reliable. */

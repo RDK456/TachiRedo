@@ -186,7 +186,7 @@ class EraseOverlayView @JvmOverloads constructor(
         mode = Mode.SEARCHING
         selection.set(rect)
         isVisible = true
-        if (Animations.areAnimatorsEnabled()) {
+        if (animatorsEnabled()) {
             animate(SEARCH_PULSE_MS, repeat = true) { searchPulse = it }
         }
         invalidate()
@@ -510,7 +510,7 @@ class EraseOverlayView @JvmOverloads constructor(
             bottomMargin = bottomInset + (ACTIONS_MARGIN_DP * density).toInt()
         }
         actions.isVisible = true
-        if (Animations.areAnimatorsEnabled()) {
+        if (animatorsEnabled()) {
             actions.alpha = 0f
             actions.translationY = ACTIONS_MARGIN_DP * density
             actions.animate().alpha(1f).translationY(0f).setDuration(SETTLE_MS).setInterpolator(DecelerateInterpolator())
@@ -531,7 +531,7 @@ class EraseOverlayView @JvmOverloads constructor(
         noinline end: (() -> Unit)? = null,
         crossinline update: (Float) -> Unit,
     ) {
-        if (!Animations.areAnimatorsEnabled()) {
+        if (!animatorsEnabled()) {
             update(1f)
             invalidate()
             end?.invoke()
@@ -601,3 +601,7 @@ class EraseOverlayView @JvmOverloads constructor(
         const val TWO_PI = 6.2831855f
     }
 }
+
+// Android 7 cannot say, so it animates
+private fun animatorsEnabled() =
+    android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O || Animations.areAnimatorsEnabled()

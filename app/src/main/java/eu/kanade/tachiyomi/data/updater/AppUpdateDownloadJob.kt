@@ -20,6 +20,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
+import app.tachiredo.compat.canInstallPackages
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -67,7 +68,7 @@ class AppUpdateDownloadJob(private val context: Context, workerParams: WorkerPar
         // KMK -->
         val idleRun = inputData.getBoolean(SCHEDULED_RUN, false)
         if (idleRun) {
-            if (!context.packageManager.canRequestPackageInstalls()) {
+            if (!context.canInstallPackages()) {
                 return Result.failure()
             }
             // Auto-download can be turned off after this run was queued: cancelScheduled() cancels

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.track.anilist
 
+import app.tachiredo.track.ListTracker
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.tachiyomi.R
@@ -18,7 +19,7 @@ import tachiyomi.i18n.MR
 import uy.kohesive.injekt.injectLazy
 import tachiyomi.domain.track.model.Track as DomainTrack
 
-class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
+class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker, ListTracker {
 
     companion object {
         const val READING = 1L
@@ -56,6 +57,8 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
             scorePreference.delete()
         }
     }
+
+    override suspend fun libraryTitles() = api.libraryTitles(getUsername())
 
     override fun getLogo() = R.drawable.brand_anilist
 

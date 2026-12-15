@@ -4,10 +4,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import app.tachiredo.ui.LocalSharedScopes
+import app.tachiredo.ui.SharedScopes
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.ScreenModelStore
 import cafe.adriel.voyager.core.screen.Screen
@@ -78,6 +83,7 @@ fun DefaultNavigatorScreenTransition(
     )
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun ScreenTransition(
     navigator: Navigator,
@@ -91,20 +97,24 @@ fun ScreenTransition(
     BackHandler(enabled = navigator.canPop, onBack = navigator::pop)
     // KMK <--
 
-    AnimatedContent(
-        targetState = navigator.lastItem,
-        transitionSpec = transition,
-        modifier = modifier,
-        label = "transition",
-        // KMK -->
-        // Key children by the same key saveableState uses, like Voyager's ScreenTransition. Keying by equality
-        // lets two screens sharing a key be composed at once (e.g. a restored copy of an object screen and the
-        // object itself), crashing with "Key <screen.key>:transition was used multiple times".
-        contentKey = { it.key },
-        // KMK <--
-    ) { screen ->
-        navigator.saveableState("transition", screen) {
-            content(screen)
+    // Around the pages, so a cover can glide from one into the next
+    SharedTransitionLayout(modifier) {
+        AnimatedContent(
+            targetState = navigator.lastItem,
+            transitionSpec = transition,
+            label = "transition",
+            // KMK -->
+            // Key children by the same key saveableState uses, like Voyager's ScreenTransition. Keying by equality
+            // lets two screens sharing a key be composed at once (e.g. a restored copy of an object screen and the
+            // object itself), crashing with "Key <screen.key>:transition was used multiple times".
+            contentKey = { it.key },
+            // KMK <--
+        ) { screen ->
+            CompositionLocalProvider(LocalSharedScopes provides SharedScopes(this@SharedTransitionLayout, this)) {
+                navigator.saveableState("transition", screen) {
+                    content(screen)
+                }
+            }
         }
     }
     // KMK: BackHandler moved above AnimatedContent

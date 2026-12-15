@@ -1,8 +1,10 @@
 package app.tachiredo.source
 
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.online.HttpSource
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -20,3 +22,14 @@ fun adultSourceIds(): Set<Long> {
         .flatMap { extension -> extension.sources.map { it.id } }
     return (builtIn + extensions).toSet()
 }
+
+private val ADULT_GENRES = setOf("hentai", "adult", "18+", "pornhwa", "erotica")
+
+fun hasAdultGenre(genres: List<String>?) = genres.orEmpty().any { it.trim().lowercase() in ADULT_GENRES }
+
+/** A title is 18+ by its own genres or by the source it comes from. */
+fun isAdultTitle(sourceId: Long, genres: List<String>?) = hasAdultGenre(genres) || sourceId in adultSourceIds()
+
+/** Whether this title is to be kept off the tracking services. */
+fun skipsTracking(manga: Manga): Boolean =
+    Injekt.get<TrackPreferences>().skipAdultTracking.get() && isAdultTitle(manga.source, manga.genre)

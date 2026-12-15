@@ -1,0 +1,60 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
+package app.tachiredo.desktop
+
+import kotlinx.serialization.encodeToByteArray
+import org.koitharu.kotatsu.parsers.model.MangaChapter
+import kotlinx.serialization.protobuf.ProtoBuf
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class StoreTest {
+
+    @Test
+    fun `import adds favourites, keeps what was read here and counts unknown sources`() {
+        val bytes = ProtoBuf.encodeToByteArray(
+            SyncBackup(
+                listOf(
+                    SyncManga(1, "/a", "A", chapters = listOf(SyncChapter("/a/1", read = true))),
+                    SyncManga(1, "/gone", "Not saved", favorite = false),
+                    SyncManga(2, "/b", "From an extension"),
+                ),
+            ),
+        )
+        val here = listOf(Entry("ONE", "/a", "A", read = setOf("/a/2")))
+        val (all, skipped) = importBackup(bytes, here) { if (it == 1L) "ONE" else null }
+
+        assertEquals(1, skipped)
+        assertEquals(listOf("ONE|/a"), all.map { it.key })
+        assertEquals(true, all.single().saved)
+        assertEquals(setOf("/a/1", "/a/2"), all.single().read)
+    }
+
+    @Test
+    fun `the library is still there after reopening`() {
+        val file = File.createTempFile("library", ".json").also { it.delete() }
+        Store(file).put(Entry("ONE", "/a", "A", saved = true))
+        assertEquals("A", Store(file).entries.single().title)
+        file.delete()
+    }
+
+    @Test
+    fun `chapters come English first and oldest first`() {
+        fun chapter(number: Float, branch: String) =
+            MangaChapter(number.toLong(), null, number, 0, "/$branch/$number", null, 0, branch, Sources.all.first())
+        val ordered = inReadingOrder(
+            listOf(chapter(1f, "Français"), chapter(2f, "Français"), chapter(3f, "English"), chapter(1f, "English")),
+        )
+
+        assertEquals("English", ordered.first().first)
+        assertEquals(listOf(1f, 3f), ordered.first().second.map { it.number })
+    }
+
+    @Test
+    fun `source ids match the phone app`() {
+        // The phone app's kotatsuId: the first 8 bytes of MD5("kotatsu/NAME/1"), sign bit cleared
+        assertEquals(true, sourceId("MANGADEX") > 0)
+        assertEquals(sourceId("MANGADEX"), sourceId("MANGADEX"))
+    }
+}

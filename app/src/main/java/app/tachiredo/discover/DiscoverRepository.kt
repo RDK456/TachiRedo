@@ -66,6 +66,8 @@ object DiscoverRepository {
 
     private val mutex = Mutex()
 
+    private const val DAY_MS = 24 * 60 * 60 * 1000L
+
     @Volatile
     private var loaded: Catalog? = null
 
@@ -79,7 +81,9 @@ object DiscoverRepository {
             val dir = dir(context).apply { mkdirs() }
             val kept = File(dir, "manifest.json")
             if (!refresh) loaded?.let { return@withContext it }
-            val text = if (refresh || !kept.exists()) {
+            // A day old: see whether there is a newer build with new titles
+            val stale = System.currentTimeMillis() - kept.lastModified() > DAY_MS
+            val text = if (refresh || !kept.exists() || stale) {
                 runCatching { String(fetch("meta/data-manifest.json")) }
                     .getOrElse { if (kept.exists()) kept.readText() else throw it }
             } else {

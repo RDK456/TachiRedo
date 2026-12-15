@@ -86,6 +86,7 @@ class DiscordLoginScreen : Screen() {
 
         val webViewClient = remember {
             object : AccompanistWebViewClient() {
+                @SuppressLint("NewApi")
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     // Not handling it kills the app along with the page
                     logcat(LogPriority.ERROR) {
@@ -289,7 +290,7 @@ class DiscordLoginScreen : Screen() {
         @Suppress("OPT_IN_USAGE")
         launchIO {
             try {
-                networkHelper.client.newCall(
+                networkHelper.strictClient.newCall(
                     okhttp3.Request.Builder()
                         .url(DISCORD_USER_API_URL)
                         .addHeader("Authorization", token)

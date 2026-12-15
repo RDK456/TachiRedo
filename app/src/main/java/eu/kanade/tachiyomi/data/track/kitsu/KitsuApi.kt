@@ -311,6 +311,23 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
         }
     }
 
+    /** Every title on the signed-in user's manga library. */
+    suspend fun libraryTitles(userId: String): List<String> = withIOContext {
+        val titles = mutableListOf<String>()
+        var url: String? = "${BASE_URL}library-entries?filter%5BuserId%5D=$userId&filter%5Bkind%5D=manga" +
+            "&include=manga&page%5Blimit%5D=500"
+        while (url != null) {
+            val page = org.json.JSONObject(authClient.newCall(GET(url)).awaitSuccess().use { it.body.string() })
+            val included = page.optJSONArray("included")
+            titles += (0 until (included?.length() ?: 0)).mapNotNull {
+                included!!.getJSONObject(it).optJSONObject("attributes")?.optString("canonicalTitle")
+                    ?.ifEmpty { null }
+            }
+            url = page.optJSONObject("links")?.optString("next")?.ifEmpty { null }
+        }
+        titles
+    }
+
     companion object {
         private const val CLIENT_ID = "dd031b32d2f56c990b1425efe6c42ad847e7fe3ab46bf1299f05ecd856bdb7dd"
         private const val CLIENT_SECRET = "54d7307928f63414defd96399fc31ba847961ceaecef3a5fd93144e960c0e151"

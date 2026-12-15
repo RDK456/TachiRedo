@@ -18,7 +18,7 @@ abstract class ConnectionsService(val id: Long) {
     private val networkService: NetworkHelper by injectLazy()
 
     open val client: OkHttpClient
-        get() = networkService.client
+        get() = networkService.strictClient
 
     // Name of the connection service to display
     abstract fun nameStrRes(): StringResource

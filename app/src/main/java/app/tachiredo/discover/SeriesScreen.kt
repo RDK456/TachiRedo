@@ -113,6 +113,7 @@ class SeriesScreen(private val id: Long) : Screen() {
                 Modifier
                     .width(220.dp)
                     .align(Alignment.CenterHorizontally),
+                shared = "",
             ) { fullCover = true }
             Text(series.title, style = MaterialTheme.typography.headlineSmall)
             Text(

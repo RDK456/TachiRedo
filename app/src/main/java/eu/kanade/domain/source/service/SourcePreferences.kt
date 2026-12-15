@@ -28,6 +28,14 @@ class SourcePreferences(
 
     val disabledSources: Preference<Set<String>> = preferenceStore.getStringSet("hidden_catalogues", emptySet())
 
+    val incognitoAdult: Preference<Boolean> = preferenceStore.getBoolean("tachiredo_incognito_adult", false)
+
+    val suggestionNotifications: Preference<Boolean> =
+        preferenceStore.getBoolean("tachiredo_suggestion_notifications", false)
+
+    /** Genres never to suggest, separated by commas. */
+    val suggestionExcluded: Preference<String> = preferenceStore.getString("tachiredo_suggestion_excluded", "")
+
     val incognitoExtensions: Preference<Set<String>> = preferenceStore.getStringSet("incognito_extensions", emptySet())
 
     val pinnedSources: Preference<Set<String>> = preferenceStore.getStringSet(

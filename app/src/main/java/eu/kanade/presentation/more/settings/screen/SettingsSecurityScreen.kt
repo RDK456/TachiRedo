@@ -42,6 +42,8 @@ import androidx.fragment.app.FragmentActivity
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
@@ -55,6 +57,7 @@ import kotlinx.collections.immutable.toImmutableMap
 import mihon.core.archive.CbzCrypto
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -97,6 +100,15 @@ object SettingsSecurityScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_security),
             preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = remember { Injekt.get<BasePreferences>().confirmExit },
+                    title = stringResource(KMR.strings.tachiredo_confirm_exit),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = remember { Injekt.get<SourcePreferences>().incognitoAdult },
+                    title = stringResource(KMR.strings.tachiredo_incognito_adult),
+                    subtitle = stringResource(KMR.strings.tachiredo_incognito_adult_how),
+                ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = useAuthPref,
                     title = stringResource(MR.strings.lock_with_biometrics),

@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.await
+import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
@@ -521,6 +522,27 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
             put("month", dateTime.monthValue)
             put("day", dateTime.dayOfMonth)
         }
+    }
+
+    /** Every title on the signed-in user's manga lists. */
+    suspend fun libraryTitles(userId: String): List<String> = withIOContext {
+        val body = org.json.JSONObject()
+            .put(
+                "query",
+                "query(\$id: Int) { MediaListCollection(userId: \$id, type: MANGA) " +
+                    "{ lists { entries { media { title { userPreferred } } } } } }",
+            )
+            .put("variables", org.json.JSONObject().put("id", userId.toInt()))
+        val text = authClient.newCall(POST(API_URL, body = body.toString().toRequestBody(jsonMime)))
+            .awaitSuccess().use { it.body.string() }
+        val lists = org.json.JSONObject(text).getJSONObject("data").getJSONObject("MediaListCollection")
+            .getJSONArray("lists")
+        (0 until lists.length()).flatMap { list ->
+            val entries = lists.getJSONObject(list).getJSONArray("entries")
+            (0 until entries.length()).map {
+                entries.getJSONObject(it).getJSONObject("media").getJSONObject("title").getString("userPreferred")
+            }
+        }.distinct()
     }
 
     companion object {

@@ -37,6 +37,9 @@ enum class Health { FINE, NO_SOURCE, NOT_LOADING, NO_COVER }
 
 class Checked(val manga: Manga, val health: Health)
 
+/** A fix waiting for approval: where from, how many chapters it has there (null for a cover), and doing it. */
+class Proposal(val source: String, val chapters: Int?, val apply: suspend () -> Boolean)
+
 /** Finds library entries that no longer work, and puts them right. */
 class LibraryDoctor {
 
@@ -57,13 +60,29 @@ class LibraryDoctor {
         .filter { it.source != LocalSource.ID && it.source != exh.source.MERGED_SOURCE_ID }
 
     /**
-     * Asks every entry's source for it again, which also repairs cover addresses that have moved. One entry at a
-     * time per source, so that no site is flooded.
+     * Asks sources for entries again, which also repairs cover addresses that have moved. One entry at a time per
+     * source, so that no site is flooded. A quick scan stops asking a source once it has answered, and takes its
+     * other entries as working when they have chapters and a cover here.
      */
-    suspend fun scan(library: List<Manga>, onChecked: (Checked) -> Unit) = coroutineScope {
+    suspend fun scan(
+        library: List<Manga>,
+        full: Boolean,
+        onStart: (Manga) -> Unit,
+        onChecked: (Checked) -> Unit,
+    ) = coroutineScope {
         val sites = Semaphore(PARALLEL_SOURCES)
         library.groupBy { it.source }.values.map { entries ->
-            async { sites.withPermit { entries.forEach { onChecked(check(it)) } } }
+            async {
+                sites.withPermit {
+                    var answers = false
+                    entries.forEach { manga ->
+                        onStart(manga)
+                        val checked = if (answers && looksFine(manga)) Checked(manga, Health.FINE) else check(manga)
+                        if (!full && checked.health == Health.FINE) answers = true
+                        onChecked(checked)
+                    }
+                }
+            }
         }.awaitAll()
         Unit
     }
@@ -80,6 +99,8 @@ class LibraryDoctor {
             else -> Checked(fresh, Health.FINE)
         }
     }
+
+    private suspend fun looksFine(manga: Manga) = getChapters.await(manga.id).isNotEmpty() && coverLoads(manga)
 
     private suspend fun coverLoads(manga: Manga): Boolean = guarded {
         val request = ImageRequest.Builder(context).data(manga).memoryCachePolicy(CachePolicy.DISABLED).build()
@@ -113,54 +134,70 @@ class LibraryDoctor {
             .take(SEARCHED)
     }
 
+    /** What could be done about a broken entry, for the user to approve. */
+    suspend fun propose(entry: Checked, targets: List<CatalogueSource>): Proposal? =
+        if (entry.health == Health.NO_COVER) cover(entry.manga, targets) else move(entry.manga, targets)
+
     /**
-     * Moves [manga] to the source that has the same title and gets furthest, if that is at least as far as now.
-     * Chapters read, categories and the rest go along, as in any migration.
+     * Adds a title known only by name, from the source that has the most of it. Null when no source has a title of
+     * exactly that name with chapters.
      */
-    suspend fun replace(manga: Manga, targets: List<CatalogueSource>): String? {
-        val current = reach(manga.id)
-        val found = search(manga, targets) { source, result ->
+    suspend fun add(title: String, targets: List<CatalogueSource>): Manga? {
+        val found = search(title, targets) { source, result ->
             val local = toLocal(result.toDomainManga(source.id))
-            update(local, fetchChapters = true).getOrThrow()
-            (local to source.name) to reach(local.id)
+            update(local, fetchDetails = true, fetchChapters = true).getOrThrow()
+            local to reach(local.id)
         }
-        val (target, sourceName) = Replacement.best(found, current) ?: return null
-        return guarded {
-            migrate(manga, target, replace = true)
-            sourceName
-        }
+        val manga = Replacement.best(found, Reach.of(emptyList())) ?: return null
+        return manga.takeIf { updateManga.awaitUpdateFavorite(it.id, true) }
     }
 
-    /** For an entry that reads fine but has no picture: takes the cover the same title has elsewhere. */
-    suspend fun borrowCover(manga: Manga, targets: List<CatalogueSource>): String? {
+    /**
+     * A move to the source that has the same title and every chapter there is now. Chapters read, categories and
+     * the rest go along, as in any migration.
+     */
+    private suspend fun move(manga: Manga, targets: List<CatalogueSource>): Proposal? {
+        val found = search(manga.ogTitle, targets.filter { it.id != manga.source }) { source, result ->
+            val local = toLocal(result.toDomainManga(source.id))
+            update(local, fetchChapters = true).getOrThrow()
+            val reach = reach(local.id)
+            Triple(local, source.name, reach.chapters) to reach
+        }
+        val (target, sourceName, chapters) = Replacement.best(found, reach(manga.id)) ?: return null
+        return Proposal(sourceName, chapters) { guarded { migrate(manga, target, replace = true) } != null }
+    }
+
+    /** For an entry that reads fine but has no picture: the cover the same title has elsewhere. */
+    private suspend fun cover(manga: Manga, targets: List<CatalogueSource>): Proposal? {
         for (source in targets.filterIsInstance<HttpSource>().filter { it.id != manga.source }) {
-            val done = guarded {
-                val match = source.getSearchManga(1, manga.ogTitle, source.getFilterList()).mangas
-                    .firstOrNull { Replacement.sameTitle(it.title, manga.ogTitle) }
-                val url = match?.thumbnail_url ?: return@guarded null
-                source.client.newCall(GET(url, source.headers)).awaitSuccess().use { response ->
-                    coverCache.setCustomCoverToCache(manga, response.body.byteStream())
-                }
-                updateManga.awaitUpdateCoverLastModified(manga.id)
-                source.name
+            val url = guarded {
+                source.getSearchManga(1, manga.ogTitle, source.getFilterList()).mangas
+                    .firstOrNull { Replacement.sameTitle(it.title, manga.ogTitle) }?.thumbnail_url
+            } ?: continue
+            return Proposal(source.name, null) {
+                guarded {
+                    source.client.newCall(GET(url, source.headers)).awaitSuccess().use { response ->
+                        coverCache.setCustomCoverToCache(manga, response.body.byteStream())
+                    }
+                    updateManga.awaitUpdateCoverLastModified(manga.id)
+                } != null
             }
-            if (done != null) return done
         }
         return null
     }
 
     private suspend fun <T> search(
-        manga: Manga,
+        title: String,
         targets: List<CatalogueSource>,
         load: suspend (CatalogueSource, eu.kanade.tachiyomi.source.model.SManga) -> Pair<T, Reach>,
     ): List<Pair<T, Reach>> = coroutineScope {
         val at = Semaphore(PARALLEL_SOURCES)
-        targets.filter { it.id != manga.source }.map { source ->
+        targets.map { source ->
             async {
                 at.withPermit {
                     guarded {
-                        source.getSearchManga(1, manga.ogTitle, source.getFilterList()).mangas
-                            .firstOrNull { Replacement.sameTitle(it.title, manga.ogTitle) }
+                        source.getSearchManga(1, title, source.getFilterList()).mangas
+                            .firstOrNull { Replacement.sameTitle(it.title, title) }
                             ?.let { load(source, it) }
                     }
                 }
@@ -168,10 +205,7 @@ class LibraryDoctor {
         }.awaitAll().filterNotNull()
     }
 
-    private suspend fun reach(mangaId: Long): Reach {
-        val chapters = getChapters.await(mangaId)
-        return Reach(chapters.size, chapters.maxOfOrNull { it.chapterNumber })
-    }
+    private suspend fun reach(mangaId: Long) = Reach.of(getChapters.await(mangaId).map { it.chapterNumber })
 
     /** One broken or slow site must not stop the rest. */
     private suspend fun <T> guarded(block: suspend () -> T): T? = try {
@@ -183,7 +217,7 @@ class LibraryDoctor {
     }
 
     private companion object {
-        const val PARALLEL_SOURCES = 4
+        const val PARALLEL_SOURCES = 8
         const val SEARCHED = 10
         const val TIMEOUT_MS = 30_000L
     }

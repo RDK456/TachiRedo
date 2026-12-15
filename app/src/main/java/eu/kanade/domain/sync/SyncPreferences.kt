@@ -26,6 +26,9 @@ class SyncPreferences(
     val webDavFolder: Preference<String> = preferenceStore.getString("connection_webdav_folder", "komikku")
     // KMK <--
 
+    /** The sync file picked in Google Drive or elsewhere. The right to it belongs to this device alone. */
+    val syncFile: Preference<String> = preferenceStore.getString(Preference.appStateKey("sync_file"), "")
+
     val googleDriveAccessToken: Preference<String> = preferenceStore.getString(
         Preference.appStateKey("connection_google_drive_access_token"),
         "",

@@ -212,19 +212,18 @@
                 <data android:host="myanimelist-auth" />
                 <data android:host="shikimori-auth" />
             </intent-filter>
-        </activity>
-        <activity
-            android:name=".ui.setting.track.GoogleDriveLoginActivity"
-            android:label="GoogleDrive"
-            android:exported="true">
+            <!-- ComicK and MangaBaka: the addresses their sign-in was registered with -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
-
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-
-                <data
-                    android:scheme="eu.kanade.google.oauth" />
+                <data android:scheme="app.kotatsuredo" android:path="/comick-auth" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kotatsu" android:host="mangabaka-auth" />
             </intent-filter>
         </activity>
 

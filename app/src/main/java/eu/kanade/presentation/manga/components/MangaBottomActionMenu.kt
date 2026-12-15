@@ -264,6 +264,7 @@ fun LibraryBottomActionMenu(
     onDownloadClicked: ((DownloadAction) -> Unit)?,
     onDeleteClicked: () -> Unit,
     onMigrateClicked: () -> Unit,
+    onLibraryToolsClicked: () -> Unit,
     // KMK -->
     onMergeClicked: () -> Unit,
     onSelectionUpdateClicked: () -> Unit,
@@ -396,6 +397,10 @@ fun LibraryBottomActionMenu(
                                 onClick = onMigrateClicked,
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(KMR.strings.tachiredo_doctor_selection)) },
+                            onClick = onLibraryToolsClicked,
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(MR.strings.action_delete)) },
                             onClick = onDeleteClicked,

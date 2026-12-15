@@ -204,6 +204,11 @@ data object LibraryTab : Tab {
                     onDownloadClicked = screenModel::performDownloadAction
                         .takeIf { state.selectedManga.fastAll { !it.isLocal() } },
                     onDeleteClicked = screenModel::openDeleteMangaDialog,
+                    onLibraryToolsClicked = {
+                        val selection = state.selectedManga.map { it.id }
+                        screenModel.clearSelection()
+                        navigator.push(LibraryDoctorScreen(selection))
+                    },
                     onMigrateClicked = {
                         val selection = state
                             // KMK -->

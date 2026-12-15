@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.data.track
 
+import app.tachiredo.track.ComicK
+import app.tachiredo.track.Hardcover
+import app.tachiredo.track.MangaBaka
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.bangumi.Bangumi
 import eu.kanade.tachiyomi.data.track.kavita.Kavita
@@ -36,8 +39,15 @@ class TrackerManager {
     val kavita = Kavita(KAVITA)
     val suwayomi = Suwayomi(9L)
 
-    val trackers =
-        listOf(mdList, myAnimeList, aniList, kitsu, shikimori, bangumi, komga, mangaUpdates, kavita, suwayomi)
+    // Numbered apart, so that services added upstream do not land on the same ones
+    val comicK = ComicK(101L)
+    val mangaBaka = MangaBaka(102L)
+    val hardcover = Hardcover(103L)
+
+    val trackers = listOf(
+        mdList, myAnimeList, aniList, kitsu, shikimori, bangumi, komga, mangaUpdates, kavita, suwayomi,
+        comicK, mangaBaka, hardcover,
+    )
 
     fun loggedInTrackers() = trackers.filter { it.isLoggedIn }
 

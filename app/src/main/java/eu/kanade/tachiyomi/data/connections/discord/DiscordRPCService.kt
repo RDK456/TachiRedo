@@ -188,7 +188,7 @@ class DiscordRPCService : Service() {
                     connectionsPreferences.enableDiscordRPC.set(false)
                 } else if (rpc == null) {
                     since = System.currentTimeMillis()
-                    context.startForegroundService(Intent(context, DiscordRPCService::class.java))
+                    ContextCompat.startForegroundService(context, Intent(context, DiscordRPCService::class.java))
                 }
             }
         }
@@ -225,7 +225,7 @@ class DiscordRPCService : Service() {
                     action = ACTION_RESTART
                 }
                 try {
-                    context.startForegroundService(restartIntent)
+                    ContextCompat.startForegroundService(context, restartIntent)
                 } catch (e: Exception) {
                     Timber.tag(TAG).e(e, "Failed to send restart intent: ${e.message}")
                     // Fallback to stop/start if service isn't running
@@ -472,7 +472,7 @@ class DiscordRPCService : Service() {
             return RPCExternalAsset(
                 applicationId = RICH_PRESENCE_APPLICATION_ID,
                 token = connectionsPreferences.connectionsToken(connectionsManager.discord).get(),
-                client = networkService.client,
+                client = networkService.strictClient,
                 json = json,
             )
         }

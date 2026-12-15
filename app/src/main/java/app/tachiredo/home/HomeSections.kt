@@ -13,6 +13,21 @@ enum class HomeSection(val title: StringResource) {
     COMPLETED(KMR.strings.tachiredo_completed),
 }
 
+/** How the picks on Home are laid out, the four ways Aeon offers. */
+enum class HomeLayout(val title: StringResource) {
+    SHOWCASE(KMR.strings.tachiredo_layout_showcase),
+    DETAIL(KMR.strings.tachiredo_layout_detail),
+    GRID(KMR.strings.tachiredo_layout_grid),
+    LIST(KMR.strings.tachiredo_layout_list),
+    ;
+
+    companion object {
+        fun preference() = Injekt.get<PreferenceStore>().getString("tachiredo_home_layout", SHOWCASE.name)
+
+        fun load() = entries.firstOrNull { it.name == preference().get() } ?: SHOWCASE
+    }
+}
+
 /** The user's order of Home sections and which are shown, kept as "NAME,-NAME": a minus is a hidden one. */
 object HomeSections {
 

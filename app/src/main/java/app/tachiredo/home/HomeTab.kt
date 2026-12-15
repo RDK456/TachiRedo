@@ -1,23 +1,40 @@
 package app.tachiredo.home
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -30,9 +47,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,8 +65,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,14 +89,18 @@ import app.tachiredo.discover.Series
 import app.tachiredo.discover.SeriesScreen
 import app.tachiredo.discover.Sort
 import app.tachiredo.explore.ExploreScreen
+import app.tachiredo.ui.animationsOn
+import app.tachiredo.ui.riseIn
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
+import coil3.compose.AsyncImage
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.history.model.HistoryWithRelations
@@ -116,9 +144,18 @@ data object HomeTab : Tab {
 
         var sections by remember { mutableStateOf(HomeSections.load()) }
         var customising by remember { mutableStateOf(false) }
+        var layout by remember { mutableStateOf(HomeLayout.load()) }
         val hidden = remember(navigator.lastItem) { DiscoverStore.get().hidden.toSet() }
         if (customising) {
-            SectionsDialog(sections, onChange = { sections = it.also(HomeSections::save) }) { customising = false }
+            SectionsDialog(
+                sections,
+                layout,
+                onLayout = {
+                    layout = it
+                    HomeLayout.preference().set(it.name)
+                },
+                onChange = { sections = it.also(HomeSections::save) },
+            ) { customising = false }
         }
 
         Scaffold { padding ->
@@ -131,15 +168,19 @@ data object HomeTab : Tab {
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 item {
-                    SearchBar(
-                        officialOnly = officialOnly,
-                        onOfficialOnly = { officialOnly = it },
-                        onSearch = { navigator.push(DiscoverScreen()) },
-                    )
+                    Box(Modifier.riseIn(0)) {
+                        SearchBar(
+                            officialOnly = officialOnly,
+                            onOfficialOnly = { officialOnly = it },
+                            onSearch = { navigator.push(DiscoverScreen()) },
+                        )
+                    }
                 }
                 item {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier
+                            .riseIn(1)
+                            .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -160,14 +201,16 @@ data object HomeTab : Tab {
                 }
                 if (history.isNotEmpty() && sections.any { it.first == HomeSection.CONTINUE && it.second }) {
                     item {
-                        ContinueReading(
-                            history = history,
-                            onContinue = {
-                                context.startActivity(ReaderActivity.newIntent(context, it.mangaId, it.chapterId))
-                            },
-                            onOpen = { navigator.push(MangaScreen(it.mangaId)) },
-                            onHistory = { tabNavigator.current = HistoryTab },
-                        )
+                        Box(Modifier.riseIn(2)) {
+                            ContinueReading(
+                                history = history,
+                                onContinue = {
+                                    context.startActivity(ReaderActivity.newIntent(context, it.mangaId, it.chapterId))
+                                },
+                                onOpen = { navigator.push(MangaScreen(it.mangaId)) },
+                                onHistory = { tabNavigator.current = HistoryTab },
+                            )
+                        }
                     }
                 } else {
                     item {
@@ -177,17 +220,19 @@ data object HomeTab : Tab {
                     }
                 }
                 item {
-                    if (wanted) {
-                        CatalogContent(0, Modifier.height(240.dp)) { catalog -> Discover(catalog, officialOnly, sections, hidden) }
-                    } else {
-                        Panel {
-                            Text(
-                                stringResource(KMR.strings.tachiredo_discover),
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                            Text(stringResource(KMR.strings.tachiredo_discover_download))
-                            Button(onClick = { wanted = true }) {
-                                Text(stringResource(KMR.strings.tachiredo_download_catalogue))
+                    Box(Modifier.riseIn(3)) {
+                        if (wanted) {
+                            CatalogContent(0, Modifier.height(240.dp)) { catalog -> Discover(catalog, officialOnly, sections, hidden, layout) }
+                        } else {
+                            Panel {
+                                Text(
+                                    stringResource(KMR.strings.tachiredo_discover),
+                                    style = MaterialTheme.typography.titleLarge,
+                                )
+                                Text(stringResource(KMR.strings.tachiredo_discover_download))
+                                Button(onClick = { wanted = true }) {
+                                    Text(stringResource(KMR.strings.tachiredo_download_catalogue))
+                                }
                             }
                         }
                     }
@@ -202,19 +247,21 @@ data object HomeTab : Tab {
         officialOnly: Boolean,
         sections: List<Pair<HomeSection, Boolean>>,
         hidden: Set<Long>,
+        layout: HomeLayout,
     ) {
         val navigator = LocalNavigator.currentOrThrow
         val open: (Series) -> Unit = { navigator.push(SeriesScreen(it.id)) }
         val base = Feed(officialOnly = officialOnly)
 
-        val picks = remember(catalog, officialOnly, hidden) {
+        val seed = HomeShuffle.seed
+        val picks = remember(catalog, officialOnly, hidden, seed) {
             val year = catalog.date.take(4).toIntOrNull()
-            CatalogQuery.apply(catalog.series, base, catalog.growth, hidden).filter { it.year == year }.take(12)
+            CatalogQuery.apply(catalog.series, base, catalog.growth, hidden).filter { it.year == year }.let { HomeShuffle.draw(it, 12) }
         }
-        val completed = remember(catalog, officialOnly, hidden) {
+        val completed = remember(catalog, officialOnly, hidden, seed) {
             CatalogQuery.apply(catalog.series, base.copy(status = "completed"), catalog.growth, hidden)
                 .sortedByDescending { it.published?.endDate.orEmpty() }
-                .take(20)
+                .let { HomeShuffle.draw(it, 20) }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -223,7 +270,7 @@ data object HomeTab : Tab {
                     HomeSection.CONTINUE -> Unit
                     HomeSection.TOP_PICKS -> {
                         SectionTitle(stringResource(section.title)) { navigator.push(DiscoverScreen()) }
-                        Showcase(picks, open)
+                        if (layout == HomeLayout.SHOWCASE) Showcase(picks, open) else SeriesLayout(picks, layout, open)
                     }
                     HomeSection.RISING -> {
                         SectionTitle(stringResource(section.title)) {
@@ -235,13 +282,17 @@ data object HomeTab : Tab {
                     }
                     HomeSection.COMPLETED -> {
                         SectionTitle(stringResource(section.title)) { navigator.push(DiscoverScreen()) }
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(completed, key = { it.id }) {
-                                PosterCard(it.cover, it.title, Modifier.width(120.dp)) { open(it) }
+                        if (layout == HomeLayout.SHOWCASE) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(completed, key = { it.id }) {
+                                    PosterCard(it.cover, it.title, Modifier.width(120.dp), shared = "completed") { open(it) }
+                                }
                             }
+                        } else {
+                            SeriesLayout(completed, layout, open)
                         }
                     }
                 }
@@ -260,6 +311,8 @@ private fun greeting() = when (java.time.LocalTime.now().hour) {
 @Composable
 private fun SectionsDialog(
     sections: List<Pair<HomeSection, Boolean>>,
+    layout: HomeLayout,
+    onLayout: (HomeLayout) -> Unit,
     onChange: (List<Pair<HomeSection, Boolean>>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -267,7 +320,17 @@ private fun SectionsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(KMR.strings.tachiredo_customise)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                HomeLayout.entries.forEach {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { onLayout(it) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = it == layout, onClick = { onLayout(it) })
+                        Text(stringResource(it.title))
+                    }
+                }
+                HorizontalDivider()
                 sections.forEachIndexed { index, (section, shown) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
@@ -293,6 +356,52 @@ private fun SectionsDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_close)) } },
     )
+}
+
+/** The same titles as rows with their story, as a grid of covers, or as short rows. */
+@Composable
+private fun SeriesLayout(series: List<Series>, layout: HomeLayout, onOpen: (Series) -> Unit) {
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (layout == HomeLayout.GRID) {
+            series.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { PosterCard(it.cover, it.title, Modifier.weight(1f), shared = "grid") { onOpen(it) } }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            return@Column
+        }
+        val detailed = layout == HomeLayout.DETAIL
+        series.forEach {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { onOpen(it) },
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PosterCard(it.cover, "", Modifier.width(if (detailed) 96.dp else 44.dp), shared = "row") { onOpen(it) }
+                Column(Modifier.weight(1f)) {
+                    Text(it.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                    Text(
+                        listOfNotNull(it.year?.toString(), it.status?.replaceFirstChar(Char::uppercase))
+                            .joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (detailed) {
+                        Text(
+                            it.description.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -341,6 +450,17 @@ private fun SearchBar(officialOnly: Boolean, onOfficialOnly: (Boolean) -> Unit, 
 @Composable
 private fun SectionTitle(title: String, onShowAll: () -> Unit) {
     Row(modifier = Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .padding(end = 10.dp)
+                .size(width = 4.dp, height = 22.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary),
+                    ),
+                ),
+        )
         Text(
             title,
             style = MaterialTheme.typography.titleLarge,
@@ -351,34 +471,97 @@ private fun SectionTitle(title: String, onShowAll: () -> Unit) {
     }
 }
 
-/** A wide card in the middle, its neighbours peeking in from the sides. */
+/** A wide card in the middle, its neighbours peeking in, over a glow of its own colours. Turns by itself. */
 @Composable
 private fun Showcase(series: List<Series>, onOpen: (Series) -> Unit) {
     if (series.isEmpty()) return
+    val context = LocalContext.current
     val pager = rememberPagerState(initialPage = minOf(1, series.lastIndex)) { series.size }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalPager(state = pager, contentPadding = PaddingValues(horizontal = 76.dp), pageSpacing = 8.dp) { page ->
-            PosterCard(
-                series[page].cover,
-                "",
-                Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        val away = kotlin.math.abs(pager.currentPage - page + pager.currentPageOffsetFraction)
-                        val scale = 1f - 0.1f * away.coerceAtMost(1f)
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = 1f - 0.4f * away.coerceAtMost(1f)
-                    },
-            ) { onOpen(series[page]) }
+    val touched by pager.interactionSource.collectIsDraggedAsState()
+    // Restarts after a swipe, so it never pulls the card from under the finger
+    LaunchedEffect(touched, series.size) {
+        if (touched || series.size < 2 || !context.animationsOn()) return@LaunchedEffect
+        while (true) {
+            delay(5_000)
+            pager.animateScrollToPage(
+                (pager.currentPage + 1) % series.size,
+                animationSpec = tween(450),
+            )
         }
-        Text(
-            series[pager.currentPage.coerceIn(series.indices)].title,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    }
+    val current = series[pager.currentPage.coerceIn(series.indices)]
+    val background = MaterialTheme.colorScheme.background
+    Box {
+        Crossfade(current.cover, animationSpec = tween(700), modifier = Modifier.matchParentSize(), label = "glow") {
+            AsyncImage(
+                model = it,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = 0.45f,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(48.dp),
+            )
+        }
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(Brush.verticalGradient(listOf(background, Color.Transparent, background))),
         )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(vertical = 12.dp),
+        ) {
+            HorizontalPager(state = pager, contentPadding = PaddingValues(horizontal = 76.dp), pageSpacing = 8.dp) { page ->
+                PosterCard(
+                    series[page].cover,
+                    "",
+                    Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val offset = pager.currentPage - page + pager.currentPageOffsetFraction
+                            val away = kotlin.math.abs(offset).coerceAtMost(1f)
+                            val scale = 1f - 0.14f * away
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = 1f - 0.4f * away
+                            rotationY = 22f * offset.coerceIn(-1f, 1f)
+                            cameraDistance = 12f * density
+                        },
+                    shared = if (page == pager.currentPage) "showcase" else null,
+                ) { onOpen(series[page]) }
+            }
+            AnimatedContent(
+                targetState = current,
+                transitionSpec = {
+                    (slideInVertically(spring(Spring.DampingRatioMediumBouncy)) { it / 2 } + fadeIn()) togetherWith
+                        (slideOutVertically { -it / 2 } + fadeOut())
+                },
+                contentKey = { it.id },
+                label = "title",
+            ) { shown ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                ) {
+                    Text(
+                        shown.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        listOfNotNull(shown.year?.toString(), shown.status?.replaceFirstChar(Char::uppercase))
+                            .joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -391,9 +574,11 @@ private fun BandPanel(
     onShowBand: (Band) -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf(Band.TOP) }
-    val leaders = remember(catalog, base) {
+    val seed = HomeShuffle.seed
+    val leaders = remember(catalog, base, seed) {
         Band.entries.filter { it != Band.ALL }.associateWith {
-            CatalogQuery.apply(catalog.series, base.copy(band = it, sort = Sort.RISING), catalog.growth).firstOrNull()
+            val rising = CatalogQuery.apply(catalog.series, base.copy(band = it, sort = Sort.RISING), catalog.growth)
+            HomeShuffle.draw(rising, 1, from = 8).firstOrNull()
         }
     }
     LaunchedEffect(leaders) {
@@ -402,7 +587,7 @@ private fun BandPanel(
     Panel {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             leaders[selected]?.let { series ->
-                PosterCard(series.cover, series.title, Modifier.weight(1.3f)) { onOpen(series) }
+                PosterCard(series.cover, series.title, Modifier.weight(1.3f), shared = "band") { onOpen(series) }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 leaders.keys.forEach { band ->

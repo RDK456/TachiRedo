@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.track
 
+import app.tachiredo.track.ExtraTracker
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.bangumi.Bangumi
@@ -104,6 +105,17 @@ enum class TrackStatus(val int: Int, val res: StringResource) {
                         MangaUpdates.ON_HOLD_LIST -> PAUSED
                         MangaUpdates.WISH_LIST -> PLAN_TO_READ
                         MangaUpdates.UNFINISHED_LIST -> DROPPED
+                        else -> null
+                    }
+                }
+                trackerManager.comicK.id, trackerManager.mangaBaka.id, trackerManager.hardcover.id -> {
+                    when (status) {
+                        ExtraTracker.READING -> READING
+                        ExtraTracker.COMPLETED -> COMPLETED
+                        ExtraTracker.ON_HOLD -> PAUSED
+                        ExtraTracker.PLAN_TO_READ -> PLAN_TO_READ
+                        ExtraTracker.DROPPED -> DROPPED
+                        ExtraTracker.REREADING -> REPEATING
                         else -> null
                     }
                 }

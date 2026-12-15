@@ -625,7 +625,7 @@ object SettingsDataScreen : SearchableSettings {
         val preferences = when (syncServiceType) {
             SyncManager.SyncService.NONE -> emptyList()
             SyncManager.SyncService.SYNCYOMI -> getSelfHostPreferences(syncPreferences)
-            SyncManager.SyncService.GOOGLE_DRIVE -> getGoogleDrivePreferences()
+            SyncManager.SyncService.GOOGLE_DRIVE -> getGoogleDrivePreferences(syncPreferences)
             // KMK -->
             SyncManager.SyncService.WEB_DAV -> getWebDavPreferences(syncPreferences)
             // KMK <--
@@ -658,12 +658,70 @@ object SettingsDataScreen : SearchableSettings {
     }
 
     @Composable
-    private fun getGoogleDrivePreferences(): List<Preference> {
+    private fun getGoogleDrivePreferences(syncPreferences: SyncPreferences): List<Preference> {
         val context = LocalContext.current
         val googleDriveSync = Injekt.get<GoogleDriveService>()
+        val pickKey = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            val kept = runCatching {
+                context.contentResolver.openInputStream(uri)!!.use { GoogleDriveService.importKey(context, it) }
+            }.getOrDefault(false)
+            context.toast(
+                if (kept) KMR.strings.tachiredo_drive_key_loaded else KMR.strings.tachiredo_drive_key_wrong,
+                Toast.LENGTH_LONG,
+            )
+        }
+        val syncFile by syncPreferences.syncFile.collectAsState()
+        val keep = { uri: Uri? ->
+            if (uri != null) {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+                syncPreferences.syncFile.set(uri.toString())
+                if (syncPreferences.syncInterval.get() == 0) syncPreferences.syncInterval.set(360)
+                SyncDataJob.setupTask(context)
+                SyncDataJob.startNow(context)
+                context.toast(KMR.strings.tachiredo_sync_file_set)
+            }
+        }
+        val newFile = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/octet-stream"),
+            keep,
+        )
+        val oldFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), keep)
+        // One account for every phone; the key entry is only for builds that came without one
+        val keyEntry = if (googleDriveSync.hasKey()) {
+            emptyList()
+        } else {
+            listOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.tachiredo_drive_key),
+                    subtitle = stringResource(KMR.strings.tachiredo_drive_key_how),
+                    onClick = { pickKey.launch(arrayOf("*/*")) },
+                ),
+            )
+        }
         return listOf(
             Preference.PreferenceItem.TextPreference(
+                title = stringResource(KMR.strings.tachiredo_sync_file_new),
+                subtitle = stringResource(
+                    if (syncFile.isEmpty()) {
+                        KMR.strings.tachiredo_sync_file_new_how
+                    } else {
+                        KMR.strings.tachiredo_sync_file_set
+                    },
+                ),
+                onClick = { newFile.launch("tachiredo-sync.proto") },
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(KMR.strings.tachiredo_sync_file_old),
+                subtitle = stringResource(KMR.strings.tachiredo_sync_file_old_how),
+                onClick = { oldFile.launch(arrayOf("*/*")) },
+            ),
+            Preference.PreferenceItem.TextPreference(
                 title = stringResource(SYMR.strings.pref_google_drive_sign_in),
+                subtitle = stringResource(KMR.strings.tachiredo_drive_once),
                 onClick = {
                     // The sign-in key is not in every build
                     runCatching { context.startActivity(googleDriveSync.getSignInIntent()) }
@@ -671,7 +729,7 @@ object SettingsDataScreen : SearchableSettings {
                 },
             ),
             getGoogleDrivePurge(),
-        )
+        ) + keyEntry
     }
 
     @Composable

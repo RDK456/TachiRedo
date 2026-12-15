@@ -1,5 +1,6 @@
 package eu.kanade.presentation.webview
 
+import android.annotation.SuppressLint
 import android.content.pm.ApplicationInfo
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -114,6 +115,7 @@ fun EhLoginWebViewScreen(
                 }
 
                 // KMK -->
+                @SuppressLint("NewApi")
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     // Not handling it kills the app along with the page
                     logcat(LogPriority.ERROR) {
