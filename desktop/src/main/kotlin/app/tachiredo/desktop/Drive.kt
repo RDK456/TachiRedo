@@ -40,7 +40,7 @@ object Drive {
     private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
     private val dir get() = System.getProperty("tachiredo.drive")?.let(::File) ?: Store.dataDir()
-    private val keyFile get() = File(dir, "google-key.json")
+    internal val keyFile get() = File(dir, "google-key.json")
     private val tokenFile get() = File(dir, "google-token.txt")
     private val choiceFile get() = File(dir, "sync-service.txt")
 
