@@ -36,7 +36,9 @@ suspend fun suggestions(library: List<Entry>, excluded: Set<String>): List<Entry
     if (library.isEmpty()) return@coroutineScope emptyList()
     val taste = taste(library.map { it.genres })
     val sources = library.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }
-        .mapNotNull { Sources.named(it.key) }.take(4)
+        .mapNotNull { Sources.named(it.key) }
+        // Titles from phone-only sources have no source here: MangaDex and the well-stocked ones are asked instead
+        .let { own -> (own + listOfNotNull(Sources.named("MANGADEX"))).distinctBy { it.name } }.take(4)
     val found = sources.map { source ->
         async {
             runCatching {

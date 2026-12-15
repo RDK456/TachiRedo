@@ -202,6 +202,9 @@ fun main(args: Array<String>) {
             if (stack.size > 1) stack.removeAt(stack.lastIndex)
         }
         val windowState = rememberWindowState(size = DpSize(1280.dp, 840.dp))
+        fun toggleFullscreen() {
+            windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
+        }
         Window(
             onCloseRequest = ::exitApplication,
             title = "TachiRedo",
@@ -210,10 +213,7 @@ fun main(args: Array<String>) {
             onKeyEvent = {
                 when {
                     // F11 fills the screen and back, so a book can be read without anything around it
-                    it.key == Key.F11 && it.type == KeyEventType.KeyUp -> {
-                        windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
-                        true
-                    }
+                    it.key == Key.F11 && it.type == KeyEventType.KeyUp -> { toggleFullscreen(); true }
                     it.key == Key.Escape && it.type == KeyEventType.KeyUp -> { back(); true }
                     else -> false
                 }
@@ -227,7 +227,7 @@ fun main(args: Array<String>) {
             // A window narrower than this cannot hold the rail and a page side by side
             LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(900, 620) }
             MaterialTheme(colorScheme = Accent.scheme(), typography = typography) {
-                Surface(Modifier.fillMaxSize()) { if (Lock.open) App(store, stack, ::back) else LockScreen() }
+                Surface(Modifier.fillMaxSize()) { if (Lock.open) App(store, stack, ::back) { toggleFullscreen() } else LockScreen() }
             }
         }
     }
@@ -263,17 +263,17 @@ private fun check(name: String) = runBlocking {
 }
 
 @Composable
-internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit) {
+internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fullscreen: () -> Unit) {
     val saved = rememberSaveableStateHolder()
     val page = stack.last()
-    Row(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
         if (page !is Page.Reader) {
-            Rail(page) { target ->
+            TopBar(page, { target ->
                 stack.clear()
                 stack.add(target)
-            }
+            }, fullscreen)
         }
-        SharedTransitionLayout(Modifier.weight(1f).fillMaxHeight()) {
+        SharedTransitionLayout(Modifier.weight(1f).fillMaxWidth()) {
             AnimatedContent(
                 targetState = page,
                 transitionSpec = {
@@ -373,7 +373,7 @@ private fun SharedTransitionScope.Cover(
 }
 
 @Composable
-private fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
+internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
     val context = LocalPlatformContext.current
     AsyncImage(
         model = remember(url, source) {
@@ -432,6 +432,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
     val reading = store.entries.filter { it.lastReadAt > 0 }.sortedByDescending { it.lastReadAt }.take(12)
     val library = store.entries.filter { it.saved }.sortedBy { it.title.lowercase() }
     val featured = (reading + library).distinctBy { it.key }.take(8)
+    val launcherItems = (reading + library).distinctBy { it.key }.take(30)
     var turn by remember { mutableStateOf(0) }
     LaunchedEffect(featured.size) {
         while (featured.size > 1) {
@@ -477,7 +478,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 }
             }
         }
-        if (featured.isNotEmpty()) item { Hero(featured[turn % featured.size], open) }
+        if (featured.isNotEmpty()) item { Launcher(launcherItems, open, Modifier.height(620.dp)) }
         if (reading.isNotEmpty()) {
             item {
                 Shelf(Icons.Rounded.PlayArrow, "Continue reading") {
