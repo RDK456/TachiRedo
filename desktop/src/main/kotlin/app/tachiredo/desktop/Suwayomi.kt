@@ -334,7 +334,15 @@ internal fun ExtensionsPanel(back: () -> Unit) {
         }
         EngineCard()
         // Once the engine runs, the extensions and sources are read from it
-        LaunchedEffect(Engine.state) { if (Engine.state == Engine.State.RUNNING) runCatching { reload() } }
+        // A fresh engine answers the first list with nothing: ask for the repository's list again before showing it
+        LaunchedEffect(Engine.state) {
+            if (Engine.state != Engine.State.RUNNING) return@LaunchedEffect
+            runCatching { reload() }
+            if (extensions.isEmpty()) {
+                kotlinx.coroutines.delay(2_500)
+                runCatching { Suwayomi.refreshExtensions(); reload() }
+            }
+        }
         var another by remember { mutableStateOf(Suwayomi.url != "http://127.0.0.1:4567") }
         FilterChip(another, { another = !another }, { Text("Use another server instead") })
         if (another) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
