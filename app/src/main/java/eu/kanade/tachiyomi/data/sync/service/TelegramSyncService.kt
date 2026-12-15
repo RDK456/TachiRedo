@@ -57,7 +57,16 @@ class TelegramSyncService(
             } else {
                 mergeSyncData(syncData, SyncData(backup = protoBuf.decodeFromByteArray(Backup.serializer(), unzip(remote))))
             }
-            merged.backup?.let { push(chat, zip(protoBuf.encodeToByteArray(Backup.serializer(), it)), oldMessage) }
+            val mine = syncData.backup?.backupManga.orEmpty().mapTo(HashSet()) { it.source to it.url }
+            val newHere = merged.backup?.backupManga.orEmpty().count { (it.source to it.url) !in mine }
+            // Nothing is sent when the file already holds everything: the pinned file is the latest, and stays so
+            val changed = remote == null || remote.isEmpty() ||
+                !merged.backup!!.let { protoBuf.encodeToByteArray(Backup.serializer(), it) }
+                    .contentEquals(protoBuf.encodeToByteArray(Backup.serializer(), protoBuf.decodeFromByteArray(Backup.serializer(), unzip(remote))))
+            if (changed) merged.backup?.let { push(chat, zip(protoBuf.encodeToByteArray(Backup.serializer(), it)), oldMessage) }
+            syncPreferences.lastSyncNote.set(
+                "Pulled the latest: $newHere new titles here. " + if (changed) "Sent your changes, so the file is the latest." else "The file already had everything.",
+            )
             merged.backup
         } catch (e: Exception) {
             if (e is CancellationException) throw e

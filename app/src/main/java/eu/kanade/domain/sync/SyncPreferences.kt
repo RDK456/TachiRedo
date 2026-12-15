@@ -29,6 +29,9 @@ class SyncPreferences(
     /** The sync file picked in Google Drive or elsewhere. The right to it belongs to this device alone. */
     // Kept out of backups (and so out of sync): the token is a secret
     val telegramToken: Preference<String> = preferenceStore.getString(Preference.appStateKey("telegram_token"), "")
+    /** What the last sync did, in words: shown under "Last synchronization" so it is clear what came in and what went out. */
+    val lastSyncNote: Preference<String> = preferenceStore.getString(Preference.appStateKey("last_sync_note"), "")
+
     val telegramChat: Preference<String> = preferenceStore.getString(Preference.appStateKey("telegram_chat"), "")
     val syncFile: Preference<String> = preferenceStore.getString(Preference.appStateKey("sync_file"), "")
 
@@ -98,6 +101,14 @@ class SyncPreferences(
     }
 
     fun getSyncTriggerOptions(): SyncTriggerOptions {
+        // Once, for those who use Telegram: the phone looks at the latest file when the app opens or resumes and after a chapter is read, so no tap is needed
+        val migrated = preferenceStore.getBoolean(Preference.appStateKey("sync_triggers_telegram_v1"), false)
+        if (!migrated.get() && syncService.get() == SyncManager.SyncService.TELEGRAM.value) {
+            preferenceStore.getBoolean("sync_on_chapter_read", true).set(true)
+            preferenceStore.getBoolean("sync_on_app_start", true).set(true)
+            preferenceStore.getBoolean("sync_on_app_resume", true).set(true)
+            migrated.set(true)
+        }
         return SyncTriggerOptions(
             syncOnChapterRead = preferenceStore.getBoolean("sync_on_chapter_read", true).get(),
             syncOnChapterOpen = preferenceStore.getBoolean("sync_on_chapter_open", false).get(),

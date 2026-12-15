@@ -968,7 +968,8 @@ object SettingsDataScreen : SearchableSettings {
                     },
                 ),
                 Preference.PreferenceItem.InfoPreference(
-                    stringResource(SYMR.strings.last_synchronization, relativeTimeSpanString(lastSync)),
+                    stringResource(SYMR.strings.last_synchronization, relativeTimeSpanString(lastSync)) +
+                        syncPreferences.lastSyncNote.collectAsState().value.let { if (it.isEmpty()) "" else "\n$it" },
                 ),
             ),
         )
