@@ -152,9 +152,24 @@ internal fun BackupCard(store: Store) {
                     "Restored ${back.size} titles"
                 }.getOrElse { "Could not restore: ${it.message}" }
             }) { Label("Restore backup", Icons.Rounded.Download) }
+            OutlinedButton(onClick = {
+                val dialog = FileDialog(null as Frame?, "Pick a Komikku or Mihon backup (.tachibk)", FileDialog.LOAD).apply { isVisible = true }
+                val source = File(dialog.directory ?: return@OutlinedButton, dialog.file ?: return@OutlinedButton)
+                message = runCatching { restoreKomikku(store, source.readBytes()) }.getOrElse { "Could not restore: ${it.message}" }
+            }) { Label("Restore Komikku backup", Icons.Rounded.Download) }
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
+        Text("Titles from sources only the phone has are kept; Scan and fix on the Library page finds them on this PC's sources.", style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/** The library of a Komikku, Mihon or TachiRedo backup file (.tachibk), added to this one. */
+private fun restoreKomikku(store: Store, bytes: ByteArray): String {
+    val byId = Sources.all.associateBy { sourceId(it.name) }
+    val before = store.entries.count { it.saved }
+    val (all, _) = importBackup(bytes, store.entries) { byId[it]?.name ?: "$PHONE_ONLY$it" }
+    store.replace(all)
+    return "The backup holds $lastFileFavorites library titles; ${all.count { it.saved } - before} added, ${all.count { it.saved }} in all."
 }
 
 /** One search across many sources: each answers in its own row. */

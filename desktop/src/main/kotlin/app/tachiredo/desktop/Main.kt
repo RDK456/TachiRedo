@@ -12,10 +12,12 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Settings
@@ -199,13 +201,22 @@ fun main(args: Array<String>) {
         fun back() {
             if (stack.size > 1) stack.removeAt(stack.lastIndex)
         }
+        val windowState = rememberWindowState(size = DpSize(1280.dp, 840.dp))
         Window(
             onCloseRequest = ::exitApplication,
             title = "TachiRedo",
             icon = androidx.compose.ui.res.painterResource("icon.png"),
-            state = rememberWindowState(size = DpSize(1280.dp, 840.dp)),
+            state = windowState,
             onKeyEvent = {
-                (it.key == Key.Escape && it.type == KeyEventType.KeyUp).also { escape -> if (escape) back() }
+                when {
+                    // F11 fills the screen and back, so a book can be read without anything around it
+                    it.key == Key.F11 && it.type == KeyEventType.KeyUp -> {
+                        windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
+                        true
+                    }
+                    it.key == Key.Escape && it.type == KeyEventType.KeyUp -> { back(); true }
+                    else -> false
+                }
             },
         ) {
             SingletonImageLoader.setSafe { context ->
@@ -598,7 +609,7 @@ private fun applySync(store: Store, bytes: ByteArray, save: (ByteArray) -> Unit)
     store.replace(all)
     val (out, changed) = writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } ?: name.removePrefix(PHONE_ONLY).toLongOrNull().takeIf { name.startsWith(PHONE_ONLY) } }, System.currentTimeMillis() / 1000)
     if (changed > 0) save(out)
-    return "Synced: ${all.count { it.saved } - before} new here, $changed updated on the phone" +
+    return "The file holds $lastFileFavorites library titles. Synced: ${all.count { it.saved } - before} new here, ${all.count { it.saved }} in all, $changed updated on the phone" +
         if (skipped > 0) ", skipped $skipped from sources this app lacks" else ""
 }
 
@@ -965,7 +976,29 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                         }
                     },
                 ) {
-                    Picture(pictureUrl(shown), source.name, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center), ContentScale.Fit)
+                    // The page turns like a leaf of a book: it swings in and out around its edge
+                    AnimatedContent(
+                        shown,
+                        Modifier.fillMaxSize(),
+                        transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(320)) },
+                        label = "leaf",
+                    ) { n ->
+                        val turn by transition.animateFloat({ tween(360) }, "turn") {
+                            when (it) {
+                                androidx.compose.animation.EnterExitState.PreEnter -> -55f
+                                androidx.compose.animation.EnterExitState.Visible -> 0f
+                                androidx.compose.animation.EnterExitState.PostExit -> 55f
+                            }
+                        }
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                rotationY = if (rtl) -turn else turn
+                                cameraDistance = 16f * density
+                            },
+                        ) {
+                            Picture(pictureUrl(n), source.name, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center), ContentScale.Fit)
+                        }
+                    }
                     Row(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl) 1 else -1) })
                         Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl) -1 else 1) })
@@ -1293,11 +1326,15 @@ private fun SharedTransitionScope.ExplorePage(store: Store, visibility: Animated
     var again by remember { mutableStateOf(0) }
     val library = store.entries.filter { it.saved }
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Heading("Explore")
             Text("Picked from the genres in your library", style = MaterialTheme.typography.bodyMedium)
-            Box(Modifier.weight(1f))
-            OutlinedTextField(hide.value, { hide.value = it }, singleLine = true, placeholder = { Text("Hide genres: a, b") })
+            OutlinedTextField(hide.value, { hide.value = it }, singleLine = true, placeholder = { Text("Hide genres: a, b") }, modifier = Modifier.widthIn(min = 220.dp, max = 300.dp))
             OutlinedButton(onClick = { again++ }) { Label("Refresh") }
         }
         if (library.isEmpty()) Text("Sync your library from the phone first (Home, Sync with phone).")

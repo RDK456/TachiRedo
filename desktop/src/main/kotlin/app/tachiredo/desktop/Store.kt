@@ -122,6 +122,10 @@ data class SyncChapter(
 // endregion
 
 /** [entries] after taking in a sync or backup file, and how many titles belong to sources this app lacks. */
+/** How many library titles the last file read held, to tell the user what the phone really sent. */
+// shortcut: a global for one number, fine while one sync runs at a time
+internal var lastFileFavorites = 0
+
 fun importBackup(
     bytes: ByteArray,
     entries: List<Entry>,
@@ -133,6 +137,7 @@ fun importBackup(
     val all = entries.associateByTo(LinkedHashMap()) { it.key }
     var skipped = 0
     val categoryNames = backup.categories.associate { it.order to it.name }
+    lastFileFavorites = backup.manga.count { it.favorite }
     backup.manga.filter { it.favorite }.forEach { manga ->
         val source = sourceName(manga.source)
         if (source == null) {
