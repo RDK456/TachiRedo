@@ -135,4 +135,29 @@ class StoreTest {
         assertEquals(1, changed)
         assertEquals(false, importBackup(out, emptyList()) { "ONE" }.first.any { it.saved })
     }
+
+    @Test
+    fun `update fetches only the changed files out of a zip and orders versions`() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        val zipFile = File(dir, "r.zip")
+        java.util.zip.ZipOutputStream(zipFile.outputStream()).use { z ->
+            mapOf("TachiRedo/app/a.jar" to "same".repeat(300), "TachiRedo/app/b.jar" to "new ".repeat(500), "TachiRedo/app/c.jar" to "added")
+                .forEach { (n, t) -> z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() }
+        }
+        val root = File(dir, "app-root").also { File(it, "app").mkdirs() }
+        File(root, "app/a.jar").writeText("same".repeat(300))
+        File(root, "app/b.jar").writeText("old")
+        File(root, "app/gone.jar").writeText("x")
+        val zip = FileBytes(zipFile)
+        val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), root)
+        assertEquals(listOf("TachiRedo/app/b.jar", "TachiRedo/app/c.jar"), changed.map { it.name })
+        assertEquals(listOf("app/gone.jar"), removed)
+        val out = File(dir, "out/b.jar")
+        ZipDelta.extract(zip, changed.first(), out)
+        assertEquals("new ".repeat(500), out.readText())
+
+        assertEquals(true, Updater.newer("v0.0.1-beta.5", "0.0.1-beta.4"))
+        assertEquals(true, Updater.newer("v0.0.1", "0.0.1-beta.9"))
+        assertEquals(false, Updater.newer("v0.0.1-beta.4", "0.0.1-beta.4"))
+    }
 }

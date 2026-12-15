@@ -150,6 +150,18 @@ internal val colors = darkColorScheme(
 fun main(args: Array<String>) {
     // A look at one source without a window: --check MANGADEX
     if (args.firstOrNull() == "--check") return check(args.getOrElse(1) { "MANGADEX" })
+    // How much of the newest release this folder would need: --delta FOLDER
+    if (args.firstOrNull() == "--delta") return runBlocking {
+        Updater.chooseBeta(true)
+        Updater.check()
+        println(Updater.status)
+        val release = Updater.available ?: Release("v0.0.1-beta.4", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.4/TachiRedo-v0.0.1-beta.4-windows.zip", 0)
+        val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
+        val zip = WebBytes(release.zipUrl, size)
+        val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
+        println("zip $size bytes; changed ${changed.map { it.name }}; removed $removed; fetched ${zip.taken} bytes for the table")
+        changed.firstOrNull()?.let { ZipDelta.extract(zip, it, File(System.getProperty("java.io.tmpdir"), "delta-test/${it.name.substringAfterLast('/')}")); println("fetched ${zip.taken} bytes in all") }
+    }
     application {
         val store = remember { Store() }
         val stack = remember { mutableStateListOf<Page>(Page.Home) }
@@ -419,6 +431,7 @@ private fun Heading(text: String) {
 @Composable
 private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVisibilityScope, open: (Entry) -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { if (Updater.available == null && Updater.status.isEmpty()) Updater.check() }
     val reading = store.entries.filter { it.lastReadAt > 0 }.sortedByDescending { it.lastReadAt }.take(12)
     val library = store.entries.filter { it.saved }.sortedBy { it.title.lowercase() }
     val featured = (reading + library).distinctBy { it.key }.take(8)
@@ -435,6 +448,11 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
+        Updater.available?.let { r ->
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("Update ${r.tag} is ready: Settings, Updates.", color = MaterialTheme.colorScheme.primary)
+            }
+        }
         if (featured.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Hero(featured[turn % featured.size], open)
@@ -976,6 +994,7 @@ private fun TrackDialog(tracker: Tracker, entry: Entry, close: () -> Unit, bind:
 private fun SettingsPage(store: Store) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Heading("Settings") }
+        item { UpdateCard() }
         items(allTrackers, key = { it.name }) { TrackerCard(it) }
         item {
             Text("Other trackers (ComicK, MangaBaka, Hardcover and more) are tracked on the phone; their status shows on each title here.", style = MaterialTheme.typography.bodySmall)
@@ -1146,6 +1165,27 @@ private fun DoctorPage(store: Store) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UpdateCard(exit: () -> Unit = { kotlin.system.exitProcess(0) }) {
+    val scope = rememberCoroutineScope()
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Updates", style = MaterialTheme.typography.titleLarge)
+            Text("Version $VERSION", style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(Updater.beta, { Updater.chooseBeta(true) }, { Text("Beta") })
+                FilterChip(!Updater.beta, { Updater.chooseBeta(false) }, { Text("Stable") })
+                OutlinedButton(enabled = !Updater.busy, onClick = { scope.launch { Updater.check() } }) { Text("Check for updates") }
+                Updater.available?.let { r ->
+                    Button(enabled = !Updater.busy, onClick = { scope.launch { Updater.install(r, exit) } }) { Text("Update to ${r.tag}") }
+                }
+            }
+            if (Updater.status.isNotEmpty()) Text(Updater.status, style = MaterialTheme.typography.bodySmall)
+            Text("Only the files that changed are downloaded.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
