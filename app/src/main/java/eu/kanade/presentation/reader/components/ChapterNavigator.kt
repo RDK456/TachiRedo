@@ -1,6 +1,7 @@
 package eu.kanade.presentation.reader.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -12,21 +13,28 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,15 +47,20 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.presentation.util.isTabletUi
+import kotlinx.coroutines.delay
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Slider
 import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.math.abs
 
 @Composable
 fun ChapterNavigator(
@@ -85,6 +98,7 @@ fun ChapterNavigator(
         return
     }
     // SY <--
+    val jumps = rememberJumps(currentPage, totalPages, onPageIndexChange)
     val isTabletUi = isTabletUi()
     val horizontalPadding = if (isTabletUi) 24.dp else 8.dp
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -141,6 +155,7 @@ fun ChapterNavigator(
                                 // SY <--
                                 // KMK -->
                                 color = textColor,
+                                modifier = Modifier.clickable(onClick = jumps.ask),
                                 // KMK <--
                             )
                             // Taking up full length so the slider doesn't shift when 'currentPage' length changes
@@ -162,6 +177,7 @@ fun ChapterNavigator(
                             valueRange = 1..totalPages,
                             onValueChange = f@{
                                 if (it == currentPage) return@f
+                                jumps.dragged()
                                 onPageIndexChange(it - 1)
                             },
                             interactionSource = interactionSource,
@@ -211,6 +227,7 @@ fun ChapterNavigatorVert(
     modifier: Modifier = Modifier,
     // KMK <--
 ) {
+    val jumps = rememberJumps(currentPage, totalPages, onPageIndexChange)
     val isTabletUi = isTabletUi()
     val verticalPadding = if (isTabletUi) 24.dp else 8.dp
 
@@ -262,6 +279,7 @@ fun ChapterNavigatorVert(
                     // SY <--
                     // KMK -->
                     color = textColor,
+                    modifier = Modifier.clickable(onClick = jumps.ask),
                     // KMK <--
                 )
 
@@ -297,6 +315,7 @@ fun ChapterNavigatorVert(
                     valueRange = 1..totalPages,
                     onValueChange = f@{
                         if (it == currentPage) return@f
+                        jumps.dragged()
                         onPageIndexChange(it - 1)
                     },
                     interactionSource = interactionSource,
@@ -326,6 +345,73 @@ fun ChapterNavigatorVert(
         }
     }
 }
+
+// KMK -->
+private class Jumps(val ask: () -> Unit, val dragged: () -> Unit)
+
+/** A tap on the page number asks for a page; after a jump, "back to page N" is offered for a few seconds. */
+@Composable
+private fun rememberJumps(currentPage: Int, totalPages: Int, onPageIndexChange: (Int) -> Unit): Jumps {
+    var asking by remember { mutableStateOf(false) }
+    var from by remember(totalPages) { mutableStateOf<Int?>(null) }
+    var moves by remember(totalPages) { mutableIntStateOf(0) }
+    LaunchedEffect(moves) {
+        if (moves > 0) {
+            delay(6_000)
+            from = null
+        }
+    }
+    val back = from
+    if (back != null && abs(back - currentPage) > 2) {
+        Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, -140)) {
+            Button(onClick = {
+                from = null
+                onPageIndexChange(back - 1)
+            }) { Text("↩ $back") }
+        }
+    }
+    if (asking) {
+        var text by remember { mutableStateOf("") }
+        val target = text.toIntOrNull()?.takeIf { it in 1..totalPages }
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("1 - $totalPages") },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = target != null,
+                    onClick = {
+                        asking = false
+                        from = currentPage
+                        moves++
+                        onPageIndexChange(target!! - 1)
+                    },
+                ) { Text(stringResource(MR.strings.action_ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { asking = false }) { Text(stringResource(MR.strings.action_cancel)) }
+            },
+        )
+    }
+    val page by rememberUpdatedState(currentPage)
+    return remember(totalPages) {
+        Jumps(
+            ask = { asking = true },
+            dragged = {
+                if (from == null) from = page
+                moves++
+            },
+        )
+    }
+}
+// KMK <--
 
 @Preview
 @Composable

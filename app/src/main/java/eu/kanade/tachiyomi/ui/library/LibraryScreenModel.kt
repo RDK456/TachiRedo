@@ -903,8 +903,22 @@ class LibraryScreenModel(
             DownloadAction.NEXT_25_CHAPTERS -> downloadNextChapters(25)
             DownloadAction.UNREAD_CHAPTERS -> downloadNextChapters(null)
             DownloadAction.BOOKMARKED_CHAPTERS -> downloadBookmarkedChapters()
+            DownloadAction.DELETE_READ -> deleteReadDownloads()
         }
         clearSelection()
+    }
+
+    private fun deleteReadDownloads() {
+        val mangas = state.value.selectedManga
+        screenModelScope.launchNonCancellable {
+            mangas.forEach { manga ->
+                val source = sourceManager.get(manga.source) ?: return@forEach
+                val read = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>()
+                    .await(manga.id)
+                    .filter { it.read }
+                if (read.isNotEmpty()) downloadManager.deleteChapters(read, manga, source)
+            }
+        }
     }
 
     private fun downloadNextChapters(amount: Int?) {

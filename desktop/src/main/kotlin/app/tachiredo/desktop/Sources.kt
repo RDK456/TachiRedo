@@ -79,7 +79,7 @@ object Sources : MangaLoaderContext() {
     /** Text sources need a reader of their own, which this app does not have yet. */
     val all: List<ParserMangaSource> by lazy {
         parsers.sources
-            .filter { !it.isBroken && it.contentType != ContentType.NOVEL && it.contentType != ContentType.BOOK }
+            .filter { !it.isBroken }
             .sortedBy { it.title.lowercase() }
     }
 

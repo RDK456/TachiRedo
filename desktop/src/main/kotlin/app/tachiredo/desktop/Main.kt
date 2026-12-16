@@ -970,6 +970,7 @@ private fun SharedTransitionScope.DetailsPage(
                                     label = { Text("My notes") }, leadingIcon = { Icon(Icons.Rounded.EditNote, null) },
                                     modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 4,
                                 )
+                                WelcomeBack(current, chapters) { read(chapters, it) }
                                 if (next >= 0) {
                                     Button(onClick = { read(chapters, next) }) {
                                         Text(if (current.read.isEmpty()) "Start reading" else "Continue")
@@ -979,6 +980,7 @@ private fun SharedTransitionScope.DetailsPage(
                                 OutlinedButton(onClick = {
                                     scope.launch { chapters.filter { it.url !in current.read }.forEach { runCatching { Downloads.save(current, it) } } }
                                 }) { Label("Download unread") }
+                                if (chapters.any { it.url in current.read && Downloads.has(current, it) }) DeleteReadDownloads(current, chapters)
                                 if (branches.size > 1) {
                                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         itemsIndexed(branches) { index, it ->
@@ -1014,6 +1016,9 @@ private fun SharedTransitionScope.DetailsPage(
                                 onClick = { read(chapters, chapters.indexOf(chapter)) },
                             ) {
                                 Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    remember(chapter.url, Downloads.busy[chapter.url]) { runCatching { Downloads.files(current, chapter)?.firstOrNull() }.getOrNull() }?.let {
+                                        Picture(it, current.source, Modifier.padding(end = 12.dp).size(width = 38.dp, height = 52.dp).clip(RoundedCornerShape(6.dp)))
+                                    }
                                     Text(
                                         chapter.name(),
                                         Modifier.weight(1f).padding(vertical = 12.dp),
@@ -1089,7 +1094,9 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
             OutlinedButton(onClick = { goTo(page.index - 1) }, enabled = page.index > 0) { Label("Previous") }
             OutlinedButton(onClick = { goTo(nextIndex()) }, enabled = hasNext) { Label("Next") }
         }
-        Load(chapter.url, block = {
+        val tools = remember { ReaderTools() }
+        if (isText(page.entry.source)) NovelChapter(store, page, chapter, incognito, if (hasNext) ({ goTo(nextIndex()) }) else null)
+        else Load(chapter.url, block = {
             val saved = Downloads.files(page.entry, chapter)
             saved to if (saved != null) emptyList() else if (Suwayomi.isServerSource(page.entry.source)) Suwayomi.pages(chapter) else Sources.parser(Sources.named(page.entry.source)!!).getPages(chapter)
         }) { (saved, pages) ->
@@ -1138,9 +1145,11 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
             }
             if (paged && count > 0) {
                 val focus = remember { FocusRequester() }
-                LaunchedEffect(chapter.url) { focus.requestFocus() }
+                LaunchedEffect(chapter.url, tools.asking) { if (!tools.asking) focus.requestFocus() }
                 val rtl = Reading.mode == ReadingMode.RIGHT_TO_LEFT
-                val step = { delta: Int ->
+                GoToPage(tools, count, { shown }) { shown = it }
+                val step = { turn: Int ->
+                    val delta = if (tools.double) turn * 2 else turn
                     // At the last page, forward goes on to the next chapter when asked to
                     if (delta > 0 && shown >= count - 1 && hasNext && Options["auto_next", "off"] == "on") goTo(nextIndex())
                     else if (delta < 0 && shown == 0 && page.index > 0 && Options["auto_next", "off"] == "on") goTo(page.index - 1)
@@ -1150,6 +1159,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 if (shown + 1 < count) pictureUrl(shown + 1).let { }
                 Box(
                     Modifier.fillMaxSize().focusRequester(focus).focusable().onKeyEvent {
+                        if (tools.key(it) { back -> shown = back }) return@onKeyEvent true
                         if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
                         when (it.key) {
                             Key.DirectionRight -> { step(if (rtl) -1 else 1); true }
@@ -1181,14 +1191,20 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                                 cameraDistance = 16f * density
                             },
                         ) {
-                            Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center), if (Options["fit", "screen"] == "width") ContentScale.FillWidth else ContentScale.Fit, crisp = true)
+                            if (tools.double && n + 1 < count) Row(Modifier.fillMaxSize().magnifier(tools.magnify)) {
+                                val pair = if (rtl) listOf(n + 1, n) else listOf(n, n + 1)
+                                pair.forEach { Picture(pictureUrl(it), page.entry.source, Modifier.weight(1f).fillMaxHeight(), ContentScale.Fit, crisp = true) }
+                            } else Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center).magnifier(tools.magnify), if (Options["fit", "screen"] == "width") ContentScale.FillWidth else ContentScale.Fit, crisp = true)
                         }
                     }
                     Row(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl != (Options["tap_invert", "off"] == "on")) 1 else -1) })
                         Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl != (Options["tap_invert", "off"] == "on")) -1 else 1) })
                     }
-                    if (Options.pageCount) Text("${shown + 1} / $count", Modifier.align(Alignment.BottomCenter).padding(10.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
+                    tools.from?.let { back ->
+                        OutlinedButton(onClick = { tools.from = null; shown = back }, Modifier.align(Alignment.TopCenter).padding(10.dp)) { Text("Back to page ${back + 1}") }
+                    }
+                    if (Options.pageCount) Text("${shown + 1} / $count", Modifier.align(Alignment.BottomCenter).padding(10.dp).clickable { tools.asking = true }.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
                 }
             } else LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                 items(count) { n ->
@@ -1357,6 +1373,8 @@ private fun ago(at: Long): String {
 /** Library titles with chapters not read yet, found by asking each source. */
 @Composable
 private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
+    var coming by remember { mutableStateOf(false) }
+    if (coming) ComingUp(store, open) { coming = false }
     // "Update only titles I have started" leaves out the ones with nothing read
     val library = store.entries.filter { it.saved && (Options["update_started", "off"] != "on" || it.read.isNotEmpty()) }
     // Sources the library uses, then the well-stocked one, are asked for a cover that is missing
@@ -1390,7 +1408,7 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Heading("Updates")
+                Heading("Updates"); OutlinedButton(onClick = { coming = true }) { Text("Coming up") }
                 Box(Modifier.weight(1f))
                 OutlinedButton(onClick = { attempt++ }) { Label("Check again") }
             }

@@ -392,6 +392,17 @@ class MangaScreenModel(
         }
 
         screenModelScope.launchIO {
+            val last = Injekt.get<tachiyomi.domain.history.interactor.GetHistory>().await(mangaId)
+                .filter { it.readAt != null }
+                .maxByOrNull { it.readAt!!.time } ?: return@launchIO
+            val days = (System.currentTimeMillis() - last.readAt!!.time) / 86_400_000L
+            if (days < 14) return@launchIO
+            val chapter = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(mangaId)
+                .find { it.id == last.chapterId } ?: return@launchIO
+            snackbarHostState.showSnackbar("Last read $days days ago: ${chapter.name}")
+        }
+
+        screenModelScope.launchIO {
             getExcludedScanlators.subscribe(mangaId)
                 .flowWithLifecycle(lifecycle)
                 .distinctUntilChanged()
@@ -1339,6 +1350,13 @@ class MangaScreenModel(
     }
 
     fun runDownloadAction(action: DownloadAction) {
+        if (action == DownloadAction.DELETE_READ) {
+            val read = allChapters.orEmpty()
+                .filter { it.chapter.read && it.downloadState == Download.State.DOWNLOADED }
+                .map { it.chapter }
+            if (read.isNotEmpty()) deleteChapters(read)
+            return
+        }
         val chaptersToDownload = when (action) {
             DownloadAction.NEXT_1_CHAPTER -> getUnreadChaptersSorted().take(1)
             DownloadAction.NEXT_5_CHAPTERS -> getUnreadChaptersSorted().take(5)
@@ -1346,6 +1364,7 @@ class MangaScreenModel(
             DownloadAction.NEXT_25_CHAPTERS -> getUnreadChaptersSorted().take(25)
             DownloadAction.UNREAD_CHAPTERS -> getUnreadChapters()
             DownloadAction.BOOKMARKED_CHAPTERS -> getBookmarkedChapters()
+            DownloadAction.DELETE_READ -> emptyList()
         }
         if (chaptersToDownload.isNotEmpty()) {
             startDownload(chaptersToDownload, false)
