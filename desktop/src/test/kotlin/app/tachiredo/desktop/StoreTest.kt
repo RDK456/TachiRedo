@@ -193,7 +193,18 @@ class StoreTest {
     }
 
     @Test
-    fun `the engine's zip loses its top folder and refuses a path that leaves the target, and index_pb means the json index`() {
+    fun `two copies of a title become one and lose nothing`() {
+        val a = Entry("s", "/1", "T", saved = true, read = setOf("c1"), lastReadAt = 5, lastChapter = "c1")
+        val b = Entry("s", "/1", "T", cover = "x", saved = true, read = setOf("c2"), lastReadAt = 9, lastChapter = "c2")
+        val one = listOf(a, b, Entry("s", "/2", "U")).merged()
+        assertEquals(2, one.size)
+        assertEquals(setOf("c1", "c2"), one[0].read)
+        assertEquals("c2", one[0].lastChapter)
+        assertEquals("x", one[0].cover)
+    }
+
+    @Test
+    fun `the engine's zip loses its top folder and refuses a path that leaves the target, and an old index means the new one next to it`() {
         val dir = java.nio.file.Files.createTempDirectory("engine").toFile()
         fun zip(vararg names: String) = java.io.File.createTempFile("eng", ".zip").also { f ->
             java.util.zip.ZipOutputStream(f.outputStream()).use { z -> names.forEach { z.putNextEntry(java.util.zip.ZipEntry(it)); z.write(1); z.closeEntry() } }
@@ -201,8 +212,8 @@ class StoreTest {
         Engine.unzip(zip("top/bin/a.jar", "top/jre/bin/javaw.exe"), dir)
         assertEquals(true, java.io.File(dir, "bin/a.jar").exists() && java.io.File(dir, "jre/bin/javaw.exe").exists())
         assertEquals(true, runCatching { Engine.unzip(zip("top/../../evil.txt"), dir) }.isFailure)
-        assertEquals("https://x/repo/index.min.json", Suwayomi.jsonRepo(" https://x/repo/index.pb "))
-        assertEquals("https://x/repo/index.min.json", Suwayomi.jsonRepo("https://x/repo/index.min.json"))
+        assertEquals("https://x/repo/index.pb", Suwayomi.protobufRepo(" https://x/repo/index.min.json "))
+        assertEquals("https://x/repo/index.pb", Suwayomi.protobufRepo("https://x/repo/index.pb"))
     }
 
     @Test

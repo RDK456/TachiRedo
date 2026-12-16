@@ -126,10 +126,13 @@ internal object Suwayomi {
         val pkgOf = mutableMapOf<Long, String>()
         repos().forEach { r ->
             runCatching {
-                val text = Sources.httpClient.newCall(Request.Builder().url(r).build()).execute().use { it.body.string() }
-                json.parseToJsonElement(text).jsonArray.forEach { e ->
+                val address = if (r.endsWith("/index.pb")) r.removeSuffix("pb") + "json" else r
+                val text = Sources.httpClient.newCall(Request.Builder().url(address).build()).execute().use { it.body.string() }
+                val root = json.parseToJsonElement(text)
+                val list = if (root is JsonArray) root else root.jsonObject["extensionList"]!!.jsonObject["extensions"]!!.jsonArray
+                list.forEach { e ->
                     val o = e.jsonObject
-                    val pkg = o["pkg"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                    val pkg = (o["pkg"] ?: o["packageName"])?.jsonPrimitive?.contentOrNull ?: return@forEach
                     o["sources"]?.jsonArray?.forEach { s -> s.jsonObject["id"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()?.let { pkgOf.putIfAbsent(it, pkg) } }
                 }
             }
@@ -233,6 +236,8 @@ internal object Suwayomi {
                 o["isInstalled"]?.str() == "true", o["hasUpdate"]?.str() == "true", o["isNsfw"]?.str() == "true",
             )
         }
+            // Repositories that moved on answer old apps with these two in place of their list
+            .filterNot { it.name == "Outdated App" || it.name.startsWith("Update to Mihon") }
 
     /** Asks the repositories for their lists again. */
     // A server that has just been given a repository can answer the first ask with an empty list: asked once more
@@ -247,14 +252,73 @@ internal object Suwayomi {
         gql("mutation { updateExtension(input: {id: ${q(pkg)}, patch: {$patch}}) { extension { pkgName } } }")
     }
 
-    suspend fun repos(): List<String> =
+    // Newer servers keep repositories as "extension stores". Ones added before that are still in the old setting, so both are read
+    suspend fun repos(): List<String> = (stores().orEmpty() + settingRepos()).distinct()
+
+    private suspend fun settingRepos(): List<String> =
         gql("{ settings { extensionRepos } }")["settings"]!!.jsonObject["extensionRepos"]!!.jsonArray.mapNotNull { it.str() }
 
-    /** The server reads the JSON index; a repository given as its protobuf index (index.pb) is the JSON one next to it. */
-    internal fun jsonRepo(url: String) = url.trim().let { if (it.endsWith("/index.pb")) it.removeSuffix("index.pb") + "index.min.json" else it }
+    private suspend fun setSettingRepos(list: List<String>) {
+        gql("mutation { setSettings(input: {settings: {extensionRepos: [${list.joinToString { q(it) }}]}}) { settings { extensionRepos } } }")
+    }
+
+    /** Null on a server from before extension stores. */
+    private suspend fun stores(): List<String>? = try {
+        gql("{ extensionStores { nodes { indexUrl } } }")["extensionStores"]!!.jsonObject["nodes"]!!.jsonArray.mapNotNull { it.jsonObject["indexUrl"]?.str() }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    private suspend fun addStore(url: String): Boolean = try {
+        gql("mutation { addExtensionStore(input: {indexUrl: ${q(url)}}) { extensionStore { indexUrl } } }")
+        true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
+    private suspend fun removeStore(url: String) {
+        gql("mutation { removeExtensionStore(input: {indexUrl: ${q(url)}}) { clientMutationId } }")
+    }
+
+    /** Repositories that moved to the new index answer the old address with "Outdated App" only: they are moved over. */
+    suspend fun upgradeRepos() {
+        if (stores() == null) return
+        val all = repos()
+        if (all.none { protobufRepo(it) != it } && settingRepos().isEmpty()) return
+        setRepos(all)
+        runCatching { refreshExtensions() }
+    }
+
+    /** The new index that sits next to a repository's old one. */
+    internal fun protobufRepo(url: String) = url.trim().let { if (it.endsWith("/index.min.json")) it.removeSuffix("index.min.json") + "index.pb" else it }
+
+    private suspend fun answers(url: String) = withContext(Dispatchers.IO) {
+        runCatching { Sources.httpClient.newCall(Request.Builder().url(url).build()).execute().use { it.isSuccessful } }.getOrDefault(false)
+    }
 
     suspend fun setRepos(list: List<String>) {
-        gql("mutation { setSettings(input: {settings: {extensionRepos: [${list.joinToString { q(jsonRepo(it)) }}]}}) { settings { extensionRepos } } }")
+        val wanted = list.map { it.trim() }.distinct()
+        var have = stores() ?: return setSettingRepos(wanted)
+        val known = have + settingRepos()
+        if (known.size > have.size) {
+            // Emptying the old setting empties the stores too, so it comes first, and not at all while offline
+            if (wanted.none { answers(protobufRepo(it)) || answers(it) }) throw IOException("The repositories cannot be reached right now. Check the internet and try again.")
+            setSettingRepos(emptyList())
+            have = stores().orEmpty()
+        }
+        (have - wanted.toSet()).forEach { removeStore(it) }
+        wanted.forEach { url ->
+            val new = protobufRepo(url)
+            if (new != url && (new in have || addStore(new))) {
+                if (url in have) removeStore(url)
+            } else if (url !in have && !addStore(url) && url !in known) {
+                throw IOException("That address is not an extension repository this app can read.")
+            }
+        }
     }
 
     private fun mangaOf(o: JsonObject, source: MangaSource): Manga {
@@ -439,7 +503,7 @@ internal fun ExtensionsPanel(store: Store, back: () -> Unit) {
         }
         if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.primary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(repo, { repo = it }, label = { Text("Extension repository (index.min.json address)") }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(repo, { repo = it }, label = { Text("Extension repository address") }, singleLine = true, modifier = Modifier.weight(1f))
             OutlinedButton(enabled = !busy && repo.isNotBlank(), onClick = {
                 run("Adding…") { Suwayomi.setRepos((repos + repo.trim()).distinct()); repo = ""; Suwayomi.refreshExtensions(); reload() }
             }) { Icon(Icons.Rounded.Add, null, Modifier.padding(end = 6.dp)); Text("Add") }

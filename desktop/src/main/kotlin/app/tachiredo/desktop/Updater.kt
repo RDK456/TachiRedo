@@ -15,7 +15,7 @@ import java.nio.ByteOrder
 import java.util.zip.CRC32
 import java.util.zip.Inflater
 
-const val VERSION = "0.0.1"
+const val VERSION = "0.0.2"
 
 /** Where bytes of the release zip come from: the web, asking only for the parts wanted, or a file. */
 interface ZipBytes {

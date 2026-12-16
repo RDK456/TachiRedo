@@ -195,11 +195,13 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
     private fun getAppDataFileList(drive: Drive): MutableList<File> {
         try {
             // Search for the existing file by name in the appData folder
-            val query = "mimeType='application/x-gzip' and name = '$remoteFileName'"
+            // By name only: the file's type has differed between versions and devices
+            val query = "name = '$remoteFileName'"
             val fileList = drive.files()
                 .list()
                 .setSpaces("appDataFolder")
                 .setQ(query)
+                .setOrderBy("modifiedTime desc")
                 .setFields("files(id, name, createdTime, appProperties)")
                 .execute()
                 .files

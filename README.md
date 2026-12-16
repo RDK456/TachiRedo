@@ -3,7 +3,7 @@
 A free, open source reader for manga, comics and web novels, for Android and Windows.
 The phone app needs Android 8.0 or newer.
 
-**[Download](https://github.com/RDK456/TachiRedo/releases)** - v0.0.1 is the first stable release. Most phones need the `arm64-v8a` APK.
+**[Download](https://github.com/RDK456/TachiRedo/releases)** - latest stable: v0.0.2. Most phones need the `arm64-v8a` APK.
 
 ## Screenshots
 
@@ -24,13 +24,29 @@ The phone app needs Android 8.0 or newer.
 | <img src="docs/screenshots/pc-extras.jpg" width="405" alt="Windows Extras tools"> | <img src="docs/screenshots/pc-settings.jpg" width="405" alt="Windows settings"> |
 
 ### Android
-From an earlier beta, before the Paper look.
 
-| Home | Rising | Discover | Series | Search |
+| Home | Library | Title page | History | More |
 |:---:|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/home.jpg" width="160" alt="Home with top fan picks"> | <img src="docs/screenshots/rising.jpg" width="160" alt="Rising titles by popularity band"> | <img src="docs/screenshots/discover.jpg" width="160" alt="Discover with filters"> | <img src="docs/screenshots/series.jpg" width="160" alt="Series page with fan response"> | <img src="docs/screenshots/search.jpg" width="160" alt="Search across sources"> |
+| <img src="docs/screenshots/android-home.jpg" width="160" alt="Android Home with a large cover and reading chart"> | <img src="docs/screenshots/android-library.jpg" width="160" alt="Android library grid"> | <img src="docs/screenshots/android-title.jpg" width="160" alt="Android title page"> | <img src="docs/screenshots/android-history.jpg" width="160" alt="Android reading history"> | <img src="docs/screenshots/android-more.jpg" width="160" alt="Android More screen with TachiRedo extras"> |
 
 Covers shown belong to their owners.
+
+## What makes TachiRedo different
+
+| | |
+|---|---|
+| **One app for phone and PC** | A real Windows app with the same library, look and sync. |
+| **Live resume** | Stop on page 8 on your phone, carry on from page 8 on the PC or another phone. |
+| **Extensions on Windows** | Mihon/Komikku extensions run inside the PC app. |
+| **Two source systems in one** | Kotatsu's built-in sites and Mihon/Komikku extensions, side by side. |
+| **Self-healing library** | A title whose source died moves to a working one; Scan and fix repairs covers. |
+| **Sync your way** | Google Drive, your own Telegram bot, WebDAV, a file, or the PC as a home server. |
+| **I have 10 minutes** | Picks something you can finish in the time you have. |
+| **Where the anime ended** | Finds where to pick up the manga after the show. |
+| **Who is in this?** | Character names and faces for any title. |
+| **Find a page from a screenshot** | Saw a panel somewhere? Find the title (Windows). |
+| **Time machine** | Go back to how your library was on an earlier day. |
+| **Your year in manga** | A recap of what you read. |
 
 ## Features
 

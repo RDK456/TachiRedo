@@ -27,7 +27,7 @@ object Engine {
     private const val RELEASE = "v2.4.2373"
     const val DOWNLOAD_MB = 350
     private const val LOCAL = "http://127.0.0.1:4567"
-    private const val DEFAULT_REPO = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json"
+    private const val DEFAULT_REPO = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
 
     /** Where the server's files are, and where its data (extensions, database, log) is. Properties let a test use other folders. */
     val home: File get() = System.getProperty("tachiredo.engine")?.let(::File) ?: File(Store.dataDir(), "engine")
@@ -134,6 +134,7 @@ object Engine {
             // Local use needs no login; the usual extension repository is there from the start
             if (Suwayomi.url == LOCAL || Suwayomi.url.isEmpty()) {
                 runCatching { if (Suwayomi.repos().isEmpty()) Suwayomi.setRepos(listOf(DEFAULT_REPO)) }
+                runCatching { Suwayomi.upgradeRepos() }
             }
             runCatching { Suwayomi.loadSources() }
         } catch (e: CancellationException) {

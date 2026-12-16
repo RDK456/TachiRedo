@@ -65,6 +65,13 @@ Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not
 - 🟡 High refresh rate, off in battery saver
 - 🟡 In-app updates: stable or beta
 
+## Fixed in v0.0.2
+- PC: extensions list was empty after Keiyoushi changed its repository format.
+- PC: titles appeared twice in the library after a sync.
+- Google Drive sync reported success but other devices saw nothing.
+- A second phone's first sync did not download the other phone's titles.
+- Icons for TachiRedo extras.
+
 ## Added 16 Dec 2026 (v0.0.1)
 
 - Paper look on PC and phone: white rounded panels, red accent, big cover on Home.

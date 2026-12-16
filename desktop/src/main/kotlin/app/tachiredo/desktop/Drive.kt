@@ -35,6 +35,9 @@ import java.util.concurrent.TimeUnit
  */
 object Drive {
     private const val FILE = "TachiRedo_sync.proto.gz"
+    // Changed only by tests
+    internal var api = "https://www.googleapis.com"
+    internal var oauth = "https://oauth2.googleapis.com"
     private const val SCOPES = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata"
     private val json = Json { ignoreUnknownKeys = true }
     private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
@@ -66,7 +69,7 @@ object Drive {
 
     private fun tokenRequest(vararg pairs: Pair<String, String>): JsonObject {
         val body = FormBody.Builder().apply { pairs.forEach { add(it.first, it.second) } }.build()
-        http.newCall(Request.Builder().url("https://oauth2.googleapis.com/token").post(body).build()).execute().use {
+        http.newCall(Request.Builder().url("$oauth/token").post(body).build()).execute().use {
             val o = json.parseToJsonElement(it.body.string()).jsonObject
             check(it.isSuccessful) { o["error_description"]?.jsonPrimitive?.contentOrNull ?: o["error"]?.jsonPrimitive?.contentOrNull ?: "Google refused (${it.code})" }
             return o
@@ -118,8 +121,8 @@ object Drive {
     private fun call(token: String, request: Request.Builder): okhttp3.Response = http.newCall(request.header("Authorization", "Bearer $token").build()).execute()
 
     private fun findId(token: String): String? {
-        val url = "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
-            .addQueryParameter("spaces", "appDataFolder").addQueryParameter("q", "name = '$FILE'").addQueryParameter("fields", "files(id)").build()
+        val url = "$api/drive/v3/files".toHttpUrl().newBuilder()
+            .addQueryParameter("spaces", "appDataFolder").addQueryParameter("q", "name = '$FILE'").addQueryParameter("orderBy", "modifiedTime desc").addQueryParameter("fields", "files(id)").build()
         call(token, Request.Builder().url(url)).use {
             check(it.isSuccessful) { "Google Drive answered ${it.code}" }
             return json.parseToJsonElement(it.body.string()).jsonObject["files"]?.jsonArray?.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
@@ -130,7 +133,7 @@ object Drive {
     fun pull(): ByteArray? {
         val token = access()
         val id = findId(token) ?: return null
-        call(token, Request.Builder().url("https://www.googleapis.com/drive/v3/files/$id?alt=media")).use {
+        call(token, Request.Builder().url("$api/drive/v3/files/$id?alt=media")).use {
             check(it.isSuccessful) { "Could not download the sync file (${it.code})" }
             return SyncCrypto.open(it.body.bytes(), Options["sync_passphrase", ""])
         }
@@ -143,20 +146,28 @@ object Drive {
         val id = findId(token)
         val media = bytes.toRequestBody("application/octet-stream".toMediaType())
         val request = if (id != null) {
-            Request.Builder().url("https://www.googleapis.com/upload/drive/v3/files/$id?uploadType=media").patch(media)
+            Request.Builder().url("$api/upload/drive/v3/files/$id?uploadType=media").patch(media)
         } else {
             val meta = """{"name":"$FILE","parents":["appDataFolder"],"mimeType":"application/x-gzip"}""".toRequestBody("application/json".toMediaType())
             val body = MultipartBody.Builder().setType("multipart/related".toMediaType()).addPart(meta).addPart(media).build()
-            Request.Builder().url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart").post(body)
+            Request.Builder().url("$api/upload/drive/v3/files?uploadType=multipart").post(body)
         }
-        call(token, request).use { check(it.isSuccessful) { "Could not upload the sync file (${it.code})" } }
+        val sent = call(token, request).use {
+            check(it.isSuccessful) { "Could not upload the sync file (${it.code})" }
+            json.parseToJsonElement(it.body.string()).jsonObject["id"]!!.jsonPrimitive.content
+        }
+        // Says who wrote it last: a phone that sees its own id here replaces the file without merging
+        val owner = """{"appProperties":{"deviceId":"tachiredo-pc"}}""".toRequestBody("application/json".toMediaType())
+        call(token, Request.Builder().url("$api/drive/v3/files/$sent").patch(owner)).use {
+            check(it.isSuccessful) { "Could not mark the sync file (${it.code})" }
+        }
     }
 
     /** Deletes the sync file from Drive (the phone's "Clear sync data"). */
     fun purge(): String {
         val token = access()
         val id = findId(token) ?: return "Nothing to clear"
-        call(token, Request.Builder().url("https://www.googleapis.com/drive/v3/files/$id").delete()).use { check(it.isSuccessful) { "Google Drive answered ${it.code}" } }
+        call(token, Request.Builder().url("$api/drive/v3/files/$id").delete()).use { check(it.isSuccessful) { "Google Drive answered ${it.code}" } }
         return "Sync data cleared from Google Drive"
     }
 }

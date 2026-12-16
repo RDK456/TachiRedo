@@ -19,10 +19,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -40,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -72,15 +83,15 @@ import java.util.Calendar
 
 /** Small tools that belong to no single screen: time to read, binge queue, characters, anime, the year, the vault. */
 class ExtrasActivity : BaseActivity() {
-    private enum class Tool(val label: String) {
-        TIME("I have a few minutes"),
-        BINGE("Binge queue"),
-        CHARACTERS("Who is in this?"),
-        ANIME("Where did the anime end?"),
-        YEAR("My year in manga"),
-        VAULT("Private vault"),
-        SHRINK("Make downloads smaller"),
-        TIME_MACHINE("Time machine"),
+    private enum class Tool(val label: String, val icon: ImageVector) {
+        TIME("I have a few minutes", Icons.Outlined.Timer),
+        BINGE("Binge queue", Icons.AutoMirrored.Outlined.PlaylistPlay),
+        CHARACTERS("Who is in this?", Icons.Outlined.People),
+        ANIME("Where did the anime end?", Icons.Outlined.Movie),
+        YEAR("My year in manga", Icons.Outlined.CalendarMonth),
+        VAULT("Private vault", Icons.Outlined.Lock),
+        SHRINK("Make downloads smaller", Icons.Outlined.Compress),
+        TIME_MACHINE("Time machine", Icons.Outlined.History),
     }
 
     private val queue: Preference<String>
@@ -98,7 +109,13 @@ class ExtrasActivity : BaseActivity() {
                     Column(Modifier.safeDrawingPadding()) {
                         Text(tool?.label ?: "TachiRedo extras", Modifier.padding(20.dp), style = MaterialTheme.typography.headlineSmall)
                         when (tool) {
-                            null -> Tool.entries.forEach { ListItem({ Text(it.label) }, Modifier.clickable { tool = it }) }
+                            null -> Tool.entries.forEach {
+                                ListItem(
+                                    { Text(it.label) },
+                                    Modifier.clickable { tool = it },
+                                    leadingContent = { Icon(it.icon, null, tint = MaterialTheme.colorScheme.primary) },
+                                )
+                            }
                             Tool.TIME -> Time()
                             Tool.BINGE -> Binge()
                             Tool.CHARACTERS -> Characters(start)

@@ -1,5 +1,14 @@
 package app.tachiredo.desktop
 
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.ImageSearch
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -71,10 +80,10 @@ internal fun hashPin(pin: String, salt: String = java.util.UUID.randomUUID().toS
 internal fun pinMatches(pin: String, stored: String): Boolean =
     stored.contains(':') && hashPin(pin, stored.substringBefore(':')) == stored
 
-private enum class Tool(val label: String) {
-    TIME("I have a few minutes"), BINGE("Binge queue"), CHARACTERS("Who is in this?"),
-    ANIME("Where did the anime end?"), YEAR("My year in manga"), VAULT("Private vault"),
-    SHRINK("Make downloads smaller"), DAYS("Time machine"), FIND("Find a page from a screenshot"),
+private enum class Tool(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    TIME("I have a few minutes", androidx.compose.material.icons.Icons.Rounded.Timer), BINGE("Binge queue", androidx.compose.material.icons.Icons.AutoMirrored.Rounded.PlaylistPlay), CHARACTERS("Who is in this?", androidx.compose.material.icons.Icons.Rounded.People),
+    ANIME("Where did the anime end?", androidx.compose.material.icons.Icons.Rounded.Movie), YEAR("My year in manga", androidx.compose.material.icons.Icons.Rounded.CalendarMonth), VAULT("Private vault", androidx.compose.material.icons.Icons.Rounded.Lock),
+    SHRINK("Make downloads smaller", androidx.compose.material.icons.Icons.Rounded.Compress), DAYS("Time machine", androidx.compose.material.icons.Icons.Rounded.History), FIND("Find a page from a screenshot", androidx.compose.material.icons.Icons.Rounded.ImageSearch),
 }
 
 @Composable
@@ -84,7 +93,7 @@ internal fun ExtrasPage(store: Store, open: (Entry) -> Unit) {
     Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Extras", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
-            Tool.entries.forEach { FilterChip(tool == it, { tool = it }, { Text(it.label) }) }
+            Tool.entries.forEach { FilterChip(tool == it, { tool = it }, { Text(it.label) }, leadingIcon = { androidx.compose.material3.Icon(it.icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) }) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (tool) {

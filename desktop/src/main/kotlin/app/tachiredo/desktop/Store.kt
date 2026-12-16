@@ -50,6 +50,29 @@ data class Entry(
     val key get() = "$source|$url"
 }
 
+/** One entry per title: a sync can bring a title in under its phone source, and it is moved onto the same key later. */
+internal fun List<Entry>.merged(): List<Entry> = groupBy { it.key }.values.map { same ->
+    same.reduce { a, b ->
+        val (new, old) = if (b.lastReadAt > a.lastReadAt) b to a else a to b
+        val unread = a.unread + b.unread
+        new.copy(
+            cover = new.cover ?: old.cover,
+            saved = a.saved || b.saved,
+            moved = a.moved && b.moved,
+            removed = a.removed && b.removed,
+            read = a.read + b.read - unread,
+            unread = unread,
+            categories = a.categories + b.categories,
+            genres = a.genres + b.genres,
+            tracks = new.tracks.ifEmpty { old.tracks },
+            tracked = old.tracked + new.tracked,
+            bookmarks = a.bookmarks + b.bookmarks,
+            unmarked = a.unmarked + b.unmarked,
+            notes = new.notes.ifEmpty { old.notes },
+        )
+    }
+}
+
 @Serializable
 data class Track(
     val tracker: String,
@@ -192,7 +215,7 @@ class Store(private val file: File = File(dataDir(), "library.json")) {
 
     private fun load(): List<Entry> {
         if (!file.exists()) return emptyList()
-        return runCatching { json.decodeFromString<List<Entry>>(file.readText()) }.getOrElse {
+        return runCatching { json.decodeFromString<List<Entry>>(file.readText()).merged() }.getOrElse {
             // Kept aside, not overwritten by the next save
             file.copyTo(File(file.path + ".unreadable"), overwrite = true)
             emptyList()
@@ -214,6 +237,8 @@ class Store(private val file: File = File(dataDir(), "library.json")) {
     fun put(entry: Entry) = replace(entries.filter { it.key != entry.key } + entry)
 
     fun replace(all: List<Entry>) {
+        @Suppress("NAME_SHADOWING")
+        val all = all.merged()
         entries = all
         file.parentFile.mkdirs()
         val next = File(file.path + ".tmp")

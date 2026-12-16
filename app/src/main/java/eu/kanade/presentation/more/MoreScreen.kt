@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.GetApp
@@ -212,6 +213,7 @@ fun MoreScreen(
                 TextPreferenceWidget(
                     title = "TachiRedo extras",
                     subtitle = "Binge queue, vault, characters, your year",
+                    icon = Icons.Outlined.AutoAwesome,
                     onPreferenceClick = onClickExtras,
                 )
             }
