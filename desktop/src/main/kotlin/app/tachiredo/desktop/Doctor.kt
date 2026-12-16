@@ -183,7 +183,8 @@ object Doctor {
     private suspend fun check(entry: Entry): Checked {
         if (Suwayomi.isServerSource(entry.source)) return Checked(entry, Health.FINE)
         if (Sources.named(entry.source) == null) return Checked(entry, Health.NO_SOURCE)
-        val manga = guarded { details(entry) }
+        var manga = guarded { details(entry) }
+        if (manga == null && Heal.tryHeal(entry.source) != null) manga = guarded { details(entry) }
         val names = Replacement.names(entry.title, manga?.altTitles.orEmpty() + entry.tracks.map { it.title })
         return when {
             manga == null || manga.chapters.isNullOrEmpty() -> Checked(entry, Health.NOT_LOADING, names)
@@ -324,7 +325,10 @@ object Doctor {
     private fun move(store: Store, entry: Entry, target: org.koitharu.kotatsu.parsers.model.Manga) {
         val old = store.get(entry)
         val oldChapters = runCatching { kotlinx.coroutines.runBlocking { details(old) } }.getOrNull()?.chapters.orEmpty()
-        val readNumbers = oldChapters.filter { it.url in old.read }.map { it.number.toInt() }.toSet()
+        // The other source may count chapters differently: one read chapter is compared by its pictures
+        val offset = kotlinx.coroutines.runBlocking { numberingOffset(oldChapters, target.chapters.orEmpty(), old.read) }
+        if (offset != 0) Log.add("Numbering", entry.title, "${target.source.name} counts $offset off; read marks were shifted to match")
+        val readNumbers = oldChapters.filter { it.url in old.read }.map { it.number.toInt() + offset }.toSet()
         val read = target.chapters.orEmpty().filter { it.number.toInt() in readNumbers }.map { it.url }.toSet()
         val fresh = target.toEntry().copy(
             saved = true, read = read, lastChapter = null, lastReadAt = old.lastReadAt,

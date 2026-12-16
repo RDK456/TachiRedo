@@ -1245,6 +1245,21 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 }
                 if (tools.text) PageText(pictureUrl(shown), chapter.source.name) { tools.text = false }
                 if (tools.quote) QuoteCard(pictureUrl(shown), chapter.source.name, page.entry.title) { tools.quote = false }
+                val here = pictureUrl(shown)
+                var cameFrom by remember(chapter.url) { mutableStateOf(shown) }
+                tools.markAd = { if (here != null) scope.launch { tools.notice = AdPages.mark(here, chapter.source.name) } }
+                LaunchedEffect(here) {
+                    val before = cameFrom
+                    cameFrom = shown
+                    // Only a page reached by turning to it is stepped over
+                    val turn = shown - before
+                    if (here == null || turn == 0 || kotlin.math.abs(turn) > 2 || shown + turn !in 0 until count) return@LaunchedEffect
+                    if (AdPages.isAd(here, chapter.source.name)) shown += if (turn > 0) 1 else -1
+                }
+                if (tools.notice.isNotEmpty()) {
+                    LaunchedEffect(tools.notice) { delay(2_500); tools.notice = "" }
+                    Text(tools.notice, Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall)
+                }
                 if (tools.pages) PageStrip(count, shown, chapter.source.name, { pictureUrl(it) }, { shown = it }) { tools.pages = false }
                 val step = { turn: Int ->
                     val delta = if (tools.double) turn * 2 else turn

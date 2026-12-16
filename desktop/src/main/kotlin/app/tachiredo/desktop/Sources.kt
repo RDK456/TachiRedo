@@ -101,6 +101,9 @@ object Sources : MangaLoaderContext() {
 
     fun named(name: String) = all.firstOrNull { it.name == name }
 
+    /** Drops the parser kept for [name], so that the next use reads its settings again. */
+    fun forget(name: String) { parserCache.remove(name) }
+
     fun parser(source: ParserMangaSource): MangaParser =
         parserCache.getOrPut(source.name) { newParserInstance(source) }
 
@@ -155,7 +158,11 @@ object Sources : MangaLoaderContext() {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
 
     override fun getConfig(source: MangaSource): MangaSourceConfig = object : MangaSourceConfig {
-        override fun <T> get(key: ConfigKey<T>): T = key.defaultValue
+        @Suppress("UNCHECKED_CAST")
+        override fun <T> get(key: ConfigKey<T>): T {
+            if (key is ConfigKey.Domain) Options["domain:${source.name}", ""].takeIf { it.isNotEmpty() }?.let { return it as T }
+            return key.defaultValue
+        }
     }
 
     override fun getPreferredLocales(): List<Locale> = listOf(Locale.getDefault())

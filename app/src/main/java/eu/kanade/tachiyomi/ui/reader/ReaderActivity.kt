@@ -446,6 +446,7 @@ class ReaderActivity : BaseActivity() {
                         onBookmarkPage = { bookmarkPage(page) },
                         onTranslate = { app.tachiredo.reader.PageTools.translate(this@ReaderActivity, page) },
                         onPanels = { app.tachiredo.reader.PageTools.panels(this@ReaderActivity, page) },
+                        onAdPage = { app.tachiredo.reader.AdPages.mark(this@ReaderActivity, page) },
                         onQuote = {
                             app.tachiredo.reader.PageTools.quote(this@ReaderActivity, page, viewModel.manga?.title.orEmpty())
                         },
@@ -1261,6 +1262,9 @@ class ReaderActivity : BaseActivity() {
         }
         // SY <--
         viewModel.onPageSelected(page, /* SY --> */ currentPageText, hasExtraPage /* SY <-- */)
+        if (!hasExtraPage && viewModel.state.value.viewer is PagerViewer) {
+            app.tachiredo.reader.AdPages.check(this, page, ::moveToPageIndex)
+        }
     }
 
     /**

@@ -50,6 +50,7 @@ fun ReaderPageActionsDialog(
     onAllPages: () -> Unit = {},
     onQuote: () -> Unit = {},
     onCharacters: () -> Unit = {},
+    onAdPage: () -> Unit = {},
     // KMK <--
 ) {
     var showSetCoverDialog by remember { mutableStateOf(false) }
@@ -206,6 +207,15 @@ fun ReaderPageActionsDialog(
                 },
             ) {
                 Text("Who is in this?")
+            }
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onAdPage()
+                    onDismissRequest()
+                },
+            ) {
+                Text("This is an ad: skip pages like it")
             }
             if (onReadAloud != null) {
                 TextButton(

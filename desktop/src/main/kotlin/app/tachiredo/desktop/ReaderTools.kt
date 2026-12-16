@@ -59,6 +59,8 @@ internal class ReaderTools {
     var bubbles by mutableStateOf(false)
     var pages by mutableStateOf(false)
     var quote by mutableStateOf(false)
+    var markAd: () -> Unit = {}
+    var notice by mutableStateOf("")
 
     fun key(e: KeyEvent, undo: (Int) -> Unit): Boolean {
         if (e.type != KeyEventType.KeyDown) return false
@@ -73,6 +75,7 @@ internal class ReaderTools {
             e.key == Key.B -> bubbles = !bubbles
             e.key == Key.P -> pages = true
             e.key == Key.Q -> quote = true
+            e.key == Key.X -> markAd()
             else -> return false
         }
         return true
