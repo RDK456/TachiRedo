@@ -28,6 +28,8 @@ class SyncPreferences(
 
     /** The sync file picked in Google Drive or elsewhere. The right to it belongs to this device alone. */
     // Kept out of backups (and so out of sync): the token is a secret
+    val syncPassphrase: Preference<String> = preferenceStore.getString(Preference.appStateKey("tachiredo_sync_passphrase"), "")
+
     val telegramToken: Preference<String> = preferenceStore.getString(Preference.appStateKey("telegram_token"), "")
     /** What the last sync did, in words: shown under "Last synchronization" so it is clear what came in and what went out. */
     val lastSyncNote: Preference<String> = preferenceStore.getString(Preference.appStateKey("last_sync_note"), "")

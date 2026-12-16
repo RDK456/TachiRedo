@@ -90,7 +90,11 @@ class SyncManager(
 
         val syncOptions = syncPreferences.getSyncSettings()
         // Telegram is for reading the library elsewhere (the PC), so it carries every favourite, not only the ones with a timestamp
-        val databaseManga = getAllMangaThatNeedsSync(everyFavorite = syncPreferences.syncService.get().let { it == SyncService.TELEGRAM.value || it == SyncService.DRIVE.value })
+        val databaseManga = getAllMangaThatNeedsSync(
+            everyFavorite = syncPreferences.syncService.get().let {
+                it == SyncService.TELEGRAM.value || it == SyncService.DRIVE.value || it == SyncService.WEB_DAV.value
+            },
+        )
 
         val backupOptions = BackupOptions(
             libraryEntries = syncOptions.libraryEntries,

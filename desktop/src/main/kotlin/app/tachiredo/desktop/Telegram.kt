@@ -82,12 +82,13 @@ object Telegram {
         val path = call("getFile", form("file_id" to fileId)).getValue("result").jsonObject.getValue("file_path").jsonPrimitive.content
         client.newCall(Request.Builder().url("https://api.telegram.org/file/bot$token/$path").build()).execute().use {
             check(it.isSuccessful) { "Could not download the sync file (${it.code})" }
-            return it.body.bytes()
+            return SyncCrypto.open(it.body.bytes(), Options["sync_passphrase", ""])
         }
     }
 
     /** Sends [bytes] as the new pinned sync file and removes the one that was read. */
-    fun push(bytes: ByteArray) {
+    fun push(plain: ByteArray) {
+        val bytes = SyncCrypto.seal(plain, Options["sync_passphrase", ""])
         val chat = chatId()
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("chat_id", chat)

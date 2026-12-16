@@ -224,6 +224,7 @@ fun main(args: Array<String>) {
         val store = remember { Store() }
         LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { TimeMachine.save() } } }
         LaunchedEffect(Unit) { AutoSync.run(store) }
+        LaunchedEffect(Unit) { HomeServer.startIfOn(store) }
         // Titles from phone-only sources move onto the server's once it has the same extension
         LaunchedEffect(Suwayomi.sources.size) {
             val moved = Suwayomi.adopt(store.entries)

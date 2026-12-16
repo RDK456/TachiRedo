@@ -36,7 +36,7 @@ compose.desktop {
             packageName = "TachiRedo"
             windows { iconFile.set(project.file("src/main/resources/icon.ico")) }
             packageVersion = "1.0.0"
-            modules("java.instrument", "java.naming", "java.net.http", "jdk.crypto.ec", "jdk.unsupported")
+            modules("java.instrument", "java.naming", "java.net.http", "jdk.crypto.ec", "jdk.httpserver", "jdk.unsupported")
         }
     }
 }

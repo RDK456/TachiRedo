@@ -132,12 +132,13 @@ object Drive {
         val id = findId(token) ?: return null
         call(token, Request.Builder().url("https://www.googleapis.com/drive/v3/files/$id?alt=media")).use {
             check(it.isSuccessful) { "Could not download the sync file (${it.code})" }
-            return it.body.bytes()
+            return SyncCrypto.open(it.body.bytes(), Options["sync_passphrase", ""])
         }
     }
 
     /** Replaces the phone's file with [bytes] (already compressed, as the phone writes it), or creates it. */
-    fun push(bytes: ByteArray) {
+    fun push(plain: ByteArray) {
+        val bytes = SyncCrypto.seal(plain, Options["sync_passphrase", ""])
         val token = access()
         val id = findId(token)
         val media = bytes.toRequestBody("application/octet-stream".toMediaType())

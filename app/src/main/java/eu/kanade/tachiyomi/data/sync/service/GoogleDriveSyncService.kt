@@ -38,8 +38,6 @@ import tachiyomi.i18n.sy.SYMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.IOException
-import java.io.PipedInputStream
-import java.io.PipedOutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -131,7 +129,8 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
 
         try {
             drive.files().get(gdriveFileId).executeMediaAsInputStream().use { inputStream ->
-                GZIPInputStream(inputStream).use { gzipInputStream ->
+                val opened = app.tachiredo.sync.SyncCrypto.open(inputStream.readBytes(), syncPreferences.syncPassphrase.get())
+                GZIPInputStream(opened.inputStream()).use { gzipInputStream ->
                     val byteArray = gzipInputStream.readBytes()
                     val backup = protoBuf.decodeFromByteArray(Backup.serializer(), byteArray)
                     val deviceId = fileList[0].appProperties["deviceId"] ?: ""
@@ -156,16 +155,12 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
             throw IllegalStateException(context.stringResource(MR.strings.empty_backup_error))
         }
 
-        PipedOutputStream().use { pos ->
-            PipedInputStream(pos).use { pis ->
+        val zipped = java.io.ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(byteArray) } }
+        val upload = app.tachiredo.sync.SyncCrypto.seal(zipped.toByteArray(), syncPreferences.syncPassphrase.get())
+        upload.inputStream().let { bytes ->
+            run {
                 withIOContext {
-                    launch {
-                        GZIPOutputStream(pos).use { gzipOutputStream ->
-                            gzipOutputStream.write(byteArray)
-                        }
-                    }
-
-                    val mediaContent = InputStreamContent("application/octet-stream", pis)
+                    val mediaContent = InputStreamContent("application/octet-stream", bytes)
 
                     if (fileList.isNotEmpty()) {
                         val fileId = fileList[0].id

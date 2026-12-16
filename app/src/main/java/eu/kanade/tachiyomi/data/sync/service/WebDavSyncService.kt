@@ -105,7 +105,6 @@ class WebDavSyncService(
             val (remoteData, etag) = pullSyncData()
 
             val finalSyncData = if (remoteData != null) {
-                assert(etag.isNotEmpty()) { "ETag should never be empty if remote data is not null" }
                 xLogD("Try update remote data with ETag(%s)", etag)
                 mergeSyncData(syncData, remoteData)
             } else {
@@ -122,31 +121,27 @@ class WebDavSyncService(
         }
     }
 
+    // Always the whole file: this device's upload is only part of the library, so sending it without merging
+    // (which a "304 Not Modified" would lead to) drops what the other devices put there.
     private suspend fun pullSyncData(): Pair<SyncData?, String> {
         if (!validateSettings()) return Pair(null, "")
 
-        val lastETag = syncPreferences.lastSyncEtag.get()
         val headersBuilder = Headers.Builder().add("Authorization", credentials)
-        if (lastETag.isNotEmpty()) headersBuilder.add("If-None-Match", lastETag)
 
         val requestUrl = buildWebDavFileUrl()
         val request = GET(requestUrl, headers = headersBuilder.build())
         val response = client.newCall(request).await()
 
         return when (response.code) {
-            HttpStatus.SC_NOT_MODIFIED -> Pair(null, lastETag)
             HttpStatus.SC_NOT_FOUND -> Pair(null, "")
             else -> {
                 if (response.isSuccessful) {
                     val newETag = response.headers["ETag"]?.trim('"') ?: ""
                     val bytes = response.body.byteStream().use { it.readBytes() }
-                    try {
-                        val backup = protoBuf.decodeFromByteArray(Backup.serializer(), bytes)
-                        Pair(SyncData(backup = backup), newETag)
-                    } catch (e: Exception) {
-                        xLogE("Invalid backup format:", e)
-                        Pair(null, "")
-                    }
+                    if (bytes.isEmpty()) return Pair(null, "")
+                    // A file that cannot be read stops the sync here, so that nothing is written over it
+                    val plain = app.tachiredo.sync.SyncCrypto.open(bytes, syncPreferences.syncPassphrase.get())
+                    Pair(SyncData(backup = protoBuf.decodeFromByteArray(Backup.serializer(), plain)), newETag)
                 } else {
                     val body = response.body.string()
                     throw WebDavException("Failed to download: $body")
@@ -160,8 +155,9 @@ class WebDavSyncService(
 
         if (!validateSettings()) return
 
-        val byteArray = protoBuf.encodeToByteArray(Backup.serializer(), backup)
-        if (byteArray.isEmpty()) throw IllegalStateException(context.stringResource(MR.strings.empty_backup_error))
+        val plain = protoBuf.encodeToByteArray(Backup.serializer(), backup)
+        if (plain.isEmpty()) throw IllegalStateException(context.stringResource(MR.strings.empty_backup_error))
+        val byteArray = app.tachiredo.sync.SyncCrypto.seal(plain, syncPreferences.syncPassphrase.get())
 
         val body = byteArray.toRequestBody("application/octet-stream".toMediaType())
         val headersBuilder = Headers.Builder().add("Authorization", credentials)

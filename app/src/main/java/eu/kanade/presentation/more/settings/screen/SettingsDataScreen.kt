@@ -647,7 +647,18 @@ object SettingsDataScreen : SearchableSettings {
         }
 
         return if (syncServiceType != SyncManager.SyncService.NONE) {
-            preferences + Preference.PreferenceItem.TextPreference(
+            val passphrase = if (syncServiceType == SyncManager.SyncService.SYNCYOMI) {
+                emptyList()
+            } else {
+                listOf(
+                    Preference.PreferenceItem.EditTextPreference(
+                        preference = syncPreferences.syncPassphrase,
+                        title = "Sync passphrase (end-to-end encryption)",
+                        subtitle = "Optional. Enter the same one on every phone and on the PC. If it is lost, the sync file cannot be read.",
+                    ),
+                )
+            }
+            preferences + passphrase + Preference.PreferenceItem.TextPreference(
                 title = stringResource(SYMR.strings.pref_choose_what_to_sync),
                 onClick = {
                     navigator.push(SyncSettingsSelector())

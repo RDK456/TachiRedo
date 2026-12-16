@@ -32,11 +32,15 @@ class FileSyncService(
         val merged = if (remote.isEmpty()) {
             syncData
         } else {
-            val backup = protoBuf.decodeFromByteArray(Backup.serializer(), remote)
+            val plain = app.tachiredo.sync.SyncCrypto.open(remote, syncPreferences.syncPassphrase.get())
+            val backup = protoBuf.decodeFromByteArray(Backup.serializer(), plain)
             mergeSyncData(syncData, SyncData(backup = backup))
         }
         merged.backup?.let { backup ->
-            val bytes = protoBuf.encodeToByteArray(Backup.serializer(), backup)
+            val bytes = app.tachiredo.sync.SyncCrypto.seal(
+                protoBuf.encodeToByteArray(Backup.serializer(), backup),
+                syncPreferences.syncPassphrase.get(),
+            )
             // "wt" empties the file first: not every app does that on its own
             context.contentResolver.openOutputStream(file, "wt")!!.use { it.write(bytes) }
         }

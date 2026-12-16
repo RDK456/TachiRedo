@@ -60,10 +60,13 @@ class TelegramSyncService(
             val mine = syncData.backup?.backupManga.orEmpty().mapTo(HashSet()) { it.source to it.url }
             val newHere = merged.backup?.backupManga.orEmpty().count { (it.source to it.url) !in mine }
             // Nothing is sent when the file already holds everything: the pinned file is the latest, and stays so
-            val changed = remote == null || remote.isEmpty() ||
+            // A passphrase set since the last upload means the file has to be sent again, locked
+            val needsSealing = remote != null && syncPreferences.syncPassphrase.get().isNotEmpty() &&
+                !app.tachiredo.sync.SyncCrypto.isSealed(remote)
+            val changed = remote == null || remote.isEmpty() || needsSealing ||
                 !merged.backup!!.let { protoBuf.encodeToByteArray(Backup.serializer(), it) }
                     .contentEquals(protoBuf.encodeToByteArray(Backup.serializer(), protoBuf.decodeFromByteArray(Backup.serializer(), unzip(remote))))
-            if (changed) merged.backup?.let { push(chat, zip(protoBuf.encodeToByteArray(Backup.serializer(), it)), oldMessage) }
+            if (changed) merged.backup?.let { push(chat, app.tachiredo.sync.SyncCrypto.seal(zip(protoBuf.encodeToByteArray(Backup.serializer(), it)), syncPreferences.syncPassphrase.get()), oldMessage) }
             syncPreferences.lastSyncNote.set(
                 "Pulled the latest: $newHere new titles here. " + if (changed) "Sent your changes, so the file is the latest." else "The file already had everything.",
             )
@@ -79,12 +82,14 @@ class TelegramSyncService(
     /** Telegram lets a bot download 20 MB at most, so the file is sent compressed (a big library is far over that plain). */
     private fun zip(bytes: ByteArray) = java.io.ByteArrayOutputStream().also { out -> java.util.zip.GZIPOutputStream(out).use { it.write(bytes) } }.toByteArray()
 
-    private fun unzip(bytes: ByteArray) =
-        if (bytes.size > 1 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
+    private fun unzip(sealed: ByteArray): ByteArray {
+        val bytes = app.tachiredo.sync.SyncCrypto.open(sealed, syncPreferences.syncPassphrase.get())
+        return if (bytes.size > 1 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
             java.util.zip.GZIPInputStream(bytes.inputStream()).readBytes()
         } else {
             bytes
         }
+    }
 
     private fun call(method: String, body: okhttp3.RequestBody): JsonObject {
         val request = Request.Builder().url("https://api.telegram.org/bot$token/$method").post(body).build()
