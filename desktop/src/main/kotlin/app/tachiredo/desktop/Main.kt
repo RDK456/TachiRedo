@@ -1495,7 +1495,10 @@ private fun SharedTransitionScope.ExplorePage(store: Store, visibility: Animated
     var seed by remember { mutableStateOf(kotlin.random.Random.nextInt()) }
     val library = store.entries.filter { it.saved }
     val excluded = hide.value.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-    val shelves = remember(library.size, seed, hide.value) { exploreShelves(library, seed, excluded) }
+    val year = rememberSaved("")
+    val status = rememberSaved("")
+    val state = org.koitharu.kotatsu.parsers.model.MangaState.entries.firstOrNull { it.name == status.value }
+    val shelves = remember(library.size, seed, hide.value, year.value, status.value) { exploreShelves(library, seed, excluded, year.value.toIntOrNull(), state) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         item {
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1521,12 +1524,15 @@ private fun SharedTransitionScope.ExplorePage(store: Store, visibility: Animated
                         }
                     }
                 }
+                val now = java.time.Year.now().value
+                Choice("Year", year.value, listOf("" to "Any") + listOf(now, now - 1, now - 3, now - 5, now - 10).map { "$it" to "$it+" }) { year.value = it }
+                Choice("Status", status.value, listOf("" to "Any", "ONGOING" to "Ongoing", "FINISHED" to "Completed", "PAUSED" to "On hiatus", "ABANDONED" to "Cancelled")) { status.value = it }
                 OutlinedButton(onClick = { seed = kotlin.random.Random.nextInt() }) { Label("Shuffle", Icons.Rounded.Shuffle) }
             }
         }
         if (library.isEmpty()) item { Text("Sync your library from the phone first (Home, Sync with phone). Until then Explore shows what is new and popular.") }
         items(shelves, key = { it.title + seed }) { shelf ->
-            Load(seed, shelf.title, block = { shelf.load() }) { found: List<Entry> ->
+            Load(seed, shelf.title, year.value, status.value, block = { shelf.load() }) { found: List<Entry> ->
                 var all by androidx.compose.runtime.saveable.rememberSaveable(shelf.title) { mutableStateOf(false) }
                 val toggle: @Composable () -> Unit = {
                     androidx.compose.material3.TextButton(onClick = { all = !all }) { Text(if (all) "Show less" else "Show more") }
@@ -1542,6 +1548,21 @@ private fun SharedTransitionScope.ExplorePage(store: Store, visibility: Animated
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) { found.forEach { Box(Modifier.width(150.dp)) { PlainCover(it) { open(it) } } } }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Choice(name: String, value: String, options: List<Pair<String, String>>, pick: (String) -> Unit) {
+    Box {
+        var menu by remember { mutableStateOf(false) }
+        OutlinedButton(onClick = { menu = true }) {
+            Label(if (value.isEmpty()) name else options.firstOrNull { it.first == value }?.second ?: value, Icons.Rounded.ArrowDropDown)
+        }
+        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+            options.forEach { (key, label) ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = { pick(key); menu = false })
             }
         }
     }

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Star
 import org.koitharu.kotatsu.parsers.model.ContentType
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
+import org.koitharu.kotatsu.parsers.model.MangaState
 import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 import org.koitharu.kotatsu.parsers.model.SortOrder
 
@@ -123,7 +124,7 @@ private fun exploreSources(library: List<Entry>) =
         .distinctBy { it.name }.take(4)
 
 /** Asks [sources] for [tags] in the first of [orders] each has, from page [page] (page 0 when that page is empty). */
-private suspend fun ask(sources: List<ParserMangaSource>, tags: Set<String>, orders: List<SortOrder>, page: Int) = coroutineScope {
+private suspend fun ask(sources: List<ParserMangaSource>, tags: Set<String>, orders: List<SortOrder>, page: Int, fromYear: Int?, state: MangaState?) = coroutineScope {
     sources.map { source ->
         async {
             runCatching {
@@ -133,8 +134,20 @@ private suspend fun ask(sources: List<ParserMangaSource>, tags: Set<String>, ord
                     val known = parser.getFilterOptions().availableTags
                     val wanted = tags.mapNotNull { g -> known.firstOrNull { it.title.equals(g, ignoreCase = true) } }
                     if (tags.isNotEmpty() && wanted.isEmpty()) return@withTimeoutOrNull emptyList()
-                    val filter = if (wanted.isEmpty()) MangaListFilter.EMPTY else MangaListFilter(tags = wanted.take(if (parser.filterCapabilities.isMultipleTagsSupported) 3 else 1).toSet())
-                    val list = (if (page > 0) parser.getList(page * 20, order, filter) else emptyList()).ifEmpty { parser.getList(0, order, filter) }
+                    val can = parser.filterCapabilities
+                    // A source that cannot be asked for a year is left out, or its titles of any year would fill the rows
+                    if (fromYear != null && !can.isYearRangeSupported && !can.isYearSupported) return@withTimeoutOrNull emptyList()
+                    if (state != null && state !in parser.getFilterOptions().availableStates) return@withTimeoutOrNull emptyList()
+                    val filter = MangaListFilter(
+                        tags = wanted.take(if (can.isMultipleTagsSupported) 3 else 1).toSet(),
+                        states = setOfNotNull(state),
+                        yearFrom = if (fromYear != null && can.isYearRangeSupported) fromYear else 0,
+                        yearTo = if (fromYear != null && can.isYearRangeSupported) java.time.Year.now().value else 0,
+                    )
+                    // shortcut: a source that takes one year at a time is asked for the newest three of the range
+                    val filters = if (fromYear == null || can.isYearRangeSupported) listOf(filter) else
+                        (java.time.Year.now().value downTo fromYear).take(3).map { filter.copy(year = it) }
+                    val list = filters.flatMap { f -> (if (page > 0) parser.getList(page * 20, order, f) else emptyList()).ifEmpty { parser.getList(0, order, f) } }.distinctBy { it.url }
                     list.map { it.toEntry() to it.tags.map { t -> t.title }.toSet() }
                 }.orEmpty()
             }.getOrDefault(emptyList())
@@ -146,7 +159,7 @@ private suspend fun ask(sources: List<ParserMangaSource>, tags: Set<String>, ord
  * The rows of Explore. [seed] changes on every refresh, and picks the genres, the title "because you read" and the page, so
  * each visit shows other titles. Genres in [excluded] are left out everywhere.
  */
-fun exploreShelves(library: List<Entry>, seed: Int, excluded: Set<String>): List<ExploreShelf> {
+fun exploreShelves(library: List<Entry>, seed: Int, excluded: Set<String>, fromYear: Int? = null, state: MangaState? = null): List<ExploreShelf> {
     val random = kotlin.random.Random(seed)
     val taste = taste(library.map { it.genres }, 12)
     val owned = library.mapTo(HashSet()) { it.title }
@@ -157,7 +170,7 @@ fun exploreShelves(library: List<Entry>, seed: Int, excluded: Set<String>): List
 
     fun shelf(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tags: Set<String>, orders: List<SortOrder>, page: Int = random.nextInt(3), shuffle: Boolean = true) =
         ExploreShelf(title, icon) {
-            val found = ask(sources, tags, orders, page).filterNot { (_, g) -> g.any { key(it) in excluded } }
+            val found = ask(sources, tags, orders, page, fromYear, state).filterNot { (_, g) -> g.any { key(it) in excluded } }
             val ranked = rank(found, taste, owned, perSource = (24 / sources.size.coerceAtLeast(1)).coerceAtLeast(8)).take(24)
             if (shuffle) ranked.shuffled(random) else ranked
         }
