@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -89,6 +90,7 @@ internal val tabs = listOf(
     Triple(Page.Home, Icons.Rounded.Home, "Home"),
     Triple(Page.Library, Icons.Rounded.LibraryBooks, "Library"),
     Triple(Page.Explore, Icons.Rounded.Explore, "Explore"),
+    Triple(Page.Discover, Icons.Rounded.AutoAwesome, "Discover"),
     Triple(Page.Browse, Icons.Rounded.Search, "Browse"),
     Triple(Page.Updates, Icons.Rounded.NewReleases, "Updates"),
     Triple(Page.History, Icons.Rounded.History, "History"),

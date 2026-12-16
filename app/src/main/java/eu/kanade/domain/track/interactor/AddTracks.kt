@@ -120,10 +120,16 @@ class AddTracks(
                 try {
                     // The tracking site may know it under another name: the ones its source lists are tried too
                     val names = Replacement.names(manga.ogTitle, manga.memo)
-                    val match = Replacement.queries(names).firstNotNullOfOrNull { query ->
+                    suspend fun find(queries: List<String>, known: List<String>) = queries.firstNotNullOfOrNull { query ->
                         service.search(query).firstOrNull { hit ->
-                            names.withIndex().any { (i, name) -> (i == 0 || Replacement.key(name).length >= 5) && Replacement.sameTitle(hit.title, name) }
+                            known.withIndex().any { (i, name) -> (i == 0 || Replacement.key(name).length >= 5) && Replacement.sameTitle(hit.title, name) }
                         }
+                    }
+                    val match = find(Replacement.queries(names), names) ?: run {
+                        // The service may list it only under a name the source never gave: romaji, or another translation
+                        val aliases = app.tachiredo.doctor.WebCover.aliases(names)
+                        val known = (names + aliases).distinctBy(Replacement::key).filter { Replacement.key(it).isNotEmpty() }
+                        if (aliases.isEmpty()) null else find(known.drop(names.size).take(6), known)
                     } ?: return@count false
                     service.register(match, manga.id)
                     app.tachiredo.doctor.ActivityLog.add("Tracked", manga.title, service.name)

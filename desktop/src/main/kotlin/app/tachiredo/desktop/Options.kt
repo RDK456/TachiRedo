@@ -114,7 +114,7 @@ internal fun BrowseOptionsCard() {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         OptionToggle("English sources only", "The default for the Browse list.", "english_only", "on")
         OptionToggle("Show 18+ sources", "The default for the Browse list.", "show_adult")
-        OptionToggle("Install missing extensions by themselves", "When your library holds titles from a source that has no extension here, the engine installs it from your repositories.", "autoext")
+        OptionToggle("Install missing extensions by themselves", "When your library holds titles from a source that has no extension here, the engine installs it from your repositories.", "autoext", "on")
         OptionToggle("Hide titles already in the library", "Browse results leave out titles you have saved.", "hide_in_library")
     }
 }

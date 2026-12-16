@@ -185,12 +185,19 @@ private fun restoreKomikku(store: Store, bytes: ByteArray): String {
 
 /** One search across many sources: each answers in its own row. */
 @Composable
-internal fun GlobalSearch(open: (Entry) -> Unit, english: Boolean, adult: Boolean) {
-    var text by remember { mutableStateOf("") }
+internal fun GlobalSearch(open: (Entry) -> Unit, english: Boolean, adult: Boolean, start: String = "") {
+    var text by remember { mutableStateOf(start) }
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     var results by remember { mutableStateOf<List<Pair<String, List<Entry>>>?>(null) }
     var running by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(start) {
+        if (start.isBlank()) return@LaunchedEffect
+        query = start
+        running = true
+        results = withContext(Dispatchers.IO) { searchAll(start, english, adult) }
+        running = false
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(text, { text = it }, placeholder = { Text("Search every source") }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Language, null) }, modifier = Modifier.width(420.dp))

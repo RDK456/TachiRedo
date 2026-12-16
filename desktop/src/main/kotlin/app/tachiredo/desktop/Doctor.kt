@@ -95,7 +95,16 @@ object Replacement {
 object WebCover {
     private const val QUERY = "query(\$s:String){Page(perPage:6){media(search:\$s,type:MANGA){title{romaji english native} synonyms coverImage{extraLarge large}}}}"
 
-    suspend fun find(names: List<String>): String? = withContext(Dispatchers.IO) {
+/** A picture for the title known by [names]. */
+    suspend fun find(names: List<String>): String? {
+        val cover = match(names)?.second?.get("coverImage") as? kotlinx.serialization.json.JsonObject ?: return null
+        return (cover["extraLarge"] ?: cover["large"])?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
+    }
+
+    /** The other names (romaji, native, synonyms) the database has for the title known by [names]. */
+    suspend fun aliases(names: List<String>): List<String> = match(names)?.first.orEmpty()
+
+    private suspend fun match(names: List<String>): Pair<List<String>, kotlinx.serialization.json.JsonObject>? = withContext(Dispatchers.IO) {
         for (query in Replacement.queries(names).take(3)) {
             val body = kotlinx.serialization.json.buildJsonObject {
                 put("query", kotlinx.serialization.json.JsonPrimitive(QUERY))
@@ -112,8 +121,7 @@ object WebCover {
                 val titles = o["title"]?.jsonObject?.values?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }.orEmpty() +
                     o["synonyms"]?.jsonArray?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }.orEmpty()
                 if (!Replacement.shareName(names, titles)) continue
-                val cover = o["coverImage"]?.jsonObject
-                return@withContext (cover?.get("extraLarge") ?: cover?.get("large"))?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
+                return@withContext titles to o
             }
         }
         null

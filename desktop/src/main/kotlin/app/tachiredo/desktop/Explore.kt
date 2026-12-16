@@ -25,6 +25,11 @@ fun taste(library: List<Set<String>>, limit: Int = 8): Map<String, Double> {
         .associate { it.key to it.value.toDouble() / library.size }
 }
 
+internal val COMMON_GENRES = listOf(
+    "action", "adventure", "comedy", "drama", "fantasy", "historical", "horror", "isekai", "martial arts", "mystery",
+    "psychological", "romance", "school life", "sci-fi", "slice of life", "sports", "supernatural", "thriller", "tragedy",
+)
+
 private val ADULT_GENRES = setOf("hentai", "adult", "18+", "pornhwa", "erotica", "smut")
 
 /** Whether a title from [source] with [genres] is to be left out because 18+ is not shown. */

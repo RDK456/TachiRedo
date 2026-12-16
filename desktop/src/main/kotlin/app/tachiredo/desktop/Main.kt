@@ -2,6 +2,8 @@
 
 package app.tachiredo.desktop
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
@@ -186,6 +188,7 @@ sealed interface Page {
     data object Updates : Page
     data object History : Page
     data object Explore : Page
+    data object Discover : Page
     data object Settings : Page
     data object Doctor : Page
     data object Log : Page
@@ -223,12 +226,27 @@ fun main(args: Array<String>) {
             if (moved != store.entries) store.replace(moved)
         }
         LaunchedEffect(Unit) { Links.listen(); Links.startedWith?.let(Links::handle) }
-        // With the setting on, extensions that the library's phone-only titles need are installed as soon as the engine runs
-        LaunchedEffect(Engine.state, Suwayomi.sources.size, store.entries.size, Options["autoext", "off"]) {
-            if (Options["autoext", "off"] == "on" && Engine.state == Engine.State.RUNNING) {
-                val m = Suwayomi.missingExtensions(store.entries)
-                if (m.isNotEmpty()) Suwayomi.installMissing(m.keys)
+        // Extensions that the library's phone-only titles need are installed when the engine is up, and again when a pull brings a new source
+        val phoneSources = store.entries.filter { it.source.startsWith(PHONE_ONLY) }.mapTo(HashSet()) { it.source }
+        LaunchedEffect(Engine.state, phoneSources, Options["autoext", "on"]) {
+            if (Options["autoext", "on"] == "on" && Engine.state == Engine.State.RUNNING && phoneSources.isNotEmpty()) {
+                try {
+                    Suwayomi.loadSources()
+                    val m = Suwayomi.missingExtensions(store.entries)
+                    if (m.isNotEmpty()) Suwayomi.installMissing(m.keys)
+                    val moved = Suwayomi.adopt(store.entries)
+                    if (moved != store.entries) store.replace(moved)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.add("Extensions", "Could not install missing extensions", e.message.orEmpty())
+                }
             }
+        }
+        // Covers of titles on extension sources are taken from the engine, which fetches them the way the extension does
+        val coverless = store.entries.filter { Suwayomi.needsCover(it) }.mapTo(HashSet()) { it.key }
+        LaunchedEffect(Engine.state, Suwayomi.sources.size, coverless) {
+            if (Engine.state == Engine.State.RUNNING) Suwayomi.fixCovers(store)
         }
         // Extensions: the engine starts with the app once it has been set up
         LaunchedEffect(Unit) { if (Engine.state == Engine.State.STOPPED) Engine.start() }
@@ -371,6 +389,7 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
                         Page.Updates -> UpdatesPage(store, open)
                         Page.History -> HistoryPage(store, open)
                         Page.Explore -> ExplorePage(store, this@AnimatedContent, open)
+                        Page.Discover -> DiscoverPage(open)
                         Page.Settings -> SettingsPage(store) { stack.add(it) }
                         Page.Doctor -> DoctorPage(store, stack)
                         Page.Log -> LogPage()
@@ -463,7 +482,12 @@ internal fun Picture(url: String?, source: String, modifier: Modifier, scale: Co
             ImageRequest.Builder(context)
                 .data(url)
                 .apply { if (small) size(48, 72) }
-                .httpHeaders(NetworkHeaders.Builder().set(SOURCE_HEADER, source).build())
+                .httpHeaders(
+                    NetworkHeaders.Builder().set(SOURCE_HEADER, source).apply {
+                        val site = url?.toHttpUrlOrNull()
+                        if (site != null && (source.startsWith(PHONE_ONLY) || source.startsWith(SERVER_SOURCE)) && site.host != "127.0.0.1") set("Referer", "${site.scheme}://${site.host}/")
+                    }.build(),
+                )
                 .build()
         },
         contentDescription = null,
@@ -529,6 +553,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
     // Recommendations come from the web once per library, in the background, and are kept for the next visit
     val recommended by produceState<List<Entry>?>(null, library.size) { value = withContext(Dispatchers.IO) { Picks.recommended(library) } }
     val trending by produceState<List<Entry>?>(null, library.size) { value = withContext(Dispatchers.IO) { Picks.trending(library) } }
+    val catalogue by produceState<DiscoverData?>(null) { value = runCatching { DiscoverRepository.load(refresh = false) }.getOrNull() }
     val last = reading.firstOrNull()
     val similar = last?.let { l -> recommended.orEmpty().filter { it.genres.intersect(l.genres).size >= 2 }.take(16) }.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(30.dp)) {
@@ -577,6 +602,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 }
             }
         }
+        discoverHome(catalogue, go)
         if (similar.isNotEmpty() && last != null) {
             item {
                 Shelf(Icons.Rounded.AutoAwesome, "Because you read ${last.title}") {
@@ -1382,7 +1408,15 @@ private fun TrackDialog(tracker: Tracker, entry: Entry, close: () -> Unit, bind:
     var text by remember { mutableStateOf(entry.title) }
     var hits by remember { mutableStateOf<Result<List<Hit>>?>(null) }
     var go by remember { mutableStateOf(0) }
-    LaunchedEffect(go) { hits = runCatching { tracker.search(text) } }
+    LaunchedEffect(go) {
+        hits = runCatching {
+            tracker.search(text).ifEmpty {
+                // Nothing under this name: the tracker may list the title under another one
+                WebCover.aliases(Replacement.names(text, emptyList())).take(6)
+                    .firstNotNullOfOrNull { name -> tracker.search(name).ifEmpty { null } }.orEmpty()
+            }
+        }
+    }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = close,
         confirmButton = { TextButton(onClick = close) { Label("Close") } },
@@ -1472,7 +1506,21 @@ private fun SharedTransitionScope.ExplorePage(store: Store, visibility: Animated
             ) {
                 Heading("Explore")
                 Text("New picks every time, from the genres in your library", style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(hide.value, { hide.value = it }, singleLine = true, placeholder = { Text("Hide genres: a, b") }, modifier = Modifier.widthIn(min = 220.dp, max = 300.dp))
+                Box {
+                    var menu by remember { mutableStateOf(false) }
+                    OutlinedButton(onClick = { menu = true }) { Label(if (excluded.isEmpty()) "Hide genres" else "Hiding ${excluded.size}", Icons.Rounded.ArrowDropDown) }
+                    androidx.compose.material3.DropdownMenu(menu, { menu = false }, Modifier.heightIn(max = 420.dp)) {
+                        val genres = remember(library.size) { (excluded + taste(library.map { it.genres }, 30).keys + COMMON_GENRES).distinct().sorted() }
+                        genres.forEach { genre ->
+                            val on = genre in excluded
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(genre.replaceFirstChar { it.uppercase() }) },
+                                leadingIcon = { androidx.compose.material3.Checkbox(on, null) },
+                                onClick = { hide.value = (if (on) excluded - genre else excluded + genre).joinToString(",") },
+                            )
+                        }
+                    }
+                }
                 OutlinedButton(onClick = { seed = kotlin.random.Random.nextInt() }) { Label("Shuffle", Icons.Rounded.Shuffle) }
             }
         }

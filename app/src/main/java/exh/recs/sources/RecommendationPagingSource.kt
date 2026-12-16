@@ -1,5 +1,7 @@
 package exh.recs.sources
 
+import app.tachiredo.doctor.Replacement
+import app.tachiredo.doctor.WebCover
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -130,7 +132,7 @@ abstract class TrackerRecommendationPagingSource(
             val results = if (id != null) {
                 getRecsById(id.toString())
             } else {
-                getRecsBySearch(manga.ogTitle)
+                searchByNames()
             }
             logcat { name + " > Results: " + results.size }
 
@@ -144,6 +146,25 @@ abstract class TrackerRecommendationPagingSource(
         }
 
         return MangasPage(recs, false)
+    }
+
+    /** Asks under the source's title first, then its other names, then the names AniList knows it by. */
+    private suspend fun searchByNames(): List<SManga> {
+        val names = Replacement.names(manga.ogTitle, manga.memo)
+        val own = Replacement.queries(names).take(4)
+        for (query in own) searchOrNull(query)?.let { return it }
+        val aliases = WebCover.aliases(names).filter { name -> own.none { Replacement.sameTitle(it, name) } }
+        for (query in aliases.take(3)) searchOrNull(query)?.let { return it }
+        throw NoResultsException()
+    }
+
+    private suspend fun searchOrNull(query: String): List<SManga>? = try {
+        getRecsBySearch(query).ifEmpty { null }
+    } catch (e: NoResultsException) {
+        null
+    } catch (e: NoSuchElementException) {
+        // A site that answers an unknown name with an empty list
+        null
     }
 }
 

@@ -1,5 +1,7 @@
 package app.tachiredo.desktop
 
+import kotlinx.coroutines.sync.withPermit
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.widthIn
@@ -305,6 +307,34 @@ internal object Suwayomi {
         return serverIds[key] ?: throw IOException("The server's source does not list \"${entry.title}\" any more")
     }
 
+    private val coverTried = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun needsCover(entry: Entry) =
+        entry.saved && isServerSource(entry.source) && entry.cover?.startsWith(config.url) != true && entry.key !in coverTried
+
+    /** Gives library titles on the server's sources the server's own copy of their cover. Each title is tried once per run. */
+    suspend fun fixCovers(store: Store) {
+        val gate = kotlinx.coroutines.sync.Semaphore(3)
+        kotlinx.coroutines.coroutineScope {
+            store.entries.filter { needsCover(it) && sources.any { s -> "$SERVER_SOURCE${s.id}" == it.source } }.forEach { entry ->
+                launch {
+                    gate.withPermit {
+                        try {
+                            val m = gql("mutation { fetchManga(input: {id: ${serverId(entry)}}) { manga { thumbnailUrl } } }")
+                            val cover = absolute(m["fetchManga"]!!.jsonObject["manga"]!!.jsonObject["thumbnailUrl"]?.str())
+                            coverTried.add(entry.key)
+                            if (cover != null) withContext(kotlinx.coroutines.Dispatchers.Main) { store.put(store.get(entry).copy(cover = cover)) }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            coverTried.add(entry.key)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** The title with its chapters, in the model the rest of the app reads. */
     suspend fun details(entry: Entry): Manga {
         val source = ServerMangaSource(entry.source)
@@ -395,7 +425,7 @@ internal fun ExtensionsPanel(store: Store, back: () -> Unit) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Install missing extensions automatically (for titles in your library)", Modifier.weight(1f))
-            androidx.compose.material3.Switch(Options["autoext", "off"] == "on", { Options.set("autoext", if (it) "on" else "off") })
+            androidx.compose.material3.Switch(Options["autoext", "on"] == "on", { Options.set("autoext", if (it) "on" else "off") })
         }
         var another by remember { mutableStateOf(Suwayomi.url != "http://127.0.0.1:4567") }
         FilterChip(another, { another = !another }, { Text("Use another server instead") })
