@@ -309,6 +309,7 @@ class ReaderPreferences(
             MR.strings.edge_nav,
             MR.strings.right_and_left_nav,
             MR.strings.disabled_nav,
+            tachiyomi.i18n.kmk.KMR.strings.tachiredo_one_hand_nav,
         )
 
         val ImageScaleType = listOf(

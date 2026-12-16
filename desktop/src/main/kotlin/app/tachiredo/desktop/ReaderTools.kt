@@ -56,6 +56,8 @@ internal class ReaderTools {
     var magnify by mutableStateOf(false)
     var text by mutableStateOf(false)
     var copyLink: () -> Unit = {}
+    var bubbles by mutableStateOf(false)
+    var pages by mutableStateOf(false)
 
     fun key(e: KeyEvent, undo: (Int) -> Unit): Boolean {
         if (e.type != KeyEventType.KeyDown) return false
@@ -67,6 +69,8 @@ internal class ReaderTools {
             e.key == Key.M -> magnify = !magnify
             e.key == Key.T -> text = true
             e.key == Key.L -> copyLink()
+            e.key == Key.B -> bubbles = !bubbles
+            e.key == Key.P -> pages = true
             else -> return false
         }
         return true

@@ -103,7 +103,7 @@ internal fun Overlays(store: Store, go: (Page) -> Unit) {
                 listOf(
                     "Ctrl K" to "Search anything", "Ctrl 1 … 9" to "Switch tab", "Esc" to "Back", "F11" to "Maximise",
                     "← →, Space" to "Turn the page", "G" to "Go to page", "Ctrl Z" to "Undo a jump", "D" to "Two pages side by side",
-                    "M" to "Magnifier", "T" to "Translate the page", "L" to "Copy a link to this page for another device", "F1" to "This list", "Right click" to "Menu on a cover",
+                    "M" to "Magnifier", "T" to "Translate the page", "B" to "Zoom speech bubbles", "P" to "All pages", "A  + -" to "Auto-scroll and its speed", "L" to "Copy a link to this page for another device", "F1" to "This list", "Right click" to "Menu on a cover",
                 ).forEach { (key, what) ->
                     Row { Text(key, Modifier.width(130.dp), color = MaterialTheme.colorScheme.primary); Text(what) }
                 }

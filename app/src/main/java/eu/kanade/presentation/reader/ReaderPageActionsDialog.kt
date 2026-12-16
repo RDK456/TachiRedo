@@ -46,6 +46,8 @@ fun ReaderPageActionsDialog(
     onTranslate: () -> Unit = {},
     onPanels: () -> Unit = {},
     onSend: () -> Unit = {},
+    onBubbles: () -> Unit = {},
+    onAllPages: () -> Unit = {},
     // KMK <--
 ) {
     var showSetCoverDialog by remember { mutableStateOf(false) }
@@ -166,6 +168,24 @@ fun ReaderPageActionsDialog(
                 },
             ) {
                 Text("Send this page to another device")
+            }
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onBubbles()
+                    onDismissRequest()
+                },
+            ) {
+                Text("Zoom speech bubbles")
+            }
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onAllPages()
+                    onDismissRequest()
+                },
+            ) {
+                Text("All pages of this chapter")
             }
             if (onReadAloud != null) {
                 TextButton(

@@ -422,4 +422,6 @@
     <string name="tachiredo_track_not_found">Not found on any service; tap to add it by hand</string>
     <string name="tachiredo_auto_install_extensions">Install missing extensions automatically</string>
     <string name="tachiredo_auto_install_extensions_how">When a title in your library comes from a source you don\'t have, its extension is installed from your repositories. Android may ask you to confirm each one.</string>
+    <string name="tachiredo_one_hand_nav">One hand</string>
+    <string name="tachiredo_reader_theme_cover">Match cover</string>
 </resources>

@@ -260,6 +260,7 @@ class PagerConfig(
             3 -> EdgeNavigation()
             4 -> RightAndLeftNavigation()
             5 -> DisabledNavigation()
+            6 -> eu.kanade.tachiyomi.ui.reader.viewer.navigation.OneHandNavigation()
             else -> defaultNavigation()
         }
         navigationModeChangedListener?.invoke()

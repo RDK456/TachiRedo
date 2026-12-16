@@ -1201,7 +1201,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
             }
             if (paged && count > 0) {
                 val focus = remember { FocusRequester() }
-                LaunchedEffect(chapter.url, tools.asking, tools.text) { if (!tools.asking && !tools.text) focus.requestFocus() }
+                LaunchedEffect(chapter.url, tools.asking, tools.text, tools.pages) { if (!tools.asking && !tools.text && !tools.pages) focus.requestFocus() }
                 val rtl = Reading.mode == ReadingMode.RIGHT_TO_LEFT
                 GoToPage(tools, count, { shown }) { shown = it }
                 tools.copyLink = {
@@ -1209,6 +1209,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(link), null) }
                 }
                 if (tools.text) PageText(pictureUrl(shown), chapter.source.name) { tools.text = false }
+                if (tools.pages) PageStrip(count, shown, chapter.source.name, { pictureUrl(it) }, { shown = it }) { tools.pages = false }
                 val step = { turn: Int ->
                     val delta = if (tools.double) turn * 2 else turn
                     // At the last page, forward goes on to the next chapter when asked to
@@ -1233,6 +1234,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     },
                 ) {
                     Box(Modifier.align(Alignment.TopCenter).zIndex(1f)) { offer() }
+                    if (tools.bubbles) Box(Modifier.fillMaxSize().zIndex(2f)) { BubbleZoom(pictureUrl(shown), chapter.source.name) { tools.bubbles = false } }
                     // The page turns like a leaf of a book: it swings in and out around its edge
                     AnimatedContent(
                         shown,
@@ -1268,7 +1270,36 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     }
                     if (Options.pageCount) Text("${shown + 1} / $count", Modifier.align(Alignment.BottomCenter).padding(10.dp).clickable { tools.asking = true }.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
                 }
-            } else Box(Modifier.fillMaxSize()) {
+            } else {
+            val speedKey = "autoscroll:" + page.entry.key
+            var speed by remember(chapter.url) { mutableStateOf(0) }
+            val scrollFocus = remember { FocusRequester() }
+            LaunchedEffect(chapter.url) { runCatching { scrollFocus.requestFocus() } }
+            LaunchedEffect(speed) {
+                var last = androidx.compose.runtime.withFrameNanos { it }
+                var carry = 0f
+                while (speed > 0) {
+                    val now = androidx.compose.runtime.withFrameNanos { it }
+                    carry += speed * (now - last) / 1e9f
+                    last = now
+                    if (carry >= 1f) {
+                        list.dispatchRawDelta(carry.toInt().toFloat())
+                        carry -= carry.toInt()
+                    }
+                }
+            }
+            Box(Modifier.fillMaxSize().focusRequester(scrollFocus).focusable().onKeyEvent {
+                if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
+                val key = when (it.key) {
+                    Key.A -> 'a'
+                    Key.Plus, Key.Equals, Key.NumPadAdd -> '+'
+                    Key.Minus, Key.NumPadSubtract -> '-'
+                    else -> return@onKeyEvent false
+                }
+                speed = AutoScroll.next(speed, key, Options[speedKey, "0"].toIntOrNull() ?: 0)
+                if (speed > 0) Options.set(speedKey, speed.toString())
+                true
+            }) {
             LazyColumn(Modifier.fillMaxSize().sharpened(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                 items(count) { n ->
                     Picture(
@@ -1288,6 +1319,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 }
             }
             Box(Modifier.align(Alignment.TopCenter)) { offer() }
+            }
             }
         }
     }

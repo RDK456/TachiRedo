@@ -446,6 +446,15 @@ class ReaderActivity : BaseActivity() {
                         onBookmarkPage = { bookmarkPage(page) },
                         onTranslate = { app.tachiredo.reader.PageTools.translate(this@ReaderActivity, page) },
                         onPanels = { app.tachiredo.reader.PageTools.panels(this@ReaderActivity, page) },
+                        onBubbles = { app.tachiredo.reader.PageTools.bubbles(this@ReaderActivity, page) },
+                        onAllPages = {
+                            app.tachiredo.reader.PageGrid.show(
+                                this@ReaderActivity,
+                                page.chapter.pages.orEmpty(),
+                                page.index,
+                                ::moveToPageIndex,
+                            )
+                        },
                         onSend = {
                             app.tachiredo.sync.ReadLink.share(this@ReaderActivity, viewModel.manga, page)
                         },
@@ -1429,8 +1438,16 @@ class ReaderActivity : BaseActivity() {
          * Initializes the reader subscriptions.
          */
         init {
-            readerPreferences.readerTheme.changes()
+            kotlinx.coroutines.flow.combine(
+                readerPreferences.readerTheme.changes(),
+                viewModel.state.map { it.manga?.id }.distinctUntilChanged(),
+            ) { theme, _ -> theme }
                 .onEach { theme ->
+                    if (theme == 4) {
+                        val color = tachiyomi.core.common.util.lang.withIOContext { app.tachiredo.reader.coverBackground(viewModel.manga) }
+                        binding.readerContainer.setBackgroundColor(color)
+                        return@onEach
+                    }
                     binding.readerContainer.setBackgroundColor(
                         when (theme) {
                             0 -> Color.WHITE

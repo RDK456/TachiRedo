@@ -379,6 +379,7 @@ class ReaderViewModel @JvmOverloads constructor(
                     mutableState.update { it.copy(isAutoScrollEnabled = false) }
                 } else {
                     readerPreferences.autoscrollInterval.set(parsed.toFloat())
+                    manga?.id?.let { seriesScrollSpeed(it).set(parsed.toFloat()) }
                     mutableState.update { it.copy(isAutoScrollEnabled = true) }
                 }
             }
@@ -445,7 +446,9 @@ class ReaderViewModel @JvmOverloads constructor(
                         null
                     }
                     val relativeTime = uiPreferences.relativeTime.get()
-                    val autoScrollFreq = readerPreferences.autoscrollInterval.get()
+                    // Each series opens at the speed it was last read at
+                    val autoScrollFreq = seriesScrollSpeed(manga.id).get().takeIf { it > 0f }
+                        ?: readerPreferences.autoscrollInterval.get()
                     // SY <--
                     mutableState.update {
                         it.copy(
@@ -903,6 +906,9 @@ class ReaderViewModel @JvmOverloads constructor(
     /**
      * Saves the chapter last read history if incognito mode isn't on.
      */
+    private fun seriesScrollSpeed(mangaId: Long) =
+        Injekt.get<tachiyomi.core.common.preference.PreferenceStore>().getFloat("tachiredo_autoscroll_$mangaId", 0f)
+
     suspend fun updateHistory() {
         getCurrentChapter()?.let { readerChapter ->
             if (incognitoMode) return@let

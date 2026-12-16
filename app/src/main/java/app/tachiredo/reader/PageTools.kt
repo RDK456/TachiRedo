@@ -58,6 +58,10 @@ object PageTools {
             .recoverCatching { activity.startActivity(Intent.createChooser(send, "Translate with")) }
     }
 
+    fun bubbles(activity: Activity, page: ReaderPage) = copy(activity, page, "bubbles.img") { file ->
+        activity.startActivity(Intent(activity, BubbleActivity::class.java).putExtra("file", file.path))
+    }
+
     fun panels(activity: Activity, page: ReaderPage) = copy(activity, page, "panels.img") { file ->
         activity.startActivity(Intent(activity, PanelActivity::class.java).putExtra("file", file.path))
     }
