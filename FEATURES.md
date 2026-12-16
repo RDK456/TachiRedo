@@ -65,6 +65,14 @@ Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not
 - 🟡 High refresh rate, off in battery saver
 - 🟡 In-app updates: stable or beta
 
+## Added 16 Dec 2026 (v0.0.1)
+
+- Paper look on PC and phone: white rounded panels, red accent, big cover on Home.
+- Live resume between phones and the PC.
+- Reader extras: page strip, bubble view, quote cards, scanlation compare, glossary, translation, music.
+- Extras: binge queue, character lookup, where the anime ended, year in manga, private vault, time machine.
+- Option to switch a title to another source when it will not load.
+
 ## Added 15 Dec 2026 (beta.4 to beta.14)
 - ✅ Google Drive sync on phone and PC (sign-in built in, same file on both)
 - ✅ Stop here keeps scan results; Pull and Push buttons on PC

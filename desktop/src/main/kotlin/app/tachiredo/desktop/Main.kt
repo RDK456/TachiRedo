@@ -2,6 +2,8 @@
 
 package app.tachiredo.desktop
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.animation.AnimatedContent
@@ -166,6 +168,7 @@ import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ImageRequest
+import coil3.request.maxBitmapSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -213,7 +216,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.1-beta.14", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.1", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -490,13 +493,15 @@ private fun SharedTransitionScope.Cover(
 
 @Composable
 /** [small] decodes the picture tiny: for backdrops, stretching a few pixels looks blurred and costs far less than a blur filter. */
-internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop, small: Boolean = false, crisp: Boolean = false) {
+internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop, small: Boolean = false, crisp: Boolean = false, shape: (Float) -> Unit = {}) {
     val context = LocalPlatformContext.current
     AsyncImage(
         model = remember(url, source, small) {
             ImageRequest.Builder(context)
                 .data(url)
                 .apply { if (small) size(48, 72) }
+                // Pages are decoded whole: a strip decoded to fit the screen first would stay blurry from the cache
+                .apply { if (crisp) size(coil3.size.Size.ORIGINAL).maxBitmapSize(coil3.size.Size(4096, 32768)) }
                 .httpHeaders(
                     NetworkHeaders.Builder().set(SOURCE_HEADER, source).apply {
                         val site = url?.toHttpUrlOrNull()
@@ -506,6 +511,7 @@ internal fun Picture(url: String?, source: String, modifier: Modifier, scale: Co
                 .build()
         },
         contentDescription = null,
+        onSuccess = { shape(it.result.image.height.toFloat() / it.result.image.width.coerceAtLeast(1)) },
         contentScale = scale,
         // Pages the source sent small are stretched with a cubic filter, which keeps edges and letters sharper than the default
         filterQuality = if (crisp) FilterQuality.High else FilterQuality.Low,
@@ -1259,6 +1265,8 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 if (tools.text) PageText(pictureUrl(shown), page.entry, chapter.source.name) { tools.text = false }
                 if (tools.quote) QuoteCard(pictureUrl(shown), chapter.source.name, page.entry.title) { tools.quote = false }
                 val here = pictureUrl(shown)
+                // Webtoon strips would be a thin line fitted to the screen: they are shown full width and scrolled
+                val strips = remember(chapter.url) { androidx.compose.runtime.mutableStateMapOf<Int, Boolean>() }
                 var cameFrom by remember(chapter.url) { mutableStateOf(shown) }
                 tools.markAd = { if (here != null) scope.launch { tools.notice = AdPages.mark(here, chapter.source.name) } }
                 LaunchedEffect(here) {
@@ -1326,10 +1334,13 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                             if (tools.double && n + 1 < count) Row(Modifier.fillMaxSize().sharpened().magnifier(tools.magnify)) {
                                 val pair = if (rtl) listOf(n + 1, n) else listOf(n, n + 1)
                                 pair.forEach { Picture(pictureUrl(it), page.entry.source, Modifier.weight(1f).fillMaxHeight(), ContentScale.Fit, crisp = true) }
-                            } else Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center).sharpened().magnifier(tools.magnify), if (Options["fit", "screen"] == "width") ContentScale.FillWidth else ContentScale.Fit, crisp = true)
+                            } else if (strips[n] == true) Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+                                Picture(pictureUrl(n), page.entry.source, Modifier.widthIn(max = Reading.width.dp).fillMaxWidth().sharpened(), ContentScale.FillWidth, crisp = true)
+                            } else Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center).sharpened().magnifier(tools.magnify), if (Options["fit", "screen"] == "width") ContentScale.FillWidth else ContentScale.Fit, crisp = true) { if (it > 3f) strips[n] = true }
                         }
                     }
-                    Row(Modifier.fillMaxSize()) {
+                    // Not over a strip: the layer would swallow the mouse wheel. Arrow keys still turn
+                    if (strips[shown] != true || tools.double) Row(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl != (Options["tap_invert", "off"] == "on")) 1 else -1) })
                         Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl != (Options["tap_invert", "off"] == "on")) -1 else 1) })
                     }

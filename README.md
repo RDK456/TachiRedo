@@ -3,79 +3,102 @@
 A free, open source reader for manga, comics and web novels, for Android and Windows.
 The phone app needs Android 8.0 or newer.
 
-**[Download](https://github.com/RDK456/TachiRedo/releases)** - both apps are in beta for now. Most phones need the `arm64-v8a` APK.
+**[Download](https://github.com/RDK456/TachiRedo/releases)** - v0.0.1 is the first stable release. Most phones need the `arm64-v8a` APK.
 
-| Home | Rising | Discover |
-|:---:|:---:|:---:|
-| <img src="docs/screenshots/home.jpg" width="240" alt="Home with top fan picks"> | <img src="docs/screenshots/rising.jpg" width="240" alt="Rising titles by popularity band"> | <img src="docs/screenshots/discover.jpg" width="240" alt="Discover with filters"> |
+## Screenshots
 
-| Series | Search your sources |
+### Windows
+
+<img src="docs/screenshots/pc-home.jpg" width="820" alt="Windows Home: a large cover, library count and a reading chart on white cards">
+
+| Library | Discover |
 |:---:|:---:|
-| <img src="docs/screenshots/series.jpg" width="240" alt="Series page with fan response"> | <img src="docs/screenshots/search.jpg" width="240" alt="Search across sources"> |
+| <img src="docs/screenshots/pc-library.jpg" width="405" alt="Windows library grid"> | <img src="docs/screenshots/pc-discover.jpg" width="405" alt="Windows Discover catalogue"> |
+
+| Explore | Title page |
+|:---:|:---:|
+| <img src="docs/screenshots/pc-explore.jpg" width="405" alt="Windows Explore recommendations"> | <img src="docs/screenshots/pc-details.jpg" width="405" alt="Windows title page with chapters"> |
+
+| Extras | Settings |
+|:---:|:---:|
+| <img src="docs/screenshots/pc-extras.jpg" width="405" alt="Windows Extras tools"> | <img src="docs/screenshots/pc-settings.jpg" width="405" alt="Windows settings"> |
+
+### Android
+From an earlier beta, before the Paper look.
+
+| Home | Rising | Discover | Series | Search |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/home.jpg" width="160" alt="Home with top fan picks"> | <img src="docs/screenshots/rising.jpg" width="160" alt="Rising titles by popularity band"> | <img src="docs/screenshots/discover.jpg" width="160" alt="Discover with filters"> | <img src="docs/screenshots/series.jpg" width="160" alt="Series page with fan response"> | <img src="docs/screenshots/search.jpg" width="160" alt="Search across sources"> |
 
 Covers shown belong to their owners.
 
 ## Features
 
-### Home and Discover
-- Continue reading, top fan picks, rising by popularity band, recently completed.
-- Browse a manhwa catalogue by band, sort, tag, status and official English.
-- Updates to status, popularity and chapters.
-- Save titles into Planned, Reading, Finished or Dropped.
-- Similar titles, sharing, "Not interested".
-- Custom feeds with several tags and years; export and import them.
-- Arrange the Home sections your way.
-- Four layouts: Showcase, Detail view, Feed view, Feed list.
+### Look
+- Paper theme on phone and PC: white rounded panels, red accent, big cover on Home.
+- Dark themes, pure black and accent colours in Settings.
 
-### Explore
-- Suggestions from your library's genres, worked out on the phone.
-- Random pick, local files, bookmarks, downloads.
+### Home, Discover, Explore
+- Continue reading, top fan picks, rising by popularity band, recently completed.
+- Reading chart for the last two weeks.
+- Manhwa catalogue: band, sort, tags, year, status, official English.
+- Custom feeds (export and import), similar titles, "Not interested".
+- Suggestions from your library's genres, random pick, daily suggestion.
+- Save titles as Planned, Reading, Finished or Dropped.
 
 ### Sources
-- Hundreds of manga and novel sites built in, no extension needed. Extensions still work.
-- Source presets; global search asks reliable sources first.
-- Chapter count and newest chapter on search covers; one tap hides 18+ sources.
-- Local files and OPDS catalogues.
+- Hundreds of manga and novel sites built in. Mihon/Komikku extensions work, on the PC too.
+- Missing extensions your library needs can install by themselves.
+- Global search, source presets and filters, hide 18+ sources.
+- Switch a title to a working source by itself when it will not load.
+- Local CBZ files and OPDS catalogues.
 
-### Reading
-- Manga and comic reader, web novels, read-aloud.
-- Page bookmarks.
-- Rub over an ad or banner to hide it for good.
-- Offline neural voices for read-aloud (64-bit phones, about 140 MB).
-- Offline downloads.
+### Reader
+- Scroll or paged, left to right or right to left, zoom, crop, gestures.
+- Web novels, read-aloud, offline neural voices.
+- Page bookmarks, page strip, speech bubble view, quote cards.
+- Compare the same chapter from another scanlation.
+- Translate a page, with your own glossary for names.
+- Music while reading; keys, gamepad, headset and watch page turns.
+- Hide ads and banners inside chapters.
 
 ### Library
-- Categories, updates, history, statistics.
-- Tracking services, related titles and recommendations, source migration.
-- Scan and fix the library: repair covers, move dead entries to a working source.
-- Automatic and whole-library tracking.
-- ComicK, MangaBaka and Hardcover too; import your library from tracker lists.
+- Categories, updates, history, statistics, downloads.
+- Scan and fix: repair covers, move dead entries to a working source, fix chapter numbering.
+- Source migration, merged entries, home screen widgets.
 - Restores Kotatsu and Komikku/Mihon backups.
-- Sync with Google Drive (sign in once, no key to load; the phone and the Windows app share one file), a Telegram bot, a sync file, WebDAV or SyncYomi.
-- Scheduled backups, optional upload to your own Telegram bot (finds the chat for you).
-- Library shelf and continue-reading widgets.
+
+### Tracking
+- MyAnimeList, AniList, Kitsu, MangaUpdates, Shikimori, Bangumi, MDList, Komga, Kavita, Suwayomi.
+- ComicK, MangaBaka and Hardcover; import your library from tracker lists.
+- Matches titles by their alternate names; automatic and whole-library tracking.
+
+### Sync and backup
+- **Live resume:** stop on one phone, carry on from that page on another phone or the PC.
+- Google Drive, Telegram bot, sync file, WebDAV, SyncYomi, or the PC as a home server.
+- Optional encryption for the sync file.
+- Scheduled backups, optional upload to your Telegram bot, time machine for older states.
+- Share a link to the exact chapter and page.
+
+### Extras
+- "I have 10 minutes" and a binge queue.
+- Character lookup, and where the anime adaptation ended.
+- Your year in manga.
+- Private vault: PIN-hide titles (hides them, does not encrypt them).
+- Find a title from a screenshot of a page; shrink downloads to save space.
 
 ### App
-- Aeon dark theme and more, floating navigation with History.
-- HTTP and SOCKS proxy.
-- High refresh rate, off in battery saver.
-- Updates in-app: stable only, or betas too (About).
+- History in the navigation, app lock, incognito, screenshot protection.
+- Proxy, DNS over HTTPS, Cloudflare pass, high refresh rate.
+- In-app updates on phone and PC: stable only, or betas too.
 
-All built-in sources are on. Turn off any under **Browse -> filter**.
+Some features are new and have had little testing on real devices; see [FEATURES.md](FEATURES.md) and report anything that breaks.
 
 Not in TachiRedo: Kotatsu-Redo's community ratings and comments.
 
 ## Windows app
 
-A desktop app with the same library, sync and look. Download the `-windows-setup.exe` (or the zip) from the releases page.
-
-- Home with continue reading, suggestions and recommendations; Explore shelves that change each visit.
-- Library with the phone's filter, sort and display options and categories.
-- Reader: scroll, or pages left to right or right to left; zoom, page-turn motion, key and click turns.
-- Scan and fix, cover repair and tracking by every alternate name, with a log. **Stop here** keeps what was found so far.
-- Extensions run inside the app: set them up once in Settings → Browse → Extensions.
-- Pull and Push buttons for Telegram or Google Drive sync, plus automatic sync after you read.
-- Settings in the phone's sections, with interface size, accent colours, full screen and monitor choice.
+Download the `-windows-setup.exe` (or the zip) from the releases page. Same library, sync and look as the phone. F11 toggles full screen. Extensions run inside the app: set them up once in Settings → Browse → Extensions.
 
 ## Help
 

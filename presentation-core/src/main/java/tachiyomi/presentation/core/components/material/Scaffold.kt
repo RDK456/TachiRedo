@@ -128,6 +128,8 @@ fun Scaffold(
     containerColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = contentColorFor(containerColor),
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    // Off for a scaffold that only frames whole screens, like the one holding the app banners
+    paperSheet: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     // Tachiyomi: Handle consumed window insets
@@ -153,6 +155,7 @@ fun Scaffold(
             snackbar = snackbarHost,
             contentWindowInsets = remainingWindowInsets,
             fab = floatingActionButton,
+            paperSheet = paperSheet,
         )
     }
 }
@@ -221,6 +224,7 @@ private fun ScaffoldLayout(
     fab: @Composable () -> Unit,
     contentWindowInsets: WindowInsets,
     bottomBar: @Composable () -> Unit,
+    paperSheet: Boolean,
 ) {
     SubcomposeLayout { constraints ->
         val layoutWidth = constraints.maxWidth
@@ -355,7 +359,7 @@ private fun ScaffoldLayout(
                     ),
                     end = insets.calculateEndPadding((this@SubcomposeLayout).layoutDirection),
                 )
-                if (LocalPaper.current && topBarPlaceables.isNotEmpty()) {
+                if (paperSheet && LocalPaper.current && topBarPlaceables.isNotEmpty()) {
                     PaperSheet(innerPadding, content)
                 } else {
                     content(innerPadding)
