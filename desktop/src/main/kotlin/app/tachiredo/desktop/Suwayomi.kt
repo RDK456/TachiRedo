@@ -77,7 +77,7 @@ import java.io.IOException
 /** Entries from the server's sources are named `sw:<source id>`; the id is the one the phone gives the same extension. */
 const val SERVER_SOURCE = "sw:"
 
-private class ServerMangaSource(override val name: String) : MangaSource
+internal class ServerMangaSource(override val name: String) : MangaSource
 
 @Serializable
 private class ServerConfig(val url: String = "http://127.0.0.1:4567", val user: String = "", val password: String = "")

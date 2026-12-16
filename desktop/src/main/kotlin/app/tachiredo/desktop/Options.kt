@@ -83,6 +83,7 @@ internal fun ReaderOptionsCard() {
         OptionToggle("Page counter", "Show \"3 / 20\" over the page.", "pagecount", "on")
         OptionToggle("Swap the tap sides", "Left tap goes forward and right tap goes back.", "tap_invert")
         OptionToggle("Hide the toolbar while reading", "A bigger page. Esc goes back.", "reader_fullscreen")
+        OptionToggle("Sharpen blurry pages", "Crisper lines on low-resolution scans.", "sharpen")
         OptionToggle("Page-turn animation", "The leaf that swings when a page turns.", "page_turn", "on")
         OptionToggle("Go on to the next chapter at the last page", "Forward at the end opens the next chapter; back at the start opens the one before.", "auto_next")
         OptionToggle("Skip chapters already read", "Next goes to the next unread chapter.", "skip_read")

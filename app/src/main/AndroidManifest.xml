@@ -140,6 +140,11 @@
             android:process=":error_handler" />
 
         <activity
+            android:name="app.tachiredo.reader.PanelActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <activity
             android:name="app.tachiredo.ui.PairActivity"
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">

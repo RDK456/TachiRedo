@@ -43,6 +43,8 @@ fun ReaderPageActionsDialog(
     // KMK -->
     onReadAloud: (() -> Unit)? = null,
     onBookmarkPage: () -> Unit = {},
+    onTranslate: () -> Unit = {},
+    onPanels: () -> Unit = {},
     // KMK <--
 ) {
     var showSetCoverDialog by remember { mutableStateOf(false) }
@@ -136,6 +138,24 @@ fun ReaderPageActionsDialog(
                 },
             ) {
                 Text(stringResource(KMR.strings.tachiredo_bookmark_page))
+            }
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onTranslate()
+                    onDismissRequest()
+                },
+            ) {
+                Text("Translate this page")
+            }
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onPanels()
+                    onDismissRequest()
+                },
+            ) {
+                Text("Read panel by panel")
             }
             if (onReadAloud != null) {
                 TextButton(

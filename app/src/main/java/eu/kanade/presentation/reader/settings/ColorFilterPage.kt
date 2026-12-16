@@ -117,6 +117,12 @@ internal fun ColorFilterPage(screenModel: ReaderSettingsScreenModel) {
         label = stringResource(MR.strings.pref_grayscale),
         pref = screenModel.preferences.grayscale,
     )
+    if (android.os.Build.VERSION.SDK_INT >= 33) {
+        CheckboxItem(
+            label = "Sharpen blurry pages",
+            pref = screenModel.preferences.sharpenPages,
+        )
+    }
     CheckboxItem(
         label = stringResource(MR.strings.pref_inverted_colors),
         pref = screenModel.preferences.invertedColors,

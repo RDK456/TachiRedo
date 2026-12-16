@@ -1186,9 +1186,10 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
             }
             if (paged && count > 0) {
                 val focus = remember { FocusRequester() }
-                LaunchedEffect(chapter.url, tools.asking) { if (!tools.asking) focus.requestFocus() }
+                LaunchedEffect(chapter.url, tools.asking, tools.text) { if (!tools.asking && !tools.text) focus.requestFocus() }
                 val rtl = Reading.mode == ReadingMode.RIGHT_TO_LEFT
                 GoToPage(tools, count, { shown }) { shown = it }
+                if (tools.text) PageText(pictureUrl(shown), chapter.source.name) { tools.text = false }
                 val step = { turn: Int ->
                     val delta = if (tools.double) turn * 2 else turn
                     // At the last page, forward goes on to the next chapter when asked to
@@ -1232,10 +1233,10 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                                 cameraDistance = 16f * density
                             },
                         ) {
-                            if (tools.double && n + 1 < count) Row(Modifier.fillMaxSize().magnifier(tools.magnify)) {
+                            if (tools.double && n + 1 < count) Row(Modifier.fillMaxSize().sharpened().magnifier(tools.magnify)) {
                                 val pair = if (rtl) listOf(n + 1, n) else listOf(n, n + 1)
                                 pair.forEach { Picture(pictureUrl(it), page.entry.source, Modifier.weight(1f).fillMaxHeight(), ContentScale.Fit, crisp = true) }
-                            } else Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center).magnifier(tools.magnify), if (Options["fit", "screen"] == "width") ContentScale.FillWidth else ContentScale.Fit, crisp = true)
+                            } else Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center).sharpened().magnifier(tools.magnify), if (Options["fit", "screen"] == "width") ContentScale.FillWidth else ContentScale.Fit, crisp = true)
                         }
                     }
                     Row(Modifier.fillMaxSize()) {
@@ -1247,7 +1248,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     }
                     if (Options.pageCount) Text("${shown + 1} / $count", Modifier.align(Alignment.BottomCenter).padding(10.dp).clickable { tools.asking = true }.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
                 }
-            } else LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
+            } else LazyColumn(Modifier.fillMaxSize().sharpened(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                 items(count) { n ->
                     Picture(
                         pictureUrl(n),

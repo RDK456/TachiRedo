@@ -87,6 +87,7 @@ internal fun DownloadsPage(store: Store) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        item { DialogueSearch(store) }
         if (groups.isEmpty()) item { Text("Nothing saved yet. Use the save icon on a chapter, or Download unread on a title.") }
         items(groups, key = { it.second.path }) { (name, folder, size) ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

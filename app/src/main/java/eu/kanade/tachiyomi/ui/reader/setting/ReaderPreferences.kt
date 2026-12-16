@@ -158,6 +158,7 @@ class ReaderPreferences(
     val colorFilterMode: Preference<Int> = preferenceStore.getInt("color_filter_mode", 0)
 
     val grayscale: Preference<Boolean> = preferenceStore.getBoolean("pref_grayscale", false)
+    val sharpenPages: Preference<Boolean> = preferenceStore.getBoolean("tachiredo_sharpen_pages", false)
 
     val invertedColors: Preference<Boolean> = preferenceStore.getBoolean("pref_inverted_colors", false)
 

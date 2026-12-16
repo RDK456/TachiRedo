@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -53,6 +54,7 @@ internal class ReaderTools {
     var from by mutableStateOf<Int?>(null)
     var double by mutableStateOf(Options["double_page", "off"] == "on")
     var magnify by mutableStateOf(false)
+    var text by mutableStateOf(false)
 
     fun key(e: KeyEvent, undo: (Int) -> Unit): Boolean {
         if (e.type != KeyEventType.KeyDown) return false
@@ -62,6 +64,7 @@ internal class ReaderTools {
             e.key == Key.G -> asking = true
             e.key == Key.D -> { double = !double; Options.set("double_page", if (double) "on" else "off") }
             e.key == Key.M -> magnify = !magnify
+            e.key == Key.T -> text = true
             else -> return false
         }
         return true
@@ -87,6 +90,17 @@ internal fun GoToPage(tools: ReaderTools, count: Int, current: () -> Int, go: (I
         dismissButton = { TextButton({ tools.asking = false }) { Text("Cancel") } },
     )
 }
+
+private val sharpen by lazy {
+    org.jetbrains.skia.ImageFilter.makeMatrixConvolution(
+        3, 3, floatArrayOf(0f, -0.35f, 0f, -0.35f, 2.4f, -0.35f, 0f, -0.35f, 0f), 1f, 0f, 1, 1,
+        org.jetbrains.skia.FilterTileMode.CLAMP, false, null, null,
+    ).asComposeRenderEffect()
+}
+
+/** "Sharpen blurry pages" from the reader settings. */
+internal fun Modifier.sharpened(): Modifier =
+    if (Options["sharpen", "off"] == "on") graphicsLayer { renderEffect = sharpen } else this
 
 /** While the magnifier is on, the page is drawn larger around the mouse. */
 @Composable

@@ -443,6 +443,8 @@ class ReaderActivity : BaseActivity() {
                         // KMK -->
                         onReadAloud = if (ReadAloud.canRead(page)) ({ readAloud.toggle(page) }) else null,
                         onBookmarkPage = { bookmarkPage(page) },
+                        onTranslate = { app.tachiredo.reader.PageTools.translate(this@ReaderActivity, page) },
+                        onPanels = { app.tachiredo.reader.PageTools.panels(this@ReaderActivity, page) },
                         // KMK <--
                         onDismissRequest = onDismissRequest,
                         onSetAsCover = viewModel::setAsCover,
@@ -1451,6 +1453,12 @@ class ReaderActivity : BaseActivity() {
             ) { grayscale, invertedColors -> grayscale to invertedColors }
                 .onEach { (grayscale, invertedColors) ->
                     setLayerPaint(grayscale, invertedColors)
+                }
+                .launchIn(lifecycleScope)
+
+            readerPreferences.sharpenPages.changes()
+                .onEach { on ->
+                    if (android.os.Build.VERSION.SDK_INT >= 33) app.tachiredo.reader.Sharpen.apply(binding.viewerContainer, on)
                 }
                 .launchIn(lifecycleScope)
 
