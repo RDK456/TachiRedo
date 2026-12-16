@@ -43,8 +43,15 @@ internal fun SourceDown(store: Store, entry: Entry, moved: () -> Unit) {
     val found by produceState<List<Pair<Manga, Int>>?>(null, entry.key) {
         value = withContext(Dispatchers.IO) { runCatching { Doctor.alternatives(entry, Doctor.targetsFor(store.entries)) }.getOrDefault(emptyList()) }
     }
+    val list = found
+    val automatic = list?.let { autoSwitchTarget(it, store.get(entry).read.size, Options["auto_switch", "off"] == "on") }
+    androidx.compose.runtime.LaunchedEffect(automatic) {
+        if (automatic != null) {
+            withContext(Dispatchers.IO) { Doctor.migrate(store, entry, automatic) }
+            moved()
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val list = found
         when {
             list == null -> Text("Looking for this title on other sources…", style = MaterialTheme.typography.bodySmall)
             list.isEmpty() -> Text("No other source has this title right now.", style = MaterialTheme.typography.bodySmall)
@@ -60,6 +67,10 @@ internal fun SourceDown(store: Store, entry: Entry, moved: () -> Unit) {
         }
     }
 }
+
+/** The source to move to without asking: only when that is switched on, and only one with at least the chapters already read. */
+internal fun <T> autoSwitchTarget(found: List<Pair<T, Int>>, read: Int, on: Boolean): T? =
+    if (!on) null else found.filter { it.second > 0 && it.second >= read }.maxByOrNull { it.second }?.first
 
 /** Whole chapter numbers that are absent between the first and the last. */
 internal fun missingNumbers(numbers: List<Float>): List<Int> {
