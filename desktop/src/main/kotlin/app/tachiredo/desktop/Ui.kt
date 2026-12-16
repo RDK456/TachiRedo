@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Build
@@ -157,7 +158,7 @@ internal fun Rail(page: Page, go: (Page) -> Unit) {
         Triple(Page.History, Icons.Rounded.History, "History"),
         Triple(Page.Browse, Icons.Rounded.Search, "Browse"),
         Triple(Page.Downloads, Icons.Rounded.Download, "Downloads"),
-        Triple(Page.Extras, Icons.Rounded.AutoAwesome, "Extras"),
+        Triple(Page.Extras, Icons.Rounded.Widgets, "Extras"),
     )
     Column(
         Modifier.width(92.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(vertical = 16.dp),

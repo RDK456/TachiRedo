@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Fullscreen
@@ -95,7 +96,7 @@ internal val tabs = listOf(
     Triple(Page.Updates, Icons.Rounded.NewReleases, "Updates"),
     Triple(Page.History, Icons.Rounded.History, "History"),
     Triple(Page.Downloads, Icons.Rounded.Download, "Downloads"),
-    Triple(Page.Extras, Icons.Rounded.AutoAwesome, "Extras"),
+    Triple(Page.Extras, Icons.Rounded.Widgets, "Extras"),
     Triple(Page.Settings, Icons.Rounded.Settings, "Settings"),
 )
 
@@ -119,11 +120,18 @@ internal fun TopBar(page: Page, go: (Page) -> Unit, fullscreen: () -> Unit) {
             }
             if (!LocalCompact.current) Text("TachiRedo", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
         }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (LocalCompact.current) 0.dp else 6.dp, Alignment.CenterHorizontally)) {
-            val compact = LocalCompact.current
-            tabs.filter { (target, _, _) ->
-                !(target == Page.Updates && Options["hide_updates", "off"] == "on") && !(target == Page.History && Options["hide_history", "off"] == "on")
-            }.forEach { (target, icon, name) -> Tab(page == target, icon, if (Options["tab_labels", "on"] == "on") name else "", compact) { go(target) } }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f), Alignment.Center) {
+            // Ten labels need about this much; with less, only the open tab keeps its word
+            val room = maxWidth >= 1180.dp
+            Row(horizontalArrangement = Arrangement.spacedBy(if (LocalCompact.current) 0.dp else 6.dp)) {
+                val compact = LocalCompact.current
+                tabs.filter { (target, _, _) ->
+                    !(target == Page.Updates && Options["hide_updates", "off"] == "on") && !(target == Page.History && Options["hide_history", "off"] == "on")
+                }.forEach { (target, icon, name) ->
+                    val label = if (Options["tab_labels", "on"] == "on" && (room || page == target)) name else ""
+                    Tip(name) { Tab(page == target, icon, label, compact) { go(target) } }
+                }
+            }
         }
         Tip("Maximise (F11)") {
             IconButton(onClick = fullscreen) { Icon(Icons.Rounded.Fullscreen, "Full screen", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
