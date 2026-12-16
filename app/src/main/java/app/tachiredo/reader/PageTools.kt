@@ -62,6 +62,10 @@ object PageTools {
         activity.startActivity(Intent(activity, BubbleActivity::class.java).putExtra("file", file.path))
     }
 
+    fun quote(activity: Activity, page: ReaderPage, title: String) = copy(activity, page, "quote.img") { file ->
+        QuoteCard.make(activity, file, title)
+    }
+
     fun panels(activity: Activity, page: ReaderPage) = copy(activity, page, "panels.img") { file ->
         activity.startActivity(Intent(activity, PanelActivity::class.java).putExtra("file", file.path))
     }

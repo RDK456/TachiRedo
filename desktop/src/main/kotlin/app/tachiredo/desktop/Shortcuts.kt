@@ -60,7 +60,7 @@ internal object Nav {
 private val shortcutTabs = listOf(
     Key.One to (Page.Home to "Home"), Key.Two to (Page.Library to "Library"), Key.Three to (Page.Explore to "Explore"),
     Key.Four to (Page.Discover to "Discover"), Key.Five to (Page.Browse to "Browse"), Key.Six to (Page.Updates to "Updates"),
-    Key.Seven to (Page.History to "History"), Key.Eight to (Page.Downloads to "Downloads"), Key.Nine to (Page.Settings to "Settings"),
+    Key.Seven to (Page.History to "History"), Key.Eight to (Page.Downloads to "Downloads"), Key.Nine to (Page.Settings to "Settings"), Key.Zero to (Page.Extras to "Extras"),
 )
 
 internal fun shortcut(e: KeyEvent, go: (Page) -> Unit): Boolean {
@@ -86,7 +86,7 @@ internal fun commands(text: String, library: List<Entry>, go: (Page) -> Unit): L
         return listOf(Command("Open ${entry.title}, page ${link.page + 1}") { Nav.link = link; go(Page.Details(entry)) })
     }
     val pages = shortcutTabs.map { it.second }.filter { it.second.contains(q, true) }.map { (page, name) -> Command(name) { go(page) } }
-    val titles = library.filter { it.saved && q.isNotEmpty() && it.title.contains(q, true) }
+    val titles = Vault.visible(library).filter { it.saved && q.isNotEmpty() && it.title.contains(q, true) }
         .sortedByDescending { it.lastReadAt }.take(12).map { e -> Command(e.title) { go(Page.Details(e)) } }
     val search = if (q.isEmpty()) emptyList() else listOf(Command("Search all sources for \"$q\"") { Nav.search = q; go(Page.Browse) })
     return pages + titles + search
@@ -101,9 +101,9 @@ internal fun Overlays(store: Store, go: (Page) -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    "Ctrl K" to "Search anything", "Ctrl 1 … 9" to "Switch tab", "Esc" to "Back", "F11" to "Maximise",
+                    "Ctrl K" to "Search anything", "Ctrl 1 … 9" to "Switch tab", "Ctrl 0" to "Extras", "Esc" to "Back", "F11" to "Maximise",
                     "← →, Space" to "Turn the page", "G" to "Go to page", "Ctrl Z" to "Undo a jump", "D" to "Two pages side by side",
-                    "M" to "Magnifier", "T" to "Translate the page", "B" to "Zoom speech bubbles", "P" to "All pages", "A  + -" to "Auto-scroll and its speed", "L" to "Copy a link to this page for another device", "F1" to "This list", "Right click" to "Menu on a cover",
+                    "M" to "Magnifier", "T" to "Translate the page", "B" to "Zoom speech bubbles", "P" to "All pages", "Q" to "Quote card", "A  + -" to "Auto-scroll and its speed", "L" to "Copy a link to this page for another device", "F1" to "This list", "Right click" to "Menu on a cover",
                 ).forEach { (key, what) ->
                     Row { Text(key, Modifier.width(130.dp), color = MaterialTheme.colorScheme.primary); Text(what) }
                 }

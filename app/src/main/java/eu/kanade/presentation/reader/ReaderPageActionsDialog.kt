@@ -48,6 +48,8 @@ fun ReaderPageActionsDialog(
     onSend: () -> Unit = {},
     onBubbles: () -> Unit = {},
     onAllPages: () -> Unit = {},
+    onQuote: () -> Unit = {},
+    onCharacters: () -> Unit = {},
     // KMK <--
 ) {
     var showSetCoverDialog by remember { mutableStateOf(false) }
@@ -186,6 +188,24 @@ fun ReaderPageActionsDialog(
                 },
             ) {
                 Text("All pages of this chapter")
+            }
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onQuote()
+                    onDismissRequest()
+                },
+            ) {
+                Text("Make a quote card")
+            }
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onCharacters()
+                    onDismissRequest()
+                },
+            ) {
+                Text("Who is in this?")
             }
             if (onReadAloud != null) {
                 TextButton(

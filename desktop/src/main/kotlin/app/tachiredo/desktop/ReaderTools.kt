@@ -58,6 +58,7 @@ internal class ReaderTools {
     var copyLink: () -> Unit = {}
     var bubbles by mutableStateOf(false)
     var pages by mutableStateOf(false)
+    var quote by mutableStateOf(false)
 
     fun key(e: KeyEvent, undo: (Int) -> Unit): Boolean {
         if (e.type != KeyEventType.KeyDown) return false
@@ -71,6 +72,7 @@ internal class ReaderTools {
             e.key == Key.L -> copyLink()
             e.key == Key.B -> bubbles = !bubbles
             e.key == Key.P -> pages = true
+            e.key == Key.Q -> quote = true
             else -> return false
         }
         return true

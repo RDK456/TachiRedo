@@ -98,13 +98,15 @@ class UpdatesScreenModel(
                 getUpdatesItemPreferenceFlow()
                     .distinctUntilChanged()
                     .flatMapLatest {
-                        getUpdates.subscribe(
-                            limit,
-                            unread = it.filterUnread.toBooleanOrNull(),
-                            started = it.filterStarted.toBooleanOrNull(),
-                            bookmarked = it.filterBookmarked.toBooleanOrNull(),
-                            hideExcludedScanlators = it.filterExcludedScanlators,
-                        ).distinctUntilChanged()
+                        with(app.tachiredo.extras.Vault) {
+                            getUpdates.subscribe(
+                                limit,
+                                unread = it.filterUnread.toBooleanOrNull(),
+                                started = it.filterStarted.toBooleanOrNull(),
+                                bookmarked = it.filterBookmarked.toBooleanOrNull(),
+                                hideExcludedScanlators = it.filterExcludedScanlators,
+                            ).withoutVault { update -> update.mangaId }
+                        }.distinctUntilChanged()
                     },
                 downloadCache.changes,
                 downloadManager.queueState,

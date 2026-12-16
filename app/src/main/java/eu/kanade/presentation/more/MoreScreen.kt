@@ -54,6 +54,7 @@ fun MoreScreen(
     onClickCategories: () -> Unit,
     onClickStats: () -> Unit,
     onClickPageBookmarks: () -> Unit,
+    onClickExtras: () -> Unit,
     onClickDataAndStorage: () -> Unit,
     onClickSettings: () -> Unit,
     onClickAbout: () -> Unit,
@@ -207,6 +208,13 @@ fun MoreScreen(
 
             item { HorizontalDivider() }
 
+            item {
+                TextPreferenceWidget(
+                    title = "TachiRedo extras",
+                    subtitle = "Binge queue, vault, characters, your year",
+                    onPreferenceClick = onClickExtras,
+                )
+            }
             item {
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.label_settings),

@@ -427,12 +427,14 @@ class HistoryScreenModel(
     }
 
     private fun subscribeHistory(query: String?, pref: ItemPreferences): Flow<List<HistoryWithRelations>> {
-        return getHistory.subscribe(
-            query ?: "",
-            unfinishedManga = pref.filterUnfinishedManga.toBooleanOrNull(),
-            unfinishedChapter = pref.filterUnfinishedChapter.toBooleanOrNull(),
-            nonLibraryEntries = pref.filterNonLibraryManga.toBooleanOrNull(),
-        )
+        return with(app.tachiredo.extras.Vault) {
+            getHistory.subscribe(
+                query ?: "",
+                unfinishedManga = pref.filterUnfinishedManga.toBooleanOrNull(),
+                unfinishedChapter = pref.filterUnfinishedChapter.toBooleanOrNull(),
+                nonLibraryEntries = pref.filterNonLibraryManga.toBooleanOrNull(),
+            ).withoutVault { it.mangaId }
+        }
     }
 
     fun showFilterDialog() {

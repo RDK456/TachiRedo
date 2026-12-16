@@ -780,7 +780,7 @@ class LibraryScreenModel(
 
     private fun getFavoritesFlow(): Flow<List<LibraryItem>> {
         return combine(
-            getLibraryManga.subscribe(),
+            with(app.tachiredo.extras.Vault) { getLibraryManga.subscribe().withoutVault { it.manga.id } },
             getLibraryItemPreferencesFlow(),
             downloadCache.changes,
         ) { libraryManga, preferences, _ ->

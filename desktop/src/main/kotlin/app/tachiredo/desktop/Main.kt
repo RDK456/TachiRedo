@@ -194,6 +194,7 @@ sealed interface Page {
     data object Doctor : Page
     data object Log : Page
     data object Downloads : Page
+    data object Extras : Page
     data class Details(val entry: Entry) : Page
     data class Reader(val entry: Entry, val chapters: List<MangaChapter>, val index: Int) : Page
 }
@@ -383,7 +384,7 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
                     // list pages are narrower, like Settings, and the reader keeps the whole width
                     val width = when (shown) {
                         is Page.Reader -> Dp.Unspecified
-                        Page.Updates, Page.History, Page.Downloads, Page.Doctor, Page.Log, Page.Settings -> 980.dp
+                        Page.Updates, Page.History, Page.Downloads, Page.Extras, Page.Doctor, Page.Log, Page.Settings -> 980.dp
                         else -> 1560.dp
                     }
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -400,6 +401,7 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
                         Page.Doctor -> DoctorPage(store, stack)
                         Page.Log -> LogPage()
                         Page.Downloads -> DownloadsPage(store)
+                        Page.Extras -> ExtrasPage(store) { stack.add(Page.Details(it)) }
                         is Page.Details -> DetailsPage(store, shown.entry, this@AnimatedContent, back) { chapters, index ->
                             stack.add(Page.Reader(shown.entry, chapters, index))
                         }
@@ -549,8 +551,8 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
     val syncScope = rememberCoroutineScope()
     var syncing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (Updater.available == null && Updater.status.isEmpty()) Updater.check() }
-    val reading = store.entries.filter { it.lastReadAt > HomeClear.at }.sortedByDescending { it.lastReadAt }.take(12)
-    val library = store.entries.filter { it.saved }.sortedBy { it.title.lowercase() }
+    val reading = Vault.visible(store.entries).filter { it.lastReadAt > HomeClear.at }.sortedByDescending { it.lastReadAt }.take(12)
+    val library = Vault.visible(store.entries).filter { it.saved }.sortedBy { it.title.lowercase() }
     val featured = (reading + library).distinctBy { it.key }.take(8)
     val launcherItems = (reading + library).distinctBy { it.key }.take(30)
     var turn by remember { mutableStateOf(0) }
@@ -1201,7 +1203,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
             }
             if (paged && count > 0) {
                 val focus = remember { FocusRequester() }
-                LaunchedEffect(chapter.url, tools.asking, tools.text, tools.pages) { if (!tools.asking && !tools.text && !tools.pages) focus.requestFocus() }
+                LaunchedEffect(chapter.url, tools.asking, tools.text, tools.pages, tools.quote) { if (!tools.asking && !tools.text && !tools.pages && !tools.quote) focus.requestFocus() }
                 val rtl = Reading.mode == ReadingMode.RIGHT_TO_LEFT
                 GoToPage(tools, count, { shown }) { shown = it }
                 tools.copyLink = {
@@ -1209,6 +1211,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(link), null) }
                 }
                 if (tools.text) PageText(pictureUrl(shown), chapter.source.name) { tools.text = false }
+                if (tools.quote) QuoteCard(pictureUrl(shown), chapter.source.name, page.entry.title) { tools.quote = false }
                 if (tools.pages) PageStrip(count, shown, chapter.source.name, { pictureUrl(it) }, { shown = it }) { tools.pages = false }
                 val step = { turn: Int ->
                     val delta = if (tools.double) turn * 2 else turn
@@ -1333,7 +1336,7 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
     var options by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Set<String>?>(null) }
     val seed = remember { kotlin.random.Random.nextInt() }
-    val everything = store.entries.filter { it.saved }
+    val everything = Vault.visible(store.entries).filter { it.saved }
     val library = LibraryView.apply(everything, query, category, seed)
     if (options) LibraryOptionsDialog { options = false }
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1436,7 +1439,7 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
 
 @Composable
 private fun HistoryPage(store: Store, open: (Entry) -> Unit) {
-    val read = store.entries.filter { it.lastReadAt > 0 }.sortedByDescending { it.lastReadAt }
+    val read = Vault.visible(store.entries).filter { it.lastReadAt > 0 }.sortedByDescending { it.lastReadAt }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Heading("History") }
         if (read.isEmpty()) item { Text("Nothing read here yet.") }
@@ -1474,7 +1477,7 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
     var coming by remember { mutableStateOf(false) }
     if (coming) ComingUp(store, open) { coming = false }
     // "Update only titles I have started" leaves out the ones with nothing read
-    val library = store.entries.filter { it.saved && (Options["update_started", "off"] != "on" || it.read.isNotEmpty()) }
+    val library = Vault.visible(store.entries).filter { it.saved && (Options["update_started", "off"] != "on" || it.read.isNotEmpty()) }
     // Sources the library uses, then the well-stocked one, are asked for a cover that is missing
     val repairTargets = remember(library.size) {
         (library.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }.map { it.key } + "MANGADEX")

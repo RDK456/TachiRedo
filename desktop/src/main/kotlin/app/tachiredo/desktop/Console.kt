@@ -95,6 +95,7 @@ internal val tabs = listOf(
     Triple(Page.Updates, Icons.Rounded.NewReleases, "Updates"),
     Triple(Page.History, Icons.Rounded.History, "History"),
     Triple(Page.Downloads, Icons.Rounded.Download, "Downloads"),
+    Triple(Page.Extras, Icons.Rounded.AutoAwesome, "Extras"),
     Triple(Page.Settings, Icons.Rounded.Settings, "Settings"),
 )
 

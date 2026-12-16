@@ -157,6 +157,7 @@ internal fun Rail(page: Page, go: (Page) -> Unit) {
         Triple(Page.History, Icons.Rounded.History, "History"),
         Triple(Page.Browse, Icons.Rounded.Search, "Browse"),
         Triple(Page.Downloads, Icons.Rounded.Download, "Downloads"),
+        Triple(Page.Extras, Icons.Rounded.AutoAwesome, "Extras"),
     )
     Column(
         Modifier.width(92.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(vertical = 16.dp),

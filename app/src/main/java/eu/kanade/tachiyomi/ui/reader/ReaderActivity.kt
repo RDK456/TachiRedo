@@ -446,6 +446,14 @@ class ReaderActivity : BaseActivity() {
                         onBookmarkPage = { bookmarkPage(page) },
                         onTranslate = { app.tachiredo.reader.PageTools.translate(this@ReaderActivity, page) },
                         onPanels = { app.tachiredo.reader.PageTools.panels(this@ReaderActivity, page) },
+                        onQuote = {
+                            app.tachiredo.reader.PageTools.quote(this@ReaderActivity, page, viewModel.manga?.title.orEmpty())
+                        },
+                        onCharacters = {
+                            startActivity(
+                                app.tachiredo.extras.ExtrasActivity.intent(this@ReaderActivity, viewModel.manga?.title),
+                            )
+                        },
                         onBubbles = { app.tachiredo.reader.PageTools.bubbles(this@ReaderActivity, page) },
                         onAllPages = {
                             app.tachiredo.reader.PageGrid.show(
