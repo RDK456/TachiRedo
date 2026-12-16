@@ -1,5 +1,10 @@
 package app.tachiredo.desktop
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -210,7 +215,7 @@ private fun <T> Ask(hint: String, find: (String) -> T, show: @Composable (T) -> 
         if (asked.isNotBlank()) answer = withContext(Dispatchers.IO) { runCatching { find(asked.trim()) } }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(text, { text = it }, Modifier.width(420.dp), singleLine = true, label = { Text(hint) })
+        OutlinedTextField(text, { text = it }, Modifier.width(420.dp).onEnter { if (text.isNotBlank()) asked = text }, singleLine = true, label = { Text(hint) })
         Button({ asked = text }, enabled = text.isNotBlank()) { Text("Find") }
     }
     val now = answer
@@ -229,11 +234,14 @@ private fun VaultTool(store: Store) {
     var wrong by remember { mutableStateOf(false) }
     if (!Vault.unlocked) {
         Text(if (pin.isEmpty()) "Choose a PIN. Titles you put in the vault leave Home, Library, History and Updates until it is entered." else "Enter the PIN to see hidden titles.")
-        OutlinedTextField(entered, { entered = it; wrong = false }, singleLine = true, isError = wrong, label = { Text(if (wrong) "Wrong PIN" else "PIN, 4 or more characters") }, visualTransformation = PasswordVisualTransformation())
-        Button(enabled = entered.length >= 4, onClick = {
+        val submit = {
             if (pin.isEmpty()) { pin = hashPin(entered); Options.set("vault_pin", pin); Vault.unlocked = true }
             else if (pinMatches(entered, pin)) Vault.unlocked = true
             else wrong = true
+        }
+        OutlinedTextField(entered, { entered = it; wrong = false }, Modifier.onEnter { if (entered.length >= 4) submit() }, singleLine = true, isError = wrong, label = { Text(if (wrong) "Wrong PIN" else "PIN, 4 or more characters") }, visualTransformation = PasswordVisualTransformation())
+        Button(enabled = entered.length >= 4, onClick = {
+            submit()
             entered = ""
         }) { Text(if (pin.isEmpty()) "Set PIN" else "Unlock") }
         return
@@ -315,4 +323,10 @@ internal fun quoteImage(page: java.awt.image.BufferedImage, quote: String, title
     lines.forEachIndexed { i, line -> g.drawString(line, (width - measure.stringWidth(line)) / 2, pageHeight + 100 + i * 56) }
     g.dispose()
     return out
+}
+
+private fun Modifier.onEnter(action: () -> Unit) = onPreviewKeyEvent {
+    val enter = it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)
+    if (enter) action()
+    enter
 }
