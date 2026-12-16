@@ -25,6 +25,15 @@ import java.util.concurrent.TimeUnit
 object WebDav {
     private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
+    // The version of the file this PC last read or wrote; null means look again
+    @Volatile
+    internal var seen: String? = null
+
+    /** Whether the server still holds what this PC last saw: one small request, so it can be asked often. */
+    fun unchanged(): Boolean = seen != null && runCatching {
+        http.newCall(request().head().build()).execute().use { it.isSuccessful && it.header("ETag") == seen }
+    }.getOrDefault(false)
+
     val ready get() = Options["webdav_url", ""].trim().startsWith("http")
 
     private fun request(): Request.Builder {
@@ -37,9 +46,20 @@ object WebDav {
     /** The phone's file and its ETag, or null when there is none yet. */
     fun pull(): Pair<ByteArray, String?>? = http.newCall(request().build()).execute().use {
         if (it.code == 404) return null
+        seen = it.header("ETag")
         check(it.isSuccessful) { if (it.code == 401) "wrong username or password" else "the server answered ${it.code}" }
         val bytes = it.body.bytes()
         if (bytes.isEmpty()) null else SyncCrypto.open(bytes, Options["sync_passphrase", ""]) to it.header("ETag")?.takeUnless { tag -> tag.startsWith("W/") }
+    }
+
+    /** A new server has no folder for the file yet; "already there" answers are fine. */
+    fun makeFolder() {
+        val folder = Options["webdav_folder", "komikku"].trim().trim('/')
+        var path = Options["webdav_url", ""].trim().trimEnd('/')
+        folder.split('/').filter { it.isNotEmpty() }.forEach {
+            path += "/$it"
+            http.newCall(request().url(path).method("MKCOL", null).build()).execute().close()
+        }
     }
 
     /** Replaces the file, unless another device has written it since [etag] was read. */
@@ -50,14 +70,23 @@ object WebDav {
         http.newCall(builder.build()).execute().use {
             check(it.code != 412) { "another device synced just now, press Sync again" }
             check(it.isSuccessful) { "upload failed, the server answered ${it.code}" }
+            seen = it.header("ETag")
         }
     }
 }
 
 internal fun syncWithWebDav(store: Store, pull: Boolean = true, push: Boolean = true): String = runCatching {
-    val (bytes, etag) = WebDav.pull() ?: return@runCatching "Nothing on the server yet: sync once from the phone first."
-    applySync(store, bytes, pull, push) { WebDav.push(it, etag) }
-}.getOrElse { "WebDAV sync failed: ${it.message}" }
+    val remote = WebDav.pull()
+    if (remote != null) return@runCatching applySync(store, remote.first, pull, push) { WebDav.push(it, remote.second) }
+    // An empty server: whichever device comes first starts the file, and that can be this PC
+    if (!push) return@runCatching "Connected. The server is empty, so there is nothing to pull yet."
+    var sent = false
+    applySync(store, ByteArray(0), pull, push) { WebDav.makeFolder(); WebDav.push(it, null); sent = true }
+    if (sent) "Connected. Sent this PC's library to the server." else "Connected. Nothing to send yet: this PC's library is empty."
+}.getOrElse {
+    WebDav.seen = null
+    "WebDAV sync failed: " + if (it is kotlinx.serialization.SerializationException) "that address did not return a sync file, check the server address" else it.message
+}
 
 @Composable
 internal fun WebDavCard() {

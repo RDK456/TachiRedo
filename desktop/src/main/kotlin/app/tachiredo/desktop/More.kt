@@ -360,15 +360,19 @@ internal object AutoSync {
         status = "Syncing…"
         val result = withContext(Dispatchers.IO) { syncRemote(store, pull, push) }
         status = "$result (${java.time.LocalTime.now().withNano(0)})"
+        println("sync: $status")
         result
     }
 
     suspend fun run(store: Store) {
         delay(5_000)
+        var kicked = true
         while (true) {
-            if (enabled && syncReady) runCatching { now(store) }
-            val kicked = withTimeoutOrNull(90_000) { kicks.receive(); true } == true
-            if (kicked) delay(8_000)
+            // WebDAV can be asked cheaply whether anything changed, so it is asked often and synced only then
+            val webdav = Drive.service == "webdav"
+            if (enabled && syncReady && (kicked || !webdav || !withContext(Dispatchers.IO) { WebDav.unchanged() })) runCatching { now(store) }
+            kicked = withTimeoutOrNull(if (webdav) 15_000 else 90_000) { kicks.receive(); true } == true
+            if (kicked) delay(if (webdav) 2_000 else 8_000)
         }
     }
 }

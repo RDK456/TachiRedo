@@ -205,6 +205,7 @@ class SyncYomiSyncService(
                 } else if (response.code == HttpStatus.SC_PRECONDITION_FAILED) {
                     // other clients updated remote data, will try next time
                     logcat(LogPriority.DEBUG) { "SyncYomi sync failed with 412" }
+                    notifier.showSyncError("Another device synced at the same moment. Press Sync now again.")
                     return false
                 } else {
                     val responseBody = response.body.string()

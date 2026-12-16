@@ -37,6 +37,10 @@ class WebDavSyncService(
 
     private class WebDavException(message: String?) : Exception(message)
 
+    private companion object {
+        const val WRONG_LOGIN = "Wrong username or password."
+    }
+
     private val url: String = syncPreferences.webDavUrl.get().trim()
     private val folder: String = syncPreferences.webDavFolder.get().trim('/')
     private val username: String = syncPreferences.webDavUsername.get().trim()
@@ -96,12 +100,15 @@ class WebDavSyncService(
         val response = client.newCall(request).await()
         val success = response.isSuccessful || response.code == 405 || response.code == 409
         response.close()
+        if (response.code == 401 || response.code == 403) throw WebDavException(WRONG_LOGIN)
         return success
     }
 
     override suspend fun doSync(syncData: SyncData): Backup? {
-        ensureFolderExists()
+        // Nothing was sent: returning the local backup here would be reported as a successful sync
+        if (!validateSettings()) return null
         try {
+            ensureFolderExists()
             val (remoteData, etag) = pullSyncData()
 
             val finalSyncData = if (remoteData != null) {
@@ -134,6 +141,10 @@ class WebDavSyncService(
 
         return when (response.code) {
             HttpStatus.SC_NOT_FOUND -> Pair(null, "")
+            401, 403 -> {
+                response.close()
+                throw WebDavException(WRONG_LOGIN)
+            }
             else -> {
                 if (response.isSuccessful) {
                     val newETag = response.headers["ETag"]?.trim('"') ?: ""
@@ -141,7 +152,12 @@ class WebDavSyncService(
                     if (bytes.isEmpty()) return Pair(null, "")
                     // A file that cannot be read stops the sync here, so that nothing is written over it
                     val plain = app.tachiredo.sync.SyncCrypto.open(bytes, syncPreferences.syncPassphrase.get())
-                    Pair(SyncData(backup = protoBuf.decodeFromByteArray(Backup.serializer(), plain)), newETag)
+                    val backup = try {
+                        protoBuf.decodeFromByteArray(Backup.serializer(), plain)
+                    } catch (_: IllegalArgumentException) {
+                        throw WebDavException("That address did not return a sync file. Check the server address.")
+                    }
+                    Pair(SyncData(backup = backup), newETag)
                 } else {
                     val body = response.body.string()
                     throw WebDavException("Failed to download: $body")
@@ -177,7 +193,7 @@ class WebDavSyncService(
                 val message = "Sync conflict detected. Another device may have updated the remote backup. " +
                     "Please retry syncing or check your WebDAV folder."
                 xLogW(message)
-                notifier.showSyncError(message)
+                throw WebDavException(message)
             }
             else -> {
                 val bodyStr = response.body.string()

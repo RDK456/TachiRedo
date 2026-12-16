@@ -20,6 +20,7 @@ import com.google.api.services.drive.model.File
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
+import eu.kanade.tachiyomi.data.sync.SyncNotifier
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +106,9 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
             pushSyncData(syncData)
             return syncData.backup
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             logcat(LogPriority.ERROR, "SyncService") { "Error syncing: ${e.message}" }
+            SyncNotifier(context).showSyncError("Could not sync through Google Drive: ${e.message}")
             return null
         }
     }
@@ -209,8 +212,9 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
 
             return fileList
         } catch (e: Exception) {
-            logcat(LogPriority.ERROR, throwable = e) { "Error no sync data found in appData folder" }
-            return mutableListOf()
+            // Not the same as "no file": treating it as one would upload over the other devices' data
+            logcat(LogPriority.ERROR, throwable = e) { "Could not list the appData folder" }
+            throw e
         }
     }
 

@@ -3,7 +3,7 @@
 A free, open source reader for manga, comics and web novels, for Android and Windows.
 The phone app needs Android 8.0 or newer.
 
-**[Download](https://github.com/RDK456/TachiRedo/releases)** - latest stable: v0.0.3. Most phones need the `arm64-v8a` APK.
+**[Download](https://github.com/RDK456/TachiRedo/releases)** - latest stable: v0.0.4. Most phones need the `arm64-v8a` APK.
 
 ## Screenshots
 
@@ -174,6 +174,20 @@ Keep the token private: anyone who has it can read your sync file.
 - Check every device uses the same method, account or token, folder and passphrase.
 - Update every device to the latest release.
 - On the PC, a title from a phone extension needs that extension: Settings → Browse → Extensions.
+
+### Always-on sync server (beta, free, no PC needed)
+
+GitHub cannot run servers, so this runs on your own free Cloudflare account. Nobody else holds your library.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/RDK456/TachiRedo/tree/main/sync-server)
+
+1. Press the button, sign in to Cloudflare (or make a free account) and press **Deploy**.
+2. Copy the address it gives you, like `https://tachiredo-sync.yourname.workers.dev`.
+3. Phone and PC: **Sync > WebDAV**. Enter that address, and any username and password, the same on every device.
+4. Press **Sync now**. The first username and password that sync own the server, so do this right after deploying.
+
+The PC picks up changes in about 15 seconds. The phone uploads when you leave the reader and downloads when you open it.
+Tested with both apps against the server code on a local machine; not yet tested on Cloudflare itself. Please report problems.
 
 ## Windows app
 

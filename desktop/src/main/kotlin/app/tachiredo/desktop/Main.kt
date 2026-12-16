@@ -217,7 +217,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.3", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.4", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -554,7 +554,13 @@ private fun <T> Load(vararg keys: Any?, block: suspend () -> T, failed: @Composa
 }
 
 @Composable
-internal fun Heading(text: String) = Section(headingIcon(text), text)
+internal fun Heading(text: String) {
+    // Not full width: pages put their buttons in the same row as the heading
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(headingIcon(text), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+        Text(text, style = MaterialTheme.typography.headlineSmall)
+    }
+}
 
 @Composable
 private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVisibilityScope, go: (Page) -> Unit, open: (Entry) -> Unit, fullscreen: () -> Unit) {
@@ -1477,13 +1483,13 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
             Text(
                 when {
                     store.entries.none { it.saved } -> "Nothing saved yet. Sync with the phone on Home, or save a title from Browse."
-                    else -> "No title matches. Clear the search or pick All."
+                    else -> "No title matches your search, category or filters."
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(top = 24.dp),
             )
         }
-        if (library.isEmpty() && everything.isNotEmpty()) OutlinedButton(onClick = { query = ""; category = null }) { Text("Clear search and category") }
+        if (library.isEmpty() && everything.isNotEmpty()) OutlinedButton(onClick = { query = ""; category = null; LibraryView.reset() }) { Text("Show all titles") }
         fun choose(e: Entry) { if (picked == null) open(e) else picked = picked!!.let { now -> if (e.key in now) now - e.key else now + e.key } }
         fun badgeOf(e: Entry) = if (picked?.contains(e.key) == true) "Selected" else e.read.size.takeIf { n -> n > 0 && LibraryView.badge }?.toString()
         if (LibraryView.display == LibDisplay.LIST) {

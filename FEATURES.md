@@ -65,6 +65,15 @@ Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not
 - 🟡 High refresh rate, off in battery saver
 - 🟡 In-app updates: stable or beta
 
+## New and fixed in v0.0.4
+- New (beta): your own always-on sync server on Cloudflare's free plan, see `sync-server/`.
+- PC: notices changes on a WebDAV server within about 15 seconds.
+- PC: can be the first device on an empty WebDAV server.
+- Phone: a sync with missing settings, or one that failed, no longer says it succeeded.
+- Phone: clear messages for a wrong password and a wrong address.
+- PC: Update library, Sync now, Coming up and Extensions buttons were pushed off screen.
+- PC: an empty library caused by filters now has a working "Show all titles" button.
+
 ## New and fixed in v0.0.3
 - PC: WebDAV sync, and a Sync now button in the top bar.
 - PC: Update library button with progress.

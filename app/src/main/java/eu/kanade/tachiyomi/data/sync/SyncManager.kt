@@ -257,6 +257,7 @@ class SyncManager(
             syncPreferences.lastSyncTimestamp.set(Date().time)
         } else {
             logcat(LogPriority.ERROR) { "Failed to write sync data to file" }
+            notifier.showSyncError("The synced library could not be saved on this device. Check free storage.")
         }
     }
 

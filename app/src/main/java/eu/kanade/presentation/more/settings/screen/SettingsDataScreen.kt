@@ -882,7 +882,8 @@ object SettingsDataScreen : SearchableSettings {
             Preference.PreferenceItem.EditTextPreference(
                 preference = syncPreferences.webDavUrl,
                 title = stringResource(KMR.strings.pref_webdav_url),
-                subtitle = stringResource(KMR.strings.pref_webdav_url_summ),
+                // Once filled in, the value itself is shown, so an empty field is obvious
+                subtitle = if (syncPreferences.webDavUrl.collectAsState().value.isBlank()) stringResource(KMR.strings.pref_webdav_url_summ) else "%s",
                 onValueChanged = { newValue ->
                     scope.launch {
                         syncPreferences.webDavUrl.set(newValue.trim())
@@ -893,7 +894,8 @@ object SettingsDataScreen : SearchableSettings {
             Preference.PreferenceItem.EditTextPreference(
                 preference = syncPreferences.webDavUsername,
                 title = stringResource(KMR.strings.pref_webdav_username),
-                subtitle = stringResource(KMR.strings.pref_webdav_username_summ),
+                // Once filled in, the value itself is shown, so an empty field is obvious
+                subtitle = if (syncPreferences.webDavUsername.collectAsState().value.isBlank()) stringResource(KMR.strings.pref_webdav_username_summ) else "%s",
                 onValueChanged = { newValue ->
                     scope.launch {
                         syncPreferences.webDavUsername.set(newValue.trim())
@@ -917,7 +919,7 @@ object SettingsDataScreen : SearchableSettings {
                 }
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(KMR.strings.pref_webdav_password),
-                    subtitle = stringResource(KMR.strings.pref_webdav_password_summ),
+                    subtitle = if (syncPreferences.webDavPassword.collectAsState().value.isBlank()) stringResource(KMR.strings.pref_webdav_password_summ) else "••••••••",
                     onClick = {
                         dialogOpen = true
                     },
@@ -926,7 +928,8 @@ object SettingsDataScreen : SearchableSettings {
             Preference.PreferenceItem.EditTextPreference(
                 preference = syncPreferences.webDavFolder,
                 title = stringResource(KMR.strings.pref_webdav_folder),
-                subtitle = stringResource(KMR.strings.pref_webdav_folder_summ),
+                // Once filled in, the value itself is shown, so an empty field is obvious
+                subtitle = if (syncPreferences.webDavFolder.collectAsState().value.isBlank()) stringResource(KMR.strings.pref_webdav_folder_summ) else "%s",
                 onValueChanged = { newValue ->
                     scope.launch {
                         syncPreferences.webDavFolder.set(newValue.trim())

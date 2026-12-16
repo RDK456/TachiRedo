@@ -36,6 +36,11 @@ class WebDavSyncTest {
             Options.set("webdav_folder", "komikku")
             Options.set("sync_passphrase", "")
             assertNull(WebDav.pull())
+            // a PC's title can start the file on an empty server
+            val source = Sources.all.first().name
+            val (first, changed) = writeBack(ByteArray(0), listOf(Entry(source = source, url = "/a", title = "From the PC", saved = true)), { 7L }, 1)
+            assertEquals(1, changed)
+            assertEquals(listOf("From the PC"), importBackup(first, emptyList()) { source }.first.map { it.title })
             stored = "from the phone".toByteArray()
             val (bytes, etag) = WebDav.pull()!!
             assertContentEquals("from the phone".toByteArray(), bytes)
