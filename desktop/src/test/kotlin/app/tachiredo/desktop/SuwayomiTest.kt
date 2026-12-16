@@ -82,6 +82,17 @@ class SuwayomiTest {
     }
 
     @Test
+    fun `18+ sources and genres are hidden unless shown`() {
+        Suwayomi.sources.add(ServerSource(31, "Lewd", "en", true, true))
+        try {
+            assertTrue(hiddenAsAdult("sw:31", emptyList(), show = false))
+            assertTrue(hiddenAsAdult("sw:32", listOf("Action", " Hentai"), show = false))
+            assertEquals(false, hiddenAsAdult("sw:32", listOf("Action"), show = false))
+            assertEquals(false, hiddenAsAdult("sw:31", listOf("Hentai"), show = true))
+        } finally { Suwayomi.sources.removeAll { it.id == 31L } }
+    }
+
+    @Test
     fun `the login goes on and a server error is reported`() = runBlocking {
         var seen: String? = null
         val (http, url) = server { q, auth ->

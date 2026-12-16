@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.domain.extension.model.ChangedExtensionStore
 import mihon.domain.extension.model.label
@@ -219,6 +220,31 @@ class ExtensionManager(
         // KMK <--
         updatedInstalledExtensionsStatuses(extensions)
         setupAvailableExtensionsSourcesDataMap(extensions)
+        if (preferences.autoInstallMissingExtensions.get()) scope.launch { installMissingExtensions() }
+    }
+
+    // Asked for once per run of the app, so a refused or failing install is not offered again on every refresh
+    private val autoInstallTried = mutableSetOf<String>()
+
+    /** Installs the listed extensions that titles in the library come from and that are not on the device. */
+    private suspend fun installMissingExtensions() {
+        val available = availableExtensionMapFlow.value.values.associateBy { it.pkgName }
+        val installed = installedExtensionsFlow.value.associate { ext -> ext.pkgName to ext.sources.map { it.id } } +
+            untrustedExtensionsFlow.value.associate { it.pkgName to emptyList() }
+        val librarySources = Injekt.get<tachiyomi.domain.manga.interactor.GetFavorites>().await().map { it.source }.toSet()
+        app.tachiredo.source.missingExtensionPackages(
+            librarySources,
+            available.mapValues { (_, ext) -> ext.sources.map { it.id } },
+            installed,
+        ).forEach { pkg ->
+            if (synchronized(autoInstallTried) { autoInstallTried.add(pkg) }) {
+                try {
+                    installExtension(available.getValue(pkg)).collect {}
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e)
+                }
+            }
+        }
     }
 
     // KMK -->

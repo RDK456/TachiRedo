@@ -393,6 +393,10 @@ internal fun ExtensionsPanel(store: Store, back: () -> Unit) {
                 Icon(Icons.Rounded.Download, null, Modifier.padding(end = 6.dp)); Text("Install all ${missing.size}")
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Install missing extensions automatically (for titles in your library)", Modifier.weight(1f))
+            androidx.compose.material3.Switch(Options["autoext", "off"] == "on", { Options.set("autoext", if (it) "on" else "off") })
+        }
         var another by remember { mutableStateOf(Suwayomi.url != "http://127.0.0.1:4567") }
         FilterChip(another, { another = !another }, { Text("Use another server instead") })
         if (another) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

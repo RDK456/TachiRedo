@@ -224,7 +224,7 @@ fun main(args: Array<String>) {
         }
         LaunchedEffect(Unit) { Links.listen(); Links.startedWith?.let(Links::handle) }
         // With the setting on, extensions that the library's phone-only titles need are installed as soon as the engine runs
-        LaunchedEffect(Engine.state, Suwayomi.sources.size) {
+        LaunchedEffect(Engine.state, Suwayomi.sources.size, store.entries.size, Options["autoext", "off"]) {
             if (Options["autoext", "off"] == "on" && Engine.state == Engine.State.RUNNING) {
                 val m = Suwayomi.missingExtensions(store.entries)
                 if (m.isNotEmpty()) Suwayomi.installMissing(m.keys)
@@ -738,7 +738,7 @@ private fun SharedTransitionScope.BrowsePage(store: Store, visibility: AnimatedV
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(text, { text = it }, placeholder = { Text("Find a source") }, singleLine = true)
                 FilterChip(english, { english = !english }, { Text("English only") })
-                FilterChip(adult, { adult = !adult }, { Text("Show 18+") })
+                FilterChip(adult, { adult = !adult; Options.set("show_adult", if (adult) "on" else "off") }, { Text("Show 18+") })
             }
             GlobalSearch(open, english, adult)
             val shown = Sources.all.filter {
@@ -748,7 +748,7 @@ private fun SharedTransitionScope.BrowsePage(store: Store, visibility: AnimatedV
             }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // An installed extension is shown whatever its language, so none goes missing
-                items(Suwayomi.sources.filter { it.name.contains(text, ignoreCase = true) }, key = { "sw" + it.id }) {
+                items(Suwayomi.sources.filter { (adult || !it.nsfw) && it.name.contains(text, ignoreCase = true) }, key = { "sw" + it.id }) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -808,7 +808,7 @@ private fun SharedTransitionScope.BrowsePage(store: Store, visibility: AnimatedV
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 val owned = if (Options["hide_in_library", "off"] == "on") store.entries.filter { it.saved }.map { it.key }.toSet() else emptySet()
-                itemsIndexed(found.distinctBy { it.url }.filter { it.toEntry().key !in owned }, key = { _, it -> it.url }) { index, manga ->
+                itemsIndexed(found.distinctBy { it.url }.filter { it.toEntry().key !in owned && !hiddenAsAdult(sourceName, it.tags.map { t -> t.title }) }, key = { _, it -> it.url }) { index, manga ->
                     val entry = manga.toEntry()
                     Cover(entry, visibility, index = index) { open(entry) }
                 }
@@ -825,7 +825,7 @@ private fun rememberSaved(initial: String) =
 internal suspend fun details(entry: Entry): Manga {
     if (Suwayomi.isServerSource(entry.source)) return Suwayomi.details(entry)
     val source = Sources.named(entry.source)
-        ?: error("This title comes from a source only your phone has. Press Scan and fix on the Library page: it looks for the same title on the sources this PC has.")
+        ?: error("This title comes from a source only your phone has. Press Install this source, or use Scan and fix on the Library page to find the title on another source.")
     val parser = Sources.parser(source)
     return parser.getDetails(
         Manga(
@@ -869,6 +869,7 @@ private fun SharedTransitionScope.DetailsPage(
             Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 Cover(current, visibility, title = false)
+                if (current.source.startsWith(PHONE_ONLY)) InstallSourceButton(store, current, back)
                 Button(
                     onClick = { store.put(current.copy(saved = !current.saved, removed = current.saved)) },
                     modifier = Modifier.fillMaxWidth(),
@@ -1707,4 +1708,48 @@ internal fun TelegramCard() {
         OutlinedButton(onClick = { scope.launch { result = "Checking"; result = withContext(Dispatchers.IO) { Telegram.diagnose() } } }) { Label("Test Telegram connection", Icons.AutoMirrored.Rounded.Send) }
         result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
+}
+
+/** For a title whose source only the phone has: installs that source's extension here, then goes [back] to the list, where the title now opens. */
+@Composable
+private fun InstallSourceButton(store: Store, entry: Entry, back: () -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    Button(
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            scope.launch {
+                busy = true
+                message = "Looking for the extension…"
+                message = try {
+                    if (Suwayomi.url == "http://127.0.0.1:4567" || Suwayomi.url.isEmpty()) Engine.start()
+                    if (Engine.state == Engine.State.NOT_SET_UP && Suwayomi.sources.isEmpty()) {
+                        "Set up extensions first: Settings, Browse, Extensions."
+                    } else {
+                        Suwayomi.loadSources()
+                        val found = Suwayomi.missingExtensions(listOf(entry))
+                        if (found.isNotEmpty()) Suwayomi.installMissing(found.keys)
+                        val moved = Suwayomi.adopt(store.entries)
+                        if (Suwayomi.adopt(listOf(entry)).single().source != entry.source) {
+                            store.replace(moved)
+                            back()
+                            ""
+                        } else if (found.isEmpty()) {
+                            "None of your extension repositories has this source."
+                        } else {
+                            "The extension could not be installed. Try again."
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e.message ?: "The extension could not be installed."
+                }
+                busy = false
+            }
+        },
+    ) { Text(if (busy) "Installing…" else "Install this source") }
+    if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

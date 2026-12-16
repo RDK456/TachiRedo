@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Star
+import org.koitharu.kotatsu.parsers.model.ContentType
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
 import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 import org.koitharu.kotatsu.parsers.model.SortOrder
@@ -24,12 +25,22 @@ fun taste(library: List<Set<String>>, limit: Int = 8): Map<String, Double> {
         .associate { it.key to it.value.toDouble() / library.size }
 }
 
+private val ADULT_GENRES = setOf("hentai", "adult", "18+", "pornhwa", "erotica", "smut")
+
+/** Whether a title from [source] with [genres] is to be left out because 18+ is not shown. */
+fun hiddenAsAdult(source: String, genres: Collection<String>, show: Boolean = Options["show_adult", "off"] == "on"): Boolean =
+    !show && (
+        Sources.named(source)?.contentType == ContentType.HENTAI ||
+            Suwayomi.source(source)?.nsfw == true ||
+            genres.any { it.trim().lowercase() in ADULT_GENRES }
+        )
+
 /** Best matches first, without what is owned, and one source never fills more than [perSource] places. */
 fun rank(found: List<Pair<Entry, Set<String>>>, taste: Map<String, Double>, owned: Set<String>, perSource: Int = 12): List<Entry> {
     val ownedKeys = owned.mapTo(HashSet(), ::key)
     val taken = HashMap<String, Int>()
     return found
-        .filter { key(it.first.title) !in ownedKeys }
+        .filter { key(it.first.title) !in ownedKeys && !hiddenAsAdult(it.first.source, it.second) }
         .distinctBy { key(it.first.title) }
         .sortedByDescending { (_, genres) -> genres.map(::key).distinct().sumOf { taste[it] ?: 0.0 } }
         .filter { (taken.merge(it.first.source, 1, Int::plus) ?: 1) <= perSource }
@@ -72,7 +83,7 @@ object Picks {
     private var popular: List<Entry> = emptyList()
 
     suspend fun recommended(library: List<Entry>): List<Entry> {
-        val k = library.map { it.key }.hashCode()
+        val k = (library.map { it.key } to Options["show_adult", "off"]).hashCode()
         if (k != libraryKey) {
             pool = suggestions(library, emptySet())
             popular = emptyList()
@@ -83,7 +94,7 @@ object Picks {
 
     /** What is popular on the library's main source (or MangaDex), minus what is owned. */
     suspend fun trending(library: List<Entry>): List<Entry> {
-        if (popular.isNotEmpty()) return popular
+        if (popular.isNotEmpty()) return popular.filterNot { hiddenAsAdult(it.source, it.genres) }
         val source = library.groupingBy { it.source }.eachCount().maxByOrNull { it.value }?.key?.let(Sources::named)
             ?: Sources.named("MANGADEX") ?: return emptyList()
         val owned = library.mapTo(HashSet()) { key(it.title) }
@@ -91,7 +102,7 @@ object Picks {
             withTimeoutOrNull(30_000) {
                 val parser = Sources.parser(source)
                 val order = SortOrder.POPULARITY.takeIf { it in parser.availableSortOrders } ?: parser.availableSortOrders.first()
-                parser.getList(0, order, MangaListFilter.EMPTY).map { it.toEntry() }.filter { key(it.title) !in owned }.take(20)
+                parser.getList(0, order, MangaListFilter.EMPTY).filterNot { hiddenAsAdult(source.name, it.tags.map { t -> t.title }) }.map { it.toEntry() }.filter { key(it.title) !in owned }.take(20)
             }.orEmpty()
         }.getOrDefault(emptyList())
         return popular

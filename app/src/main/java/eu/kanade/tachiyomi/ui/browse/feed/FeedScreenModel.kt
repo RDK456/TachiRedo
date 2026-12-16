@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.util.fastAny
+import app.tachiredo.source.hiddenAsAdult
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.source.service.SourcePreferences
@@ -321,7 +322,7 @@ open class FeedScreenModel(
                                 .distinctBy { it.url }
                                 .let { networkToLocalManga(it) }
                                 // KMK -->
-                                .filter { !hideInLibraryFeedItems.get() || !it.favorite },
+                                .filter { (!hideInLibraryFeedItems.get() || !it.favorite) && !it.hiddenAsAdult() },
                             // KMK <--
                         )
                     }

@@ -18,6 +18,7 @@ import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
 import eu.kanade.tachiyomi.ui.category.sources.SourceCategoryScreen
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.launch
 import mihon.domain.extension.interactor.GetExtensionStoreCountAsFlow
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -140,6 +141,22 @@ object SettingsBrowseScreen : SearchableSettings {
                     Preference.PreferenceItem.SwitchPreference(
                         preference = sourcePreferences.hideInLibraryItems,
                         title = stringResource(MR.strings.pref_hide_in_library_items),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = sourcePreferences.autoInstallMissingExtensions,
+                        title = stringResource(KMR.strings.tachiredo_auto_install_extensions),
+                        subtitle = stringResource(KMR.strings.tachiredo_auto_install_extensions_how),
+                        onValueChanged = {
+                            if (it) {
+                                val manager = Injekt.get<eu.kanade.tachiyomi.extension.ExtensionManager>()
+                                // Runs after the switch has been saved
+                                manager.scope.launch {
+                                    kotlinx.coroutines.delay(500)
+                                    manager.findAvailableExtensions()
+                                }
+                            }
+                            true
+                        },
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.extensionStores),

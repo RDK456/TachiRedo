@@ -1,5 +1,6 @@
 package eu.kanade.domain.extension.interactor
 
+import app.tachiredo.source.hidesAdult
 import eu.kanade.domain.extension.model.Extensions
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
@@ -13,7 +14,7 @@ class GetExtensionsByType(
 ) {
 
     fun subscribe(): Flow<Extensions> {
-        val showNsfwSources = preferences.showNsfwSource.get()
+        val showNsfwSources = !preferences.hidesAdult()
 
         return combine(
             preferences.enabledLanguages.changes(),

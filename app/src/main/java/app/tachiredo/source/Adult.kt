@@ -30,6 +30,10 @@ fun hasAdultGenre(genres: List<String>?) = genres.orEmpty().any { it.trim().lowe
 /** A title is 18+ by its own genres or by the source it comes from. */
 fun isAdultTitle(sourceId: Long, genres: List<String>?) = hasAdultGenre(genres) || sourceId in adultSourceIds()
 
+/** Whether this title is to be left out of lists and results, because 18+ is hidden. */
+fun Manga.hiddenAsAdult(): Boolean =
+    Injekt.get<SourcePreferences>().hidesAdult() && isAdultTitle(source, genre)
+
 /** Whether this title is to be kept off the tracking services. */
 fun skipsTracking(manga: Manga): Boolean =
     Injekt.get<TrackPreferences>().skipAdultTracking.get() && isAdultTitle(manga.source, manga.genre)

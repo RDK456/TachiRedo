@@ -2,6 +2,7 @@ package app.tachiredo.explore
 
 import app.tachiredo.search.SourceRank
 import app.tachiredo.source.KotatsuSource
+import app.tachiredo.source.hiddenAsAdult
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.model.SManga
@@ -55,7 +56,7 @@ object Suggestions {
         val excluded = Injekt.get<SourcePreferences>().suggestionExcluded.get()
             .split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         Injekt.get<NetworkToLocalManga>()(best.map { it.toDomainManga(sourceOf.getValue(it)) })
-            .filterNot { manga -> manga.favorite || manga.genre.orEmpty().any { it.trim().lowercase() in excluded } }
+            .filterNot { manga -> manga.favorite || manga.hiddenAsAdult() || manga.genre.orEmpty().any { it.trim().lowercase() in excluded } }
     }
 
     /** The sources the library comes from, then the pinned ones, then the most reliable. */

@@ -52,6 +52,11 @@ class SourcePreferences(
 
     val hideAdultSources: Preference<Boolean> = preferenceStore.getBoolean("tachiredo_hide_adult_sources", false)
 
+    val autoInstallMissingExtensions: Preference<Boolean> = preferenceStore.getBoolean(
+        "tachiredo_auto_install_extensions",
+        false,
+    )
+
     val showNsfwSource: Preference<Boolean> = preferenceStore.getBoolean("show_nsfw_source", true)
 
     val migrationSortingMode: Preference<SetMigrateSorting.Mode> = preferenceStore.getEnum(

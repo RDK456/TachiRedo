@@ -7,6 +7,7 @@ import app.tachiredo.search.SourceRank
 import app.tachiredo.source.KotatsuSource
 import app.tachiredo.source.adultSourceIds
 import app.tachiredo.source.hidesAdult
+import app.tachiredo.source.isAdultTitle
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.source.service.SourcePreferences
@@ -280,6 +281,7 @@ abstract class SearchScreenModel(
                             .map { it.toDomainManga(source.id) }
                             .distinctBy { it.url }
                             .let { networkToLocalManga(it) }
+                            .filterNot { preferences.hidesAdult() && isAdultTitle(source.id, it.genre) }
 
                         if (isActive) {
                             // KMK -->
