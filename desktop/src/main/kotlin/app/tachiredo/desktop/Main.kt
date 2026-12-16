@@ -271,6 +271,7 @@ fun main(args: Array<String>) {
                 Lock.touch()
                 when {
                     // F11 maximises the window and back; the window stays an ordinary one (taskbar, Alt+Tab), never exclusive full screen
+                    Lock.open && shortcut(it) { target -> stack.clear(); if (target is Page.Details) stack.add(Page.Library); stack.add(target) } -> true
                     it.key == Key.F11 && it.type == KeyEventType.KeyUp -> { toggleFullscreen(); true }
                     it.key == Key.Escape && it.type == KeyEventType.KeyUp -> { if (stack.lastOrNull() == Page.Settings && SettingsNav.pop()) true else { back(); true } }
                     else -> false
@@ -355,6 +356,8 @@ private fun check(name: String) = runBlocking {
 internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fullscreen: () -> Unit) {
     val saved = rememberSaveableStateHolder()
     val page = stack.last()
+    Overlays(store) { target -> stack.clear(); if (target is Page.Details) stack.add(Page.Library); stack.add(target) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalStore provides store) {
     Column(Modifier.fillMaxSize()) {
         if (page !is Page.Reader) {
             TopBar(page, { target ->
@@ -405,6 +408,7 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
             }
         }
     }
+    }
 }
 
 /** A cover that lifts under the mouse, and glides into the details page. */
@@ -431,6 +435,7 @@ private fun SharedTransitionScope.Cover(
         delay((index % 12) * 40L)
         risen.animateTo(1f, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessLow))
     }
+    CoverMenu(entry, onClick) {
     Box(
         modifier
             .aspectRatio(2f / 3f)
@@ -470,6 +475,7 @@ private fun SharedTransitionScope.Cover(
                     .padding(start = 10.dp, end = 10.dp, top = 28.dp, bottom = 8.dp),
             )
         }
+    }
     }
 }
 
@@ -643,6 +649,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
 
 @Composable
 internal fun PlainCover(entry: Entry, onClick: () -> Unit) {
+    CoverMenu(entry, onClick) {
     Box(Modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
         Picture(entry.cover, entry.source, Modifier.fillMaxSize())
         Text(
@@ -657,6 +664,7 @@ internal fun PlainCover(entry: Entry, onClick: () -> Unit) {
                 .background(Color.Black.copy(alpha = 0.7f))
                 .padding(8.dp),
         )
+    }
     }
 }
 
@@ -766,7 +774,8 @@ private fun SharedTransitionScope.BrowsePage(store: Store, visibility: AnimatedV
                 FilterChip(english, { english = !english }, { Text("English only") })
                 FilterChip(adult, { adult = !adult; Options.set("show_adult", if (adult) "on" else "off") }, { Text("Show 18+") })
             }
-            GlobalSearch(open, english, adult)
+            val asked = remember(Nav.search) { Nav.search.orEmpty() }
+            androidx.compose.runtime.key(asked) { GlobalSearch(open, english, adult, asked) }
             val shown = Sources.all.filter {
                 (!english || it.locale == "en") &&
                     (adult || it.contentType != ContentType.HENTAI) &&

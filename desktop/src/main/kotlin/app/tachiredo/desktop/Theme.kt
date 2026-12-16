@@ -45,6 +45,10 @@ internal object Accent {
         "Gold" to Color(0xFFE8C77F), "Teal" to Color(0xFF7FD6C8), "Rose" to Color(0xFFF0A3B5),
         "Sky" to Color(0xFF8FC1FF), "Lavender" to Color(0xFFC3A7F5),
     )
+    val backgrounds = linkedMapOf(
+        "Night" to Color(0xFF0C0B10), "Graphite" to Color(0xFF16181C), "Navy" to Color(0xFF0A1020),
+        "Forest" to Color(0xFF0A120E), "Plum" to Color(0xFF130B16),
+    )
     private val file get() = java.io.File(Store.dataDir(), "accent.txt")
     var name by androidx.compose.runtime.mutableStateOf(runCatching { file.readText().trim() }.getOrDefault("Gold").takeIf { it in choices } ?: "Gold")
         private set
@@ -53,9 +57,16 @@ internal object Accent {
 
     fun scheme(): androidx.compose.material3.ColorScheme {
         val c = choices.getValue(name)
+        val base = backgrounds[Options["theme", "Night"]] ?: colors.background
+        fun step(f: Float) = androidx.compose.ui.graphics.lerp(base, Color.White, f)
         return colors.copy(
-            background = if (Options.amoled) Color.Black else colors.background,
-            surface = if (Options.amoled) Color.Black else colors.surface,
+            background = if (Options.amoled) Color.Black else base,
+            surface = if (Options.amoled) Color.Black else base,
+            surfaceContainerLowest = androidx.compose.ui.graphics.lerp(base, Color.Black, 0.3f),
+            surfaceContainerLow = step(0.03f),
+            surfaceContainer = step(0.05f),
+            surfaceContainerHigh = step(0.08f),
+            surfaceContainerHighest = step(0.11f),
             primary = c,
             primaryContainer = androidx.compose.ui.graphics.lerp(Color(0xFF0C0B10), c, 0.22f),
             onPrimaryContainer = androidx.compose.ui.graphics.lerp(c, Color.White, 0.35f),
