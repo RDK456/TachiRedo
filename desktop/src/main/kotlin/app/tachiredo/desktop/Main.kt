@@ -198,6 +198,7 @@ sealed interface Page {
 }
 
 fun main(args: Array<String>) {
+    Crash.watch()
     // A sign-in page sends the browser to a tachiyomi:// address: Windows starts this app with it. A copy already running takes it.
     args.firstOrNull()?.takeIf { it.startsWith("tachiyomi://") }?.let { link ->
         if (Links.send(link)) return
@@ -356,6 +357,7 @@ private fun check(name: String) = runBlocking {
 internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fullscreen: () -> Unit) {
     val saved = rememberSaveableStateHolder()
     val page = stack.last()
+    CrashNotice()
     Overlays(store) { target -> stack.clear(); if (target is Page.Details) stack.add(Page.Library); stack.add(target) }
     androidx.compose.runtime.CompositionLocalProvider(LocalStore provides store) {
     Column(Modifier.fillMaxSize()) {
@@ -943,7 +945,7 @@ private fun SharedTransitionScope.DetailsPage(
                 }
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                Load(entry.key, block = { details(entry) }, failed = { SourceDown(store, current, back) }) { manga: Manga ->
+                Load(entry.key, block = { details(entry) }, failed = { Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { BrowserCheckButton(current.source); SourceDown(store, current, back) } }) { manga: Manga ->
                     // One language or group at a time, the one with the most chapters first
                     val branches = remember(manga) { inReadingOrder(manga.chapters.orEmpty()) }
                     var branch by remember(manga) { mutableStateOf(0) }
@@ -1306,6 +1308,7 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Rounded.Info, null)
                     Text("$n titles come from sources only your phone has. Scan and fix finds them on this PC's sources so you can read them here.", Modifier.weight(1f))
+                    EngineSetUp()
                     Button(onClick = { stack.add(Page.Doctor) }) { Label("Scan and fix") }
                 }
             }

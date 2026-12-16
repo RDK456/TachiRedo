@@ -43,6 +43,19 @@ fun CrashScreen(
         rejectText = stringResource(MR.strings.crash_screen_restart_application),
         onRejectClick = onRestartClick,
     ) {
+        androidx.compose.material3.TextButton(
+            onClick = {
+                val body = android.net.Uri.encode("What I was doing:\n\n```\n${exception?.stackTraceToString()?.take(4000)}\n```")
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://github.com/RDK456/TachiRedo/issues/new?title=Android%20crash&body=$body"),
+                        ),
+                    )
+                }
+            },
+        ) { Text("Report on GitHub") }
         Box(
             modifier = Modifier
                 .padding(vertical = MaterialTheme.padding.small)

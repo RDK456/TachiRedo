@@ -52,6 +52,22 @@ object Sources : MangaLoaderContext() {
 
     override val cookieJar: CookieJar = MemoryCookies()
 
+    /** Browser names that passed a site's check, by domain: the clearance only holds for the same name. */
+    private val agents = ConcurrentHashMap<String, String>()
+
+    internal fun allow(domain: String, pass: BrowserCheck.Pass) {
+        agents[domain] = pass.agent
+        pass.cookies.groupBy { it.domain }.forEach { (d, list) ->
+            cookieJar.saveFromResponse(okhttp3.HttpUrl.Builder().scheme("https").host(d).build(), list)
+        }
+    }
+
+    private fun passed(request: okhttp3.Request): okhttp3.Request {
+        val host = request.url.host
+        val agent = agents.entries.firstOrNull { host == it.key || host.endsWith("." + it.key) }?.value ?: return request
+        return request.newBuilder().header("User-Agent", agent).build()
+    }
+
     override val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .cookieJar(cookieJar)
@@ -67,7 +83,7 @@ object Sources : MangaLoaderContext() {
             })
             .addInterceptor { chain ->
                 val agent = Options["user_agent", ""].trim()
-                chain.proceed(if (agent.isEmpty()) chain.request() else chain.request().newBuilder().header("User-Agent", agent).build())
+                chain.proceed(passed(if (agent.isEmpty()) chain.request() else chain.request().newBuilder().header("User-Agent", agent).build()))
             }
             .addInterceptor(Suwayomi.auth)
             .addInterceptor(SourceInterceptor())
