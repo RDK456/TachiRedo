@@ -148,6 +148,9 @@ internal fun DiscoverPage(open: (Entry) -> Unit) {
                 SeriesGrid(found, show, exploreGrid) {
                     OutlinedTextField(query, { query = it }, placeholder = { Text("Search") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     FilterRow(loaded, feed, { band = it }, { sort = it }, { tags = it }, { fromYear = it }, { status = it }, { official = it })
+                    if (query.isNotEmpty() || tags.isNotEmpty() || fromYear != null || status != null || official || band != Band.ALL) {
+                        TextButton({ query = ""; tags = emptyList(); fromYear = null; status = null; official = false; band = Band.ALL }) { Text("Clear filters") }
+                    }
                     SaveFeedRow(feed, "${found.size} · ${loaded.date}")
                 }
             }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.FilterListOff
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.SnackbarDuration
@@ -60,6 +61,7 @@ fun BrowseSourceContent(
     onMangaLongClick: (Manga) -> Unit,
     // KMK -->
     selection: List<Manga>,
+    onClearFilters: (() -> Unit)? = null,
     // KMK <--
 ) {
     val context = LocalContext.current
@@ -86,7 +88,7 @@ fun BrowseSourceContent(
     }
 
     if (mangaList.itemCount == 0 && mangaList.loadState.refresh is LoadState.Loading) {
-        LoadingScreen(Modifier.padding(contentPadding))
+        app.tachiredo.ui.CoverSkeleton(Modifier.padding(contentPadding))
         return
     }
 
@@ -107,6 +109,13 @@ fun BrowseSourceContent(
                 )
             } else {
                 listOfNotNull(
+                    onClearFilters?.let {
+                        EmptyScreenAction(
+                            stringRes = MR.strings.action_reset,
+                            icon = Icons.Outlined.FilterListOff,
+                            onClick = it,
+                        )
+                    },
                     EmptyScreenAction(
                         stringRes = MR.strings.action_retry,
                         icon = Icons.Outlined.Refresh,

@@ -354,6 +354,10 @@ data class BrowseSourceScreen(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         ) { paddingValues ->
             BrowseSourceContent(
+                onClearFilters = {
+                    screenModel.resetFilters()
+                    screenModel.search(query = "")
+                }.takeIf { !state.toolbarQuery.isNullOrEmpty() },
                 source = screenModel.source,
                 mangaList = mangaList,
                 columns = screenModel.getColumnsPreference(LocalConfiguration.current.orientation),

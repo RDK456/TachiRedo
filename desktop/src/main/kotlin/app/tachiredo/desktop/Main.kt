@@ -522,7 +522,7 @@ private fun <T> Load(vararg keys: Any?, block: suspend () -> T, content: @Compos
     }
     Crossfade(result, label = "load") { now ->
         when {
-            now == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+            now == null -> Skeleton()
             now.isSuccess -> content(now.getOrThrow())
             else -> Column(
                 Modifier.fillMaxSize(),
@@ -1285,6 +1285,7 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
                 modifier = Modifier.padding(top = 24.dp),
             )
         }
+        if (library.isEmpty() && everything.isNotEmpty()) OutlinedButton(onClick = { query = ""; category = null }) { Text("Clear search and category") }
         fun choose(e: Entry) { if (picked == null) open(e) else picked = picked!!.let { now -> if (e.key in now) now - e.key else now + e.key } }
         fun badgeOf(e: Entry) = if (picked?.contains(e.key) == true) "Selected" else e.read.size.takeIf { n -> n > 0 && LibraryView.badge }?.toString()
         if (LibraryView.display == LibDisplay.LIST) {

@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
@@ -511,7 +512,7 @@ private fun MangaAndSourceTitlesLarge(
         // KMK -->
         if (usePanoramaCover && coverRatio.floatValue <= RatioSwitchToPanorama) {
             MangaCover.Panorama(
-                modifier = Modifier.fillMaxWidth(0.65f),
+                modifier = Modifier.fillMaxWidth(0.65f).then(coverEntrance()),
                 data = ImageRequest.Builder(LocalContext.current)
                     .data(manga)
                     .crossfade(true)
@@ -529,7 +530,7 @@ private fun MangaAndSourceTitlesLarge(
         } else {
             // KMK <--
             MangaCover.Book(
-                modifier = Modifier.fillMaxWidth(0.65f),
+                modifier = Modifier.fillMaxWidth(0.65f).then(coverEntrance()),
                 data = ImageRequest.Builder(LocalContext.current)
                     .data(manga)
                     .crossfade(true)
@@ -620,6 +621,7 @@ private fun MangaAndSourceTitlesSmall(
             MangaCover.Book(
                 modifier = Modifier
                     .sizeIn(maxWidth = 100.dp)
+                    .then(coverEntrance())
                     // KMK -->
                     .align(if (topAlignCover) Alignment.Top else Alignment.CenterVertically),
                 // KMK <--
@@ -1038,5 +1040,19 @@ private fun RowScope.MangaActionButton(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/** The cover grows into place as the page opens. */
+@Composable
+private fun coverEntrance(): Modifier {
+    val grown = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        grown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 260f))
+    }
+    return Modifier.graphicsLayer {
+        alpha = grown.value.coerceIn(0f, 1f)
+        scaleX = 0.82f + 0.18f * grown.value
+        scaleY = scaleX
     }
 }
