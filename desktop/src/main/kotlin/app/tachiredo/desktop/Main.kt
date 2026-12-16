@@ -116,6 +116,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.FilterList
@@ -216,7 +217,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.2", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.3", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -583,7 +584,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
         if (syncing) return
         syncScope.launch {
             syncing = true
-            message = if (pull && !push) "Pulling from Telegram…" else if (push && !pull) "Pushing to Telegram…" else "Syncing with Telegram…"
+            message = if (pull && !push) "Pulling…" else if (push && !pull) "Pushing…" else "Syncing…"
             message = try { AutoSync.now(store, pull, push) } finally { syncing = false }
         }
     }
@@ -754,6 +755,10 @@ internal fun syncWithTelegram(store: Store, pull: Boolean = true, push: Boolean 
     applySync(store, bytes, pull, push) { Telegram.push(it) }
 }.getOrElse { "Telegram sync failed: ${it.message}" }
 
+/** The phone's number for a source as this app names it: a built-in one, or an extension's whether installed here or not. */
+internal fun phoneSourceId(name: String): Long? = Sources.named(name)?.let { sourceId(it.name) }
+    ?: name.removePrefix(PHONE_ONLY).removePrefix(SERVER_SOURCE).toLongOrNull().takeIf { name.startsWith(PHONE_ONLY) || name.startsWith(SERVER_SOURCE) }
+
 /**
  * Takes the phone's data in ([pull]) and passes [save] the new file when this app changed anything in it ([push]).
  * Pull alone changes only this app; push alone sends this app's changes and takes nothing in.
@@ -771,7 +776,7 @@ internal fun applySync(store: Store, bytes: ByteArray, pull: Boolean = true, pus
     val before = store.entries.count { it.saved }
     val (all, skipped) = if (pull) importBackup(bytes, store.entries) { byId[it]?.name ?: Suwayomi.nameFor(it) } else store.entries to 0
     if (pull) store.replace(Suwayomi.adopt(all))
-    val (out, changed) = if (!push) bytes to 0 else writeBack(bytes, all, { name -> Sources.named(name)?.let { sourceId(it.name) } ?: name.removePrefix(PHONE_ONLY).removePrefix(SERVER_SOURCE).toLongOrNull().takeIf { name.startsWith(PHONE_ONLY) || name.startsWith(SERVER_SOURCE) } }, System.currentTimeMillis() / 1000)
+    val (out, changed) = if (!push) bytes to 0 else writeBack(bytes, all, ::phoneSourceId, System.currentTimeMillis() / 1000)
     if (changed > 0) save(out)
     // What was marked unread here has reached the file; the mark is not kept, or it would block a later read on the phone
     if (push && all.any { it.unread.isNotEmpty() || it.unmarked.isNotEmpty() || it.removed }) store.replace(all.map { if (it.unread.isEmpty() && it.unmarked.isEmpty() && !it.removed) it else it.copy(unread = emptySet(), unmarked = emptySet(), removed = false) })
@@ -1560,8 +1565,11 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
             .distinct().filter { Sources.named(it) != null }.take(8)
     }
     var attempt by remember { mutableStateOf(0) }
+    var checked by remember { mutableStateOf(0) }
     val found by produceState<List<Triple<Entry, Int, String>>?>(null, attempt) {
         value = null
+        checked = 0
+        val counter = java.util.concurrent.atomic.AtomicInteger()
         val gate = kotlinx.coroutines.sync.Semaphore(4)
         value = withContext(Dispatchers.IO) {
             library.map { entry ->
@@ -1576,7 +1584,7 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
                             // A few at a time per title, so one big backlog does not fill the disk
                             if (Reading.autoDownload) unread.take(Options["auto_count", "3"].toIntOrNull() ?: AUTO_CHAPTERS).forEach { runCatching { Downloads.save(store.get(entry), it) } }
                             unread.takeIf { it.isNotEmpty() }?.let { Triple(entry, it.size, it.last().name()) }
-                        }.getOrNull()
+                        }.getOrNull().also { checked = counter.incrementAndGet() }
                     }
                 }
             }.awaitAll().filterNotNull().sortedByDescending { it.second }
@@ -1587,10 +1595,17 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Heading("Updates"); OutlinedButton(onClick = { coming = true }) { Text("Coming up") }
                 Box(Modifier.weight(1f))
-                OutlinedButton(onClick = { attempt++ }) { Label("Check again") }
+                SyncButton(store)
+                Button(enabled = found != null, onClick = { attempt++ }) { Label("Update library", Icons.Rounded.Refresh) }
             }
         }
-        if (found == null) item { CircularProgressIndicator() }
+        if (found == null) item {
+            val done = if (library.isEmpty()) 0f else checked.toFloat() / library.size
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Updating library… $checked/${library.size} (${(done * 100).toInt()}%)")
+                androidx.compose.material3.LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth())
+            }
+        }
         if (found?.isEmpty() == true) item { Text("Nothing new to read.") }
         items(found.orEmpty(), key = { it.first.key }) { (entry, count, newest) ->
             Row(
@@ -1804,7 +1819,23 @@ private fun DoctorPage(store: Store, stack: MutableList<Page>) {
                         scanning = true
                         running = scope.launch {
                             try {
-                                Doctor.scan(library, full) { checked.add(it) }
+                                // A title from a phone extension only needs that extension: install it before calling the title broken
+                                if (library.any { it.source.startsWith(PHONE_ONLY) }) {
+                                    message = "Installing extensions your phone uses…"
+                                    try {
+                                        if (Suwayomi.url == "http://127.0.0.1:4567" || Suwayomi.url.isEmpty()) Engine.start()
+                                        Suwayomi.loadSources()
+                                        val missing = Suwayomi.missingExtensions(library)
+                                        if (missing.isNotEmpty()) Suwayomi.installMissing(missing.keys)
+                                        store.replace(Suwayomi.adopt(store.entries))
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        Log.add("Extensions", "Could not install missing extensions", e.message.orEmpty())
+                                    }
+                                    message = null
+                                }
+                                Doctor.scan(Suwayomi.adopt(library), full) { checked.add(it) }
                             } finally {
                                 Log.add("Scan", "${checked.size} titles checked", "${checked.count { it.health != Health.FINE }} need attention")
                                 scanning = false
@@ -1869,7 +1900,11 @@ private fun DoctorPage(store: Store, stack: MutableList<Page>) {
                     Text(c.entry.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(
                         when (c.health) {
-                            Health.NO_SOURCE -> "Source not on this PC"
+                            Health.NO_SOURCE -> when {
+                                !c.entry.source.startsWith(PHONE_ONLY) -> "Source not on this PC"
+                                Suwayomi.sources.isEmpty() -> "Needs a phone extension: set up extensions in Settings, Browse, Extensions"
+                                else -> "Its phone extension is not in your repositories: add the repository your phone uses"
+                            }
                             Health.NOT_LOADING -> "Does not load"
                             Health.NO_COVER -> "Cover does not load"
                             Health.FINE -> ""

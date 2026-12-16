@@ -46,9 +46,22 @@ data class Entry(
     val removed: Boolean = false,
     /** Where in [lastChapter] the reading stopped, counted from 0. */
     val page: Int = 0,
+    /** What the phone's file says about the title, for sorting and filtering the library. Null until a sync brings it. */
+    val info: PhoneInfo? = null,
 ) {
     val key get() = "$source|$url"
 }
+
+@Serializable
+data class PhoneInfo(
+    val chapters: Int = 0,
+    val bookmarked: Boolean = false,
+    val completed: Boolean = false,
+    val added: Long = 0,
+    val updated: Long = 0,
+    val latest: Long = 0,
+    val fetched: Long = 0,
+)
 
 /** One entry per title: a sync can bring a title in under its phone source, and it is moved onto the same key later. */
 internal fun List<Entry>.merged(): List<Entry> = groupBy { it.key }.values.map { same ->
@@ -57,6 +70,7 @@ internal fun List<Entry>.merged(): List<Entry> = groupBy { it.key }.values.map {
         val unread = a.unread + b.unread
         new.copy(
             cover = new.cover ?: old.cover,
+            info = new.info ?: old.info,
             saved = a.saved || b.saved,
             moved = a.moved && b.moved,
             removed = a.removed && b.removed,
@@ -135,7 +149,10 @@ data class SyncManga(
     @ProtoNumber(2) val url: String,
     @ProtoNumber(3) val title: String = "",
     @ProtoNumber(7) val genres: List<String> = emptyList(),
+    @ProtoNumber(8) val status: Int = 0,
     @ProtoNumber(9) val cover: String? = null,
+    @ProtoNumber(13) val dateAdded: Long = 0,
+    @ProtoNumber(106) val modified: Long = 0,
     @ProtoNumber(16) val chapters: List<SyncChapter> = emptyList(),
     @ProtoNumber(17) val categories: List<Long> = emptyList(),
     @ProtoNumber(18) val tracking: List<SyncTrack> = emptyList(),
@@ -154,7 +171,10 @@ data class SyncChapter(
     @ProtoNumber(1) val url: String,
     @ProtoNumber(2) val name: String = "",
     @ProtoNumber(4) val read: Boolean = false,
+    @ProtoNumber(5) val bookmark: Boolean = false,
     @ProtoNumber(6) val lastPage: Long = 0,
+    @ProtoNumber(7) val dateFetch: Long = 0,
+    @ProtoNumber(8) val dateUpload: Long = 0,
 )
 
 // endregion
@@ -196,6 +216,15 @@ fun importBackup(
             // Read anywhere is read
             read = (known.read + manga.chapters.filter { it.read }.map { it.url }) - (known.unread - known.read),
             genres = manga.genres.toSet(),
+            info = PhoneInfo(
+                chapters = manga.chapters.size,
+                bookmarked = manga.chapters.any { it.bookmark },
+                completed = manga.status == 2,
+                added = manga.dateAdded,
+                updated = manga.modified,
+                latest = manga.chapters.maxOfOrNull { it.dateUpload } ?: 0,
+                fetched = manga.chapters.maxOfOrNull { it.dateFetch } ?: 0,
+            ),
             categories = manga.categories.mapNotNull { categoryNames[it] }.toSet(),
             tracks = manga.tracking.map {
                 Track(trackers[it.syncId] ?: "Tracker ${it.syncId}", it.title, it.progress, it.total, it.score, statuses[it.status] ?: "", it.url)

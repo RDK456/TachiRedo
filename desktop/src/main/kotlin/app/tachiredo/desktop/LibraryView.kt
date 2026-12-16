@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -37,7 +40,9 @@ import kotlin.random.Random
 enum class Tri { OFF, ON, NOT; fun next() = entries[(ordinal + 1) % entries.size] }
 
 enum class LibSort(val label: String) {
-    ALPHABETICAL("Alphabetically"), LAST_READ("Last read"), READ_COUNT("Chapters read"), SOURCE("Source"), RANDOM("Random"),
+    ALPHABETICAL("Alphabetically"), TOTAL("Total chapters"), LAST_READ("Last read"), LAST_UPDATE("Last update check"), UNREAD("Unread count"),
+    LATEST("Latest chapter"), FETCHED("Chapter fetch date"), ADDED("Date added"), SCORE("Tracker score"),
+    READ_COUNT("Chapters read"), SOURCE("Source"), RANDOM("Random"),
 }
 
 enum class LibDisplay(val label: String) {
@@ -61,7 +66,30 @@ object LibraryView {
     var badge by mutableStateOf(saved["badge"] != "false"); private set
     var tabCounts by mutableStateOf(saved["tabCounts"] != "false"); private set
 
-    val filtering get() = started != Tri.OFF || bookmarked != Tri.OFF || tracked != Tri.OFF
+    /** The filters kept in [Options]: downloaded, unread, completed, lewd, and one per category ("cat:name") and tracker ("trk:name"). */
+    fun tri(key: String) = Tri.entries.firstOrNull { it.name == Options["lib:$key", "OFF"] } ?: Tri.OFF
+    fun setTri(key: String, value: Tri) = Options.set("lib:$key", value.name)
+
+    val filtering get() = started != Tri.OFF || bookmarked != Tri.OFF || tracked != Tri.OFF || Options.keysWith("lib:").any { Options[it, "OFF"] != "OFF" }
+
+    fun reset() {
+        set(started = Tri.OFF, bookmarked = Tri.OFF, tracked = Tri.OFF)
+        Options.keysWith("lib:").forEach { Options.set(it, "OFF") }
+    }
+
+    private val lewdTags = setOf("hentai", "adult", "smut", "mature", "18+", "nsfw", "erotica", "pornographic")
+
+    private fun passes(e: Entry): Boolean {
+        fun ok(key: String, has: () -> Boolean) = tri(key).let { it == Tri.OFF || it.keeps(has()) }
+        val included = Options.keysWith("lib:cat:").filter { Options[it, "OFF"] == "ON" }.map { it.removePrefix("lib:cat:") }
+        val excluded = Options.keysWith("lib:cat:").filter { Options[it, "OFF"] == "NOT" }.map { it.removePrefix("lib:cat:") }
+        return (included.isEmpty() || included.any { it in e.categories }) && excluded.none { it in e.categories } &&
+            ok("downloaded") { Downloads.any(e) } &&
+            ok("unread") { e.info?.let { it.chapters > e.read.size } ?: e.read.isEmpty() } &&
+            ok("completed") { e.info?.completed == true } &&
+            ok("lewd") { e.genres.any { it.lowercase() in lewdTags } } &&
+            Options.keysWith("lib:trk:").all { k -> ok(k.removePrefix("lib:")) { e.tracks.any { it.tracker == k.removePrefix("lib:trk:") } } }
+    }
 
     fun set(
         sort: LibSort = this.sort, ascending: Boolean = this.ascending, started: Tri = this.started, bookmarked: Tri = this.bookmarked,
@@ -84,12 +112,19 @@ object LibraryView {
     ): List<Entry> {
         val kept = all.filter {
             it.title.contains(query, ignoreCase = true) && (category == null || category in it.categories) &&
-                started.keeps(it.lastReadAt > 0) && bookmarked.keeps(it.bookmarks.isNotEmpty()) && tracked.keeps(it.tracks.isNotEmpty())
+                started.keeps(it.lastReadAt > 0) && bookmarked.keeps(it.bookmarks.isNotEmpty() || it.info?.bookmarked == true) && tracked.keeps(it.tracks.isNotEmpty()) && passes(it)
         }
         val ordered = when (sort) {
             LibSort.ALPHABETICAL -> kept.sortedBy { it.title.lowercase() }
             LibSort.LAST_READ -> kept.sortedBy { it.lastReadAt }
             LibSort.READ_COUNT -> kept.sortedBy { it.read.size }
+            LibSort.TOTAL -> kept.sortedBy { it.info?.chapters ?: 0 }
+            LibSort.UNREAD -> kept.sortedBy { e -> e.info?.let { (it.chapters - e.read.size).coerceAtLeast(0) } ?: 0 }
+            LibSort.LAST_UPDATE -> kept.sortedBy { it.info?.updated ?: 0 }
+            LibSort.LATEST -> kept.sortedBy { it.info?.latest ?: 0 }
+            LibSort.FETCHED -> kept.sortedBy { it.info?.fetched ?: 0 }
+            LibSort.ADDED -> kept.sortedBy { it.info?.added ?: 0 }
+            LibSort.SCORE -> kept.sortedBy { e -> e.tracks.map { it.score }.filter { it > 0 }.average().takeUnless { it.isNaN() } ?: 0.0 }
             LibSort.SOURCE -> kept.sortedBy { it.source.lowercase() }
             LibSort.RANDOM -> return kept.shuffled(Random(seed))
         }
@@ -101,6 +136,7 @@ object LibraryView {
 @Composable
 internal fun LibraryOptionsDialog(onClose: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
+    val store = LocalStore.current
     AlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Label("Done") } },
@@ -110,13 +146,26 @@ internal fun LibraryOptionsDialog(onClose: () -> Unit) {
             }
         },
         text = {
-            Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.width(420.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 when (tab) {
                     0 -> {
+                        @Composable
+                        fun row(label: String, key: String) = TriRow(label, LibraryView.tri(key)) { LibraryView.setTri(key, it) }
+                        row("Downloaded", "downloaded")
+                        row("Unread", "unread")
                         TriRow("Started", LibraryView.started) { LibraryView.set(started = it) }
                         TriRow("Bookmarked", LibraryView.bookmarked) { LibraryView.set(bookmarked = it) }
+                        row("Completed", "completed")
+                        row("Lewd", "lewd")
                         TriRow("Tracked", LibraryView.tracked) { LibraryView.set(tracked = it) }
-                        TextButton(onClick = { LibraryView.set(started = Tri.OFF, bookmarked = Tri.OFF, tracked = Tri.OFF) }) { Label("Reset filters") }
+                        val saved = store?.entries.orEmpty().filter { it.saved }
+                        saved.flatMap { e -> e.tracks.map { it.tracker } }.distinct().sorted().forEach { row(it, "trk:$it") }
+                        val categories = saved.flatMap { it.categories }.distinct().sorted()
+                        if (categories.isNotEmpty()) {
+                            Text("Categories", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                            categories.forEach { row(it, "cat:$it") }
+                        }
+                        TextButton(onClick = { LibraryView.reset() }) { Label("Reset filters") }
                     }
                     1 -> LibSort.entries.forEach { s ->
                         Row(

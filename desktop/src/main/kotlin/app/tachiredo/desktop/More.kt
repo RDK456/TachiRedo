@@ -366,7 +366,7 @@ internal object AutoSync {
     suspend fun run(store: Store) {
         delay(5_000)
         while (true) {
-            if (enabled && (if (Drive.service == "drive") Drive.signedIn else Telegram.signedIn)) runCatching { now(store) }
+            if (enabled && syncReady) runCatching { now(store) }
             val kicked = withTimeoutOrNull(90_000) { kicks.receive(); true } == true
             if (kicked) delay(8_000)
         }
@@ -378,7 +378,7 @@ internal fun AutoSyncRow() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text("Keep in sync automatically")
-            Text(AutoSync.status.ifEmpty { "Through Telegram: right after you read, and every minute and a half." }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(AutoSync.status.ifEmpty { "Right after you read, and every minute and a half." }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(AutoSync.enabled, { AutoSync.set(it) })
     }

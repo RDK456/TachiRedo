@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
@@ -113,6 +114,12 @@ internal fun PaperHero(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (history.size > 1) {
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).background(scheme.background).clickable { index-- },
+                            Alignment.Center,
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Previous title", tint = scheme.onSurface)
+                        }
                         Box(
                             Modifier.size(48.dp).clip(CircleShape).background(scheme.background).clickable { index++ },
                             Alignment.Center,

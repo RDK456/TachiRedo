@@ -141,7 +141,7 @@ internal fun Bento(items: List<Entry>, library: List<Entry>, message: String?, a
                     }
                 }
                 Row(
-                    Modifier.align(Alignment.TopStart).padding(16.dp).clip(CircleShape).background(Color.White).padding(5.dp),
+                    Modifier.align(Alignment.TopCenter).padding(16.dp).clip(CircleShape).background(Color.White).padding(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     tabs.filter { (target, _, _) ->
@@ -177,8 +177,8 @@ internal fun Bento(items: List<Entry>, library: List<Entry>, message: String?, a
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Round(Icons.Rounded.PhoneAndroid, "Sync with phone", onClick = act.phone)
-                    Round(Icons.Rounded.CloudDownload, "Pull from Telegram", onClick = act.pull)
-                    Round(Icons.Rounded.CloudUpload, "Push to Telegram", onClick = act.push)
+                    Round(Icons.Rounded.CloudDownload, "Pull", onClick = act.pull)
+                    Round(Icons.Rounded.CloudUpload, "Push", onClick = act.push)
                 }
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ink, maxLines = 3, overflow = TextOverflow.Ellipsis) }
                 val next = at(2)

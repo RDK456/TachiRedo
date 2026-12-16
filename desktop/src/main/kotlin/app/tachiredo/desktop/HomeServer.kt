@@ -100,7 +100,8 @@ internal class SyncServer(
 }
 
 internal object HomeServer {
-    private const val PORT = 8765
+    // The first one that is free: another program may hold 8765
+    private val PORTS = listOf(8765, 38765, 48765)
     private var server: SyncServer? = null
     var running by mutableStateOf(false)
         private set
@@ -117,7 +118,7 @@ internal object HomeServer {
         NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && !it.isVirtual }
             .flatMap { it.inetAddresses.toList() }
             .filter { it is java.net.Inet4Address && it.isSiteLocalAddress }
-            .map { "http://${it.hostAddress}:$PORT" }
+            .map { "http://${it.hostAddress}:${server?.port}" }
     }.getOrDefault(emptyList())
 
     fun startIfOn(store: Store) { if (Options["home_server", "off"] == "on") start(store) }
@@ -128,8 +129,7 @@ internal object HomeServer {
         val s = SyncServer(
             File(Store.dataDir(), "home-sync/backup.proto"), password(),
             outgoing = { stored ->
-                val byName = Sources.all.associate { it.name to sourceId(it.name) }
-                val written = writeBack(SyncCrypto.open(stored, pass()), store.entries, { byName[it] }, System.currentTimeMillis() / 1000).first
+                val written = writeBack(SyncCrypto.open(stored, pass()), store.entries, ::phoneSourceId, System.currentTimeMillis() / 1000).first
                 SyncCrypto.seal(written, pass())
             },
             arrived = { body ->
@@ -139,7 +139,9 @@ internal object HomeServer {
                 store.replace(all)
             },
         )
-        problem = runCatching { s.start(PORT); server = s; "" }.getOrElse { "Could not start: ${it.message}" }
+        var failure: Throwable? = null
+        server = s.takeIf { PORTS.any { port -> runCatching { s.start(port) }.onFailure { failure = it }.isSuccess } }
+        problem = if (server != null) "" else "Could not start: ${failure?.message}"
         running = server != null
     }
 

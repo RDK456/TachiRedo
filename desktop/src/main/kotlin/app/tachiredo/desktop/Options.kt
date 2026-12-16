@@ -37,6 +37,7 @@ object Options {
         map[key] = value
         runCatching { file.parentFile.mkdirs(); file.writeText(Json.encodeToString(kotlinx.serialization.serializer<Map<String, String>>(), map.toMap())) }
     }
+    fun keysWith(prefix: String) = map.keys.filter { it.startsWith(prefix) }
     fun reset() { map.clear(); runCatching { file.delete() } }
 
     /** Interface size, as a share of the normal size. */

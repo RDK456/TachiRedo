@@ -65,6 +65,16 @@ Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not
 - 🟡 High refresh rate, off in battery saver
 - 🟡 In-app updates: stable or beta
 
+## New and fixed in v0.0.3
+- PC: WebDAV sync, and a Sync now button in the top bar.
+- PC: Update library button with progress.
+- PC: library sorting and filters like the phone.
+- PC: Scan and fix installs the extensions your phone titles need.
+- PC as sync server: uses another port when 8765 is taken; chapters read on extension titles reach the phone.
+- Phone: a new or empty sync file got none of the library.
+- Phone: previous-title arrow on Home.
+- PC: Home navigation bar centred.
+
 ## Fixed in v0.0.2
 - PC: extensions list was empty after Keiyoushi changed its repository format.
 - PC: titles appeared twice in the library after a sync.

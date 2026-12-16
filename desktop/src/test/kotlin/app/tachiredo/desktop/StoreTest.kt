@@ -287,4 +287,28 @@ class StoreTest {
         assertEquals(false, Replacement.shareName(Replacement.names("Hero", listOf("Mage")), Replacement.names("Other", listOf("Mage"))))
         assertEquals(false, Replacement.shareName(mine, Replacement.names("Another Series", emptyList())))
     }
+
+    @Test
+    fun `library sorts and filters by what the phone knows`() {
+        val all = listOf(
+            Entry("S", "/a", "A", saved = true, read = setOf("1"), info = PhoneInfo(chapters = 10, added = 2, completed = true)),
+            Entry("S", "/b", "B", saved = true, read = setOf("1", "2"), info = PhoneInfo(chapters = 2, added = 1), categories = setOf("Zed-test")),
+        )
+        fun titles(sort: LibSort) = LibraryView.apply(all, sort = sort, ascending = true, started = Tri.OFF, bookmarked = Tri.OFF, tracked = Tri.OFF).map { it.title }
+        assertEquals(listOf("B", "A"), titles(LibSort.UNREAD))
+        assertEquals(listOf("B", "A"), titles(LibSort.TOTAL))
+        assertEquals(listOf("B", "A"), titles(LibSort.ADDED))
+        try {
+            LibraryView.setTri("completed", Tri.ON)
+            assertEquals(listOf("A"), titles(LibSort.ALPHABETICAL))
+            LibraryView.setTri("completed", Tri.OFF)
+            LibraryView.setTri("unread", Tri.NOT)
+            assertEquals(listOf("B"), titles(LibSort.ALPHABETICAL))
+            LibraryView.setTri("unread", Tri.OFF)
+            LibraryView.setTri("cat:Zed-test", Tri.NOT)
+            assertEquals(listOf("A"), titles(LibSort.ALPHABETICAL))
+        } finally {
+            listOf("completed", "unread", "cat:Zed-test").forEach { LibraryView.setTri(it, Tri.OFF) }
+        }
+    }
 }

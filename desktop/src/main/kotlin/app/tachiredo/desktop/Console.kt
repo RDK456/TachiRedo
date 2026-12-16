@@ -38,6 +38,8 @@ import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Sync
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryBooks
@@ -134,10 +136,44 @@ internal fun TopBar(page: Page, go: (Page) -> Unit, fullscreen: () -> Unit) {
                 }
             }
         }
+        LocalStore.current?.let { SyncButton(it, compact = true) }
         Tip("Maximise (F11)") {
             IconButton(onClick = fullscreen) { Icon(Icons.Rounded.Fullscreen, "Full screen", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         Text(time, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Syncs with the service chosen in Settings, and says how it went. */
+@Composable
+internal fun SyncButton(store: Store, compact: Boolean = false) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var result by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val run: () -> Unit = {
+        if (!busy) scope.launch {
+            busy = true
+            result = try {
+                if (syncReady) AutoSync.now(store) else "Sync is not set up yet. Choose Telegram, Google Drive or WebDAV in Settings, Data, Sync."
+            } finally { busy = false }
+        }
+    }
+    val icon: @Composable () -> Unit = {
+        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else Icon(Icons.Rounded.Sync, "Sync now", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (compact) Tip("Sync now") { IconButton(onClick = run) { icon() } }
+    else androidx.compose.material3.OutlinedButton(onClick = run) {
+        icon()
+        Text(if (busy) "Syncing…" else "Sync now", Modifier.padding(start = 8.dp))
+    }
+    result?.let {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { result = null },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { result = null }) { Text("OK") } },
+            title = { Text("Sync") },
+            text = { Text(it) },
+        )
     }
 }
 

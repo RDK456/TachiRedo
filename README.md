@@ -3,7 +3,7 @@
 A free, open source reader for manga, comics and web novels, for Android and Windows.
 The phone app needs Android 8.0 or newer.
 
-**[Download](https://github.com/RDK456/TachiRedo/releases)** - latest stable: v0.0.2. Most phones need the `arm64-v8a` APK.
+**[Download](https://github.com/RDK456/TachiRedo/releases)** - latest stable: v0.0.3. Most phones need the `arm64-v8a` APK.
 
 ## Screenshots
 
@@ -111,6 +111,69 @@ Covers shown belong to their owners.
 Some features are new and have had little testing on real devices; see [FEATURES.md](FEATURES.md) and report anything that breaks.
 
 Not in TachiRedo: Kotatsu-Redo's community ratings and comments.
+
+## Sync: how it works and how to set it up
+
+Every method works the same way. There is one shared copy of your library. When a device syncs, it downloads that copy, merges in what you read on this device, and uploads the result. So after reading on one device: **sync it, then sync the other one.**
+
+What travels: library titles, read chapters, the page you stopped on, bookmarks and history. Downloaded chapters do not.
+
+### Which one?
+
+| Method | Best for | You need | Phone | Windows |
+|---|---|---|:---:|:---:|
+| [Google Drive](#google-drive) | Most people | A Google account | Yes | Yes |
+| [Telegram](#telegram) | No Google | A free Telegram bot | Yes | Yes |
+| [WebDAV](#webdav) | Nextcloud, a NAS, your own server | A WebDAV login | Yes | Yes |
+| [PC as server](#pc-as-the-server-same-wi-fi) | No cloud at all | Phone and PC on one Wi-Fi | Yes | Yes |
+| [Sync file](#sync-file) | No accounts | A file both devices can reach | Yes | Yes |
+| SyncYomi | If you already run it | A SyncYomi server | Yes | No |
+
+On the phone, everything is in **More → Data and storage → Sync**. On Windows, **Settings → Data → Sync**, and the round-arrows button in the top bar syncs now.
+
+Start on the device that already has your library.
+
+### Google Drive
+1. Phone: Sync → Service → **Google Drive** → sign in → **Sync now**.
+2. PC: Settings → Data → Sync → **Google Drive** → **Sign in** with the same account.
+3. PC: press **Sync now**.
+4. Another phone: repeat step 1.
+
+### Telegram
+1. In Telegram, open **@BotFather**, send `/newbot`, copy the token it gives you.
+2. Open your new bot and send it `/start`.
+3. PC or phone: choose **Telegram** as the service and paste the token. Use the same token on every device (the PC can show a QR code for the phone).
+4. **Sync now** on the phone first, then on the PC.
+
+Keep the token private: anyone who has it can read your sync file.
+
+### WebDAV
+1. Phone: Sync → Service → **WebDAV**. Enter the server address, username and password. Leave the folder as `komikku` unless you want another.
+2. Phone: **Sync now**. This creates `komikku/backup.proto` on the server.
+3. PC: Settings → Data → Sync → **WebDAV**. Enter the same four values. Press **Sync now**.
+4. Another phone: repeat steps 1 and 2.
+
+### PC as the server (same Wi-Fi)
+1. PC: Settings → Data → Sync → turn on **This PC is the sync server**. Allow it on private networks if Windows asks.
+2. It shows an address, a username and a password.
+3. Phone: Sync → Service → **WebDAV** → enter those three → **Sync now**.
+4. Keep TachiRedo open on the PC while phones sync.
+
+### Sync file
+1. First phone: Sync → Service → **Sync file** → **Create a sync file** (choose Drive or any folder) → **Sync now**.
+2. Another phone: Service → **Sync file** → **Use a sync file I already have** → pick that file → **Sync now**.
+3. PC: make the file reachable (for example with Google Drive for desktop), then Home → **Sync with phone** and pick it.
+
+### Automatic sync and encryption
+- Phone: **Synchronization frequency** and **Create sync triggers** run it for you.
+- PC: **Keep in sync automatically** syncs while the app is open.
+- To encrypt, type the same **Sync passphrase** on every device. If you lose it, the sync file cannot be read.
+
+### If something does not show up
+- Sync the device you read on first, then the other one.
+- Check every device uses the same method, account or token, folder and passphrase.
+- Update every device to the latest release.
+- On the PC, a title from a phone extension needs that extension: Settings → Browse → Extensions.
 
 ## Windows app
 
