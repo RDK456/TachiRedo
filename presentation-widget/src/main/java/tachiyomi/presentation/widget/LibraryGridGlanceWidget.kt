@@ -24,7 +24,7 @@ class LibraryGridGlanceWidget : BaseUpdatesGridGlanceWidget() {
 
     override fun covers(): Flow<List<MangaCover>> = Injekt.get<GetLibraryManga>()
         .subscribe()
-        .map { library -> library.map { it.manga }.sortedByDescending { it.dateAdded }.map { it.asMangaCover() } }
+        .map { library -> library.map { it.manga }.filter { it.id.toString() !in vaultIds() }.sortedByDescending { it.dateAdded }.map { it.asMangaCover() } }
 }
 
 class LibraryGridGlanceReceiver : GlanceAppWidgetReceiver() {

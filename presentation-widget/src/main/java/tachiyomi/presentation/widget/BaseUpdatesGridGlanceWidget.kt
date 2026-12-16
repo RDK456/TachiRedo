@@ -108,6 +108,7 @@ abstract class BaseUpdatesGridGlanceWidget(
     // KMK --> what the widget shows; overridden by the continue-reading widget
     protected open fun covers(): Flow<List<MangaCover>> = getUpdates
         .subscribe(false, DateLimit.toEpochMilli())
+        .map { list -> list.filter { it.mangaId.toString() !in vaultIds() } }
         .map { updates -> updates.map { it.coverData.copy(mangaId = it.mangaId) } }
     // KMK <--
 

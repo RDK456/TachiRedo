@@ -129,6 +129,29 @@ class SyncServiceMergeTest {
     }
 
     @Test
+    fun `syncing again with the result changes nothing`() {
+        val once = mergedManga(reading(page = 14, version = 9, readAt = 100), reading(page = 31, version = 2, readAt = 200))
+        val again = mergedManga(reading(page = 14, version = 9, readAt = 100), once)
+
+        again.chapters.single().lastPageRead shouldBe 31
+        again.chapters.single().version shouldBe 10
+    }
+
+    @Test
+    fun `it does not matter which phone syncs first`() {
+        val one = mergedManga(reading(page = 31, version = 2, readAt = 200), reading(page = 14, version = 9, readAt = 100))
+
+        one.chapters.single().lastPageRead shouldBe 31
+    }
+
+    @Test
+    fun `equal read times fall back to the version`() {
+        val merged = mergedManga(reading(page = 14, version = 9, readAt = 200), reading(page = 31, version = 2, readAt = 200))
+
+        merged.chapters.single().lastPageRead shouldBe 14
+    }
+
+    @Test
     fun `a missing library change time counts as the oldest`() {
         val local = manga(favorite = true, version = 5, favoriteModifiedAt = null)
         val remote = manga(favorite = false, version = 3, favoriteModifiedAt = 100)

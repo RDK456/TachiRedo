@@ -137,8 +137,11 @@ data object HomeTab : Tab {
         val clearedAt = remember { Injekt.get<tachiyomi.core.common.preference.PreferenceStore>().getLong("tachiredo_home_cleared_at", 0L) }
         val cleared by clearedAt.collectAsState()
         val history by remember(cleared) {
-            Injekt.get<GetHistory>()
-                .subscribe("", unfinishedManga = null, unfinishedChapter = null, nonLibraryEntries = null)
+            with(app.tachiredo.extras.Vault) {
+                Injekt.get<GetHistory>()
+                    .subscribe("", unfinishedManga = null, unfinishedChapter = null, nonLibraryEntries = null)
+                    .withoutVault { it.mangaId }
+            }
                 .map { list -> list.filter { (it.readAt?.time ?: 0L) > cleared }.take(12) }
         }.collectFlow(emptyList())
         var officialOnly by rememberSaveable { mutableStateOf(false) }

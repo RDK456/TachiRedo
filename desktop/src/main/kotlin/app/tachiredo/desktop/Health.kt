@@ -57,10 +57,15 @@ internal fun SourceDown(store: Store, entry: Entry, moved: () -> Unit) {
             list.isEmpty() -> Text("No other source has this title right now.", style = MaterialTheme.typography.bodySmall)
             else -> {
                 Text("It is also here:")
+                val scope = rememberCoroutineScope()
+                var moving by remember { mutableStateOf(false) }
                 list.take(5).forEach { (manga, count) ->
-                    OutlinedButton({
-                        Doctor.migrate(store, entry, manga)
-                        moved()
+                    OutlinedButton(enabled = !moving, onClick = {
+                        moving = true
+                        scope.launch {
+                            withContext(Dispatchers.IO) { Doctor.migrate(store, entry, manga) }
+                            moved()
+                        }
                     }) { Text("Move to ${manga.source.name} · $count chapters") }
                 }
             }

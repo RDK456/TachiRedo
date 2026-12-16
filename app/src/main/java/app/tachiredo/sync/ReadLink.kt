@@ -48,7 +48,9 @@ class ReadLinkActivity : ComponentActivity() {
         val link = intent?.dataString?.let(ReadLink::parse) ?: return finish()
         lifecycleScope.launch {
             val found = withIOContext {
-                val manga = Injekt.get<GetFavorites>().await().firstOrNull { it.title.equals(link.title, ignoreCase = true) }
+                val hidden = if (app.tachiredo.extras.Vault.unlocked.value) emptySet() else app.tachiredo.extras.Vault.ids.get()
+                val manga = Injekt.get<GetFavorites>().await()
+                    .firstOrNull { it.id.toString() !in hidden && it.title.equals(link.title, ignoreCase = true) }
                 manga?.let { m ->
                     Injekt.get<GetChaptersByMangaId>().await(m.id)
                         .firstOrNull { it.chapterNumber.toFloat() == link.chapter }

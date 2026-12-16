@@ -23,6 +23,7 @@ class HistoryGridGlanceWidget : BaseUpdatesGridGlanceWidget() {
 
     override fun covers(): Flow<List<MangaCover>> = Injekt.get<GetHistory>()
         .subscribe("", unfinishedManga = null, unfinishedChapter = null, nonLibraryEntries = null)
+        .map { list -> list.filter { it.mangaId.toString() !in vaultIds() } }
         .map { history -> history.map { it.coverData.copy(mangaId = it.mangaId) } }
 }
 

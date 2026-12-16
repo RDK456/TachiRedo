@@ -1812,14 +1812,19 @@ private fun DoctorPage(store: Store, stack: MutableList<Page>) {
                         }
                     }) { Text(if (finding) "Looking…" else "Find fixes") }
                 }
+                val applying = rememberCoroutineScope()
                 if (chosen.isNotEmpty()) {
                     Button(onClick = {
                         val picked = chosen.toList()
-                        picked.forEach { key -> proposals[key]?.apply(store) }
-                        message = "Fixed ${picked.size}. Sync with phone on Home sends the moves there."
+                        val todo = picked.mapNotNull { proposals[it] }
                         chosen.clear()
                         proposals.keys.removeAll(picked.toSet())
-                        checked.removeAll { it.entry.key in picked }
+                        message = "Fixing ${picked.size}…"
+                        applying.launch {
+                            withContext(Dispatchers.IO) { todo.forEach { it.apply(store) } }
+                            message = "Fixed ${picked.size}. Sync with phone on Home sends the moves there."
+                            checked.removeAll { it.entry.key in picked }
+                        }
                     }) { Text("Apply ${chosen.size} fixes") }
                 }
                 message?.let { Text(it) }
@@ -1945,12 +1950,28 @@ private fun EntryDoctor(store: Store, entry: Entry) {
                 Text(found.source.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text("${found.title} · $chapters chapters", style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
-            Button(onClick = { Doctor.migrate(store, entry, found); options = null; text = "Moved to ${found.source.name}. Go back and open it from the Library." }) { Label("Move") }
+            Button(enabled = !busy, onClick = {
+                busy = true
+                text = "Moving…"
+                scope.launch {
+                    withContext(Dispatchers.IO) { Doctor.migrate(store, entry, found) }
+                    options = null
+                    text = "Moved to ${found.source.name}. Go back and open it from the Library."
+                    busy = false
+                }
+            }) { Label("Move") }
         }
     }
     text?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     proposal?.let { p ->
-        Button(modifier = Modifier.fillMaxWidth(), onClick = { p.apply(store); proposal = null; text = "Fixed." }) { Label("Apply") }
+        Button(modifier = Modifier.fillMaxWidth(), onClick = {
+            proposal = null
+            text = "Fixing…"
+            scope.launch {
+                withContext(Dispatchers.IO) { p.apply(store) }
+                text = "Fixed."
+            }
+        }) { Label("Apply") }
     }
 }
 
