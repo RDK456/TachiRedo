@@ -47,6 +47,9 @@ import androidx.compose.ui.window.Dialog
 internal val LocalStore = staticCompositionLocalOf<Store?> { null }
 
 internal object Nav {
+    /** A page handed over from another device, waiting for its title to load. */
+    var link: ReadLink? = null
+
     var palette by mutableStateOf(false)
     var help by mutableStateOf(false)
 
@@ -77,6 +80,11 @@ internal class Command(val label: String, val run: () -> Unit)
 /** What Ctrl+K offers for [text]: pages first, then library titles, then a search of every source. */
 internal fun commands(text: String, library: List<Entry>, go: (Page) -> Unit): List<Command> {
     val q = text.trim()
+    ReadLink.parse(q)?.let { link ->
+        val entry = library.firstOrNull { it.title.equals(link.title, ignoreCase = true) }
+            ?: return listOf(Command("\"${link.title}\" is not in this library. Search for it") { Nav.search = link.title; go(Page.Browse) })
+        return listOf(Command("Open ${entry.title}, page ${link.page + 1}") { Nav.link = link; go(Page.Details(entry)) })
+    }
     val pages = shortcutTabs.map { it.second }.filter { it.second.contains(q, true) }.map { (page, name) -> Command(name) { go(page) } }
     val titles = library.filter { it.saved && q.isNotEmpty() && it.title.contains(q, true) }
         .sortedByDescending { it.lastReadAt }.take(12).map { e -> Command(e.title) { go(Page.Details(e)) } }
@@ -95,7 +103,7 @@ internal fun Overlays(store: Store, go: (Page) -> Unit) {
                 listOf(
                     "Ctrl K" to "Search anything", "Ctrl 1 … 9" to "Switch tab", "Esc" to "Back", "F11" to "Maximise",
                     "← →, Space" to "Turn the page", "G" to "Go to page", "Ctrl Z" to "Undo a jump", "D" to "Two pages side by side",
-                    "M" to "Magnifier", "T" to "Translate the page", "F1" to "This list", "Right click" to "Menu on a cover",
+                    "M" to "Magnifier", "T" to "Translate the page", "L" to "Copy a link to this page for another device", "F1" to "This list", "Right click" to "Menu on a cover",
                 ).forEach { (key, what) ->
                     Row { Text(key, Modifier.width(130.dp), color = MaterialTheme.colorScheme.primary); Text(what) }
                 }

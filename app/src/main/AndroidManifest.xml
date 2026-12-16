@@ -145,6 +145,18 @@
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
 
         <activity
+            android:name="app.tachiredo.sync.ReadLinkActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tachiredo" android:host="read" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name="app.tachiredo.ui.PairActivity"
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">

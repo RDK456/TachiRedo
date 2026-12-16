@@ -45,6 +45,7 @@ fun ReaderPageActionsDialog(
     onBookmarkPage: () -> Unit = {},
     onTranslate: () -> Unit = {},
     onPanels: () -> Unit = {},
+    onSend: () -> Unit = {},
     // KMK <--
 ) {
     var showSetCoverDialog by remember { mutableStateOf(false) }
@@ -156,6 +157,15 @@ fun ReaderPageActionsDialog(
                 },
             ) {
                 Text("Read panel by panel")
+            }
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onSend()
+                    onDismissRequest()
+                },
+            ) {
+                Text("Send this page to another device")
             }
             if (onReadAloud != null) {
                 TextButton(

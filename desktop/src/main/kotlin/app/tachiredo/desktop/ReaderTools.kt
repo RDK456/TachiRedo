@@ -55,6 +55,7 @@ internal class ReaderTools {
     var double by mutableStateOf(Options["double_page", "off"] == "on")
     var magnify by mutableStateOf(false)
     var text by mutableStateOf(false)
+    var copyLink: () -> Unit = {}
 
     fun key(e: KeyEvent, undo: (Int) -> Unit): Boolean {
         if (e.type != KeyEventType.KeyDown) return false
@@ -65,6 +66,7 @@ internal class ReaderTools {
             e.key == Key.D -> { double = !double; Options.set("double_page", if (double) "on" else "off") }
             e.key == Key.M -> magnify = !magnify
             e.key == Key.T -> text = true
+            e.key == Key.L -> copyLink()
             else -> return false
         }
         return true

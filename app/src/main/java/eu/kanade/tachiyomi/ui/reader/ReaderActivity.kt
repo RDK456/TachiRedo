@@ -446,6 +446,9 @@ class ReaderActivity : BaseActivity() {
                         onBookmarkPage = { bookmarkPage(page) },
                         onTranslate = { app.tachiredo.reader.PageTools.translate(this@ReaderActivity, page) },
                         onPanels = { app.tachiredo.reader.PageTools.panels(this@ReaderActivity, page) },
+                        onSend = {
+                            app.tachiredo.sync.ReadLink.share(this@ReaderActivity, viewModel.manga, page)
+                        },
                         // KMK <--
                         onDismissRequest = onDismissRequest,
                         onSetAsCover = viewModel::setAsCover,

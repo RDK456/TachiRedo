@@ -152,6 +152,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -998,6 +999,14 @@ private fun SharedTransitionScope.DetailsPage(
                                     label = { Text("My notes") }, leadingIcon = { Icon(Icons.Rounded.EditNote, null) },
                                     modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 4,
                                 )
+                                LaunchedEffect(chapters) {
+                                    val link = Nav.link?.takeIf { it.title.equals(current.title, ignoreCase = true) } ?: return@LaunchedEffect
+                                    val i = chapters.indexOfFirst { it.number == link.chapter }
+                                    if (i < 0) return@LaunchedEffect
+                                    Nav.link = null
+                                    store.put(store.get(current).copy(lastChapter = chapters[i].url, page = link.page))
+                                    read(chapters, i)
+                                }
                                 FillGaps(store, current, chapters) { extra = it }
                                 if (oneEach || withoutDuplicates(chapters).size < chapters.size) FilterChip(oneEach, { oneEach = !oneEach }, { Text("Hide duplicate chapters") })
                                 WelcomeBack(current, chapters) { read(chapters, it) }
@@ -1173,6 +1182,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     }
                 }
             }
+            val scope = rememberCoroutineScope()
             val source = Sources.named(chapter.source.name)
             @Composable
             fun pictureUrl(n: Int): String? {
@@ -1184,11 +1194,20 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 }
                 return url
             }
+            val offer = @Composable {
+                if (!incognito) OtherDeviceBar(store.get(page.entry), chapter.url, at, count) { n ->
+                    if (paged) shown = n else scope.launch { list.scrollToItem(n) }
+                }
+            }
             if (paged && count > 0) {
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(chapter.url, tools.asking, tools.text) { if (!tools.asking && !tools.text) focus.requestFocus() }
                 val rtl = Reading.mode == ReadingMode.RIGHT_TO_LEFT
                 GoToPage(tools, count, { shown }) { shown = it }
+                tools.copyLink = {
+                    val link = ReadLink(page.entry.title, chapter.number, shown).text()
+                    runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(link), null) }
+                }
                 if (tools.text) PageText(pictureUrl(shown), chapter.source.name) { tools.text = false }
                 val step = { turn: Int ->
                     val delta = if (tools.double) turn * 2 else turn
@@ -1213,6 +1232,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                         }
                     },
                 ) {
+                    Box(Modifier.align(Alignment.TopCenter).zIndex(1f)) { offer() }
                     // The page turns like a leaf of a book: it swings in and out around its edge
                     AnimatedContent(
                         shown,
@@ -1248,7 +1268,8 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     }
                     if (Options.pageCount) Text("${shown + 1} / $count", Modifier.align(Alignment.BottomCenter).padding(10.dp).clickable { tools.asking = true }.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
                 }
-            } else LazyColumn(Modifier.fillMaxSize().sharpened(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
+            } else Box(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize().sharpened(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                 items(count) { n ->
                     Picture(
                         pictureUrl(n),
@@ -1265,6 +1286,8 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                         modifier = Modifier.padding(24.dp),
                     ) { Label("Next chapter") }
                 }
+            }
+            Box(Modifier.align(Alignment.TopCenter)) { offer() }
             }
         }
     }
