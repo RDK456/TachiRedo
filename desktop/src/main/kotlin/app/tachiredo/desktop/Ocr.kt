@@ -111,8 +111,9 @@ internal object Ocr {
 
 /** The text on the page that is open. Reading it stays on this PC; it is sent away only by the Translate button. */
 @Composable
-internal fun PageText(url: String?, source: String, close: () -> Unit) {
+internal fun PageText(url: String?, entry: Entry, source: String, close: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var glossary by remember { mutableStateOf(Options["glossary:${entry.key}", ""]) }
     var english by remember(url) { mutableStateOf<String?>(null) }
     val text by produceState<Result<String>?>(null, url) {
         if (url != null) value = withContext(Dispatchers.IO) { runCatching { Ocr.read(listOf(Ocr.bytesOf(url, source))).single() } }
@@ -125,7 +126,7 @@ internal fun PageText(url: String?, source: String, close: () -> Unit) {
             val found = text?.getOrNull()
             if (!found.isNullOrBlank()) TextButton({
                 english = "Translating…"
-                scope.launch { english = withContext(Dispatchers.IO) { runCatching { Ocr.translate(found) }.getOrElse { "Failed: ${it.message}" } } }
+                scope.launch { english = withContext(Dispatchers.IO) { runCatching { Glossary.apply(Ocr.translate(found), glossary) }.getOrElse { "Failed: ${it.message}" } } }
             }) { Text("Translate to English (sends the text to Google)") }
         },
         text = {
@@ -139,6 +140,11 @@ internal fun PageText(url: String?, source: String, close: () -> Unit) {
                         else -> Text(now.getOrThrow())
                     }
                     english?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    OutlinedTextField(
+                        glossary, { glossary = it; Options.set("glossary:${entry.key}", it) },
+                        Modifier.fillMaxWidth(), minLines = 2,
+                        label = { Text("Glossary for this series") }, placeholder = { Text("Name as translated = name as you want it") },
+                    )
                 }
             }
         },

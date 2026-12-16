@@ -51,6 +51,9 @@ fun ReaderPageActionsDialog(
     onQuote: () -> Unit = {},
     onCharacters: () -> Unit = {},
     onAdPage: () -> Unit = {},
+    onGlossary: () -> Unit = {},
+    onMusic: () -> Unit = {},
+    onRemote: () -> Unit = {},
     // KMK <--
 ) {
     var showSetCoverDialog by remember { mutableStateOf(false) }
@@ -216,6 +219,21 @@ fun ReaderPageActionsDialog(
                 },
             ) {
                 Text("This is an ad: skip pages like it")
+            }
+            listOf(
+                "Glossary for this series" to onGlossary,
+                "Reading music on / off" to onMusic,
+                "Turn pages from a watch or headset on / off" to onRemote,
+            ).forEach { (label, action) ->
+                TextButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        action()
+                        onDismissRequest()
+                    },
+                ) {
+                    Text(label)
+                }
             }
             if (onReadAloud != null) {
                 TextButton(

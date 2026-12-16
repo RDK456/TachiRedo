@@ -69,7 +69,7 @@ internal fun pinMatches(pin: String, stored: String): Boolean =
 private enum class Tool(val label: String) {
     TIME("I have a few minutes"), BINGE("Binge queue"), CHARACTERS("Who is in this?"),
     ANIME("Where did the anime end?"), YEAR("My year in manga"), VAULT("Private vault"),
-    SHRINK("Make downloads smaller"), DAYS("Time machine"),
+    SHRINK("Make downloads smaller"), DAYS("Time machine"), FIND("Find a page from a screenshot"),
 }
 
 @Composable
@@ -111,6 +111,7 @@ internal fun ExtrasPage(store: Store, open: (Entry) -> Unit) {
                 Tool.VAULT -> VaultTool(store)
                 Tool.SHRINK -> ShrinkTool()
                 Tool.DAYS -> DaysTool(store)
+                Tool.FIND -> FindPageTool(store)
             }
         }
     }

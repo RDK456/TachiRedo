@@ -1243,7 +1243,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     val link = ReadLink(page.entry.title, chapter.number, shown).text()
                     runCatching { java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(link), null) }
                 }
-                if (tools.text) PageText(pictureUrl(shown), chapter.source.name) { tools.text = false }
+                if (tools.text) PageText(pictureUrl(shown), page.entry, chapter.source.name) { tools.text = false }
                 if (tools.quote) QuoteCard(pictureUrl(shown), chapter.source.name, page.entry.title) { tools.quote = false }
                 val here = pictureUrl(shown)
                 var cameFrom by remember(chapter.url) { mutableStateOf(shown) }
@@ -1256,6 +1256,8 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     if (here == null || turn == 0 || kotlin.math.abs(turn) > 2 || shown + turn !in 0 until count) return@LaunchedEffect
                     if (AdPages.isAd(here, chapter.source.name)) shown += if (turn > 0) 1 else -1
                 }
+                LaunchedEffect(here, Music.on) { Music.page(here, chapter.source.name) }
+                androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Music.stop() } }
                 if (tools.notice.isNotEmpty()) {
                     LaunchedEffect(tools.notice) { delay(2_500); tools.notice = "" }
                     Text(tools.notice, Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall)
@@ -1286,6 +1288,8 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 ) {
                     Box(Modifier.align(Alignment.TopCenter).zIndex(1f)) { offer() }
                     if (tools.bubbles) Box(Modifier.fillMaxSize().zIndex(2f)) { BubbleZoom(pictureUrl(shown), chapter.source.name) { tools.bubbles = false } }
+                    if (tools.inPlace) Box(Modifier.fillMaxSize().zIndex(2f)) { InPlaceTranslation(pictureUrl(shown), page.entry, chapter.source.name) { tools.inPlace = false } }
+                    if (tools.versions) Box(Modifier.fillMaxSize().zIndex(2f)) { OtherVersion(page.entry, chapter, pictureUrl(shown), shown) { tools.versions = false } }
                     // The page turns like a leaf of a book: it swings in and out around its edge
                     AnimatedContent(
                         shown,

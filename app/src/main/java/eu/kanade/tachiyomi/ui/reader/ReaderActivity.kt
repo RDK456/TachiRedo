@@ -268,6 +268,11 @@ class ReaderActivity : BaseActivity() {
             }
         }
 
+        companions = app.tachiredo.reader.ReaderCompanions(this) { by ->
+            val chapter = viewModel.state.value.currentChapter
+            val index = (chapter?.chapter?.last_page_read ?: 0) + by
+            if (index in chapter?.pages.orEmpty().indices) moveToPageIndex(index)
+        }.also { lifecycle.addObserver(it) }
         config = ReaderConfig()
         liveResume = app.tachiredo.sync.LiveResume(this, viewModel, ::moveToPageIndex).also { it.start() }
         setMenuVisibility(viewModel.state.value.menuVisible)
@@ -447,6 +452,9 @@ class ReaderActivity : BaseActivity() {
                         onTranslate = { app.tachiredo.reader.PageTools.translate(this@ReaderActivity, page) },
                         onPanels = { app.tachiredo.reader.PageTools.panels(this@ReaderActivity, page) },
                         onAdPage = { app.tachiredo.reader.AdPages.mark(this@ReaderActivity, page) },
+                        onGlossary = { companions?.glossary(viewModel.manga?.id) },
+                        onMusic = { companions?.toggleMusic(page) },
+                        onRemote = { companions?.toggleRemote() },
                         onQuote = {
                             app.tachiredo.reader.PageTools.quote(this@ReaderActivity, page, viewModel.manga?.title.orEmpty())
                         },
@@ -602,6 +610,7 @@ class ReaderActivity : BaseActivity() {
     }
 
     private var liveResume: app.tachiredo.sync.LiveResume? = null
+    private var companions: app.tachiredo.reader.ReaderCompanions? = null
 
     override fun onPause() {
         lifecycleScope.launchNonCancellable {
@@ -691,6 +700,7 @@ class ReaderActivity : BaseActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (companions?.key(event) == true) return true
         val handled = viewModel.state.value.viewer?.handleKeyEvent(event) ?: false
         return handled || super.dispatchKeyEvent(event)
     }
@@ -1262,6 +1272,7 @@ class ReaderActivity : BaseActivity() {
         }
         // SY <--
         viewModel.onPageSelected(page, /* SY --> */ currentPageText, hasExtraPage /* SY <-- */)
+        companions?.pageShown(page)
         if (!hasExtraPage && viewModel.state.value.viewer is PagerViewer) {
             app.tachiredo.reader.AdPages.check(this, page, ::moveToPageIndex)
         }

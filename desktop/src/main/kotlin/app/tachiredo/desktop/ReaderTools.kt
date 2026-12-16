@@ -61,6 +61,8 @@ internal class ReaderTools {
     var quote by mutableStateOf(false)
     var markAd: () -> Unit = {}
     var notice by mutableStateOf("")
+    var inPlace by mutableStateOf(false)
+    var versions by mutableStateOf(false)
 
     fun key(e: KeyEvent, undo: (Int) -> Unit): Boolean {
         if (e.type != KeyEventType.KeyDown) return false
@@ -76,6 +78,9 @@ internal class ReaderTools {
             e.key == Key.P -> pages = true
             e.key == Key.Q -> quote = true
             e.key == Key.X -> markAd()
+            e.key == Key.O -> inPlace = !inPlace
+            e.key == Key.V -> versions = !versions
+            e.key == Key.N -> Music.toggle()
             else -> return false
         }
         return true
