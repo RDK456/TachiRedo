@@ -40,6 +40,8 @@ import eu.kanade.domain.SYDomainModule
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.crash.CrashActivity
@@ -215,6 +217,14 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             .onEach { ImageUtil.hardwareBitmapThreshold = it }
             .launchIn(scope)
 
+        // The Paper look arrives once for existing installs too; whatever is picked afterwards stays
+        Injekt.get<PreferenceStore>().getBoolean("tachiredo_paper_applied", false).let { applied ->
+            if (!applied.get()) {
+                Injekt.get<UiPreferences>().appTheme.set(AppTheme.PAPER)
+                Injekt.get<UiPreferences>().themeMode.set(ThemeMode.LIGHT)
+                applied.set(true)
+            }
+        }
         setAppCompatDelegateThemeMode(Injekt.get<UiPreferences>().themeMode.get())
 
         // KMK -->

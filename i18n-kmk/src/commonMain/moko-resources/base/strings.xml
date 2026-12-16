@@ -245,6 +245,7 @@
     <string name="pref_discord_show_discord_button">Show Discord Button</string>
     <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
     <string name="theme_tachiredo">TachiRedo</string>
+    <string name="theme_paper">Paper</string>
     <string name="pref_proxy">Proxy</string>
     <string name="pref_proxy_host">Proxy host</string>
     <string name="pref_proxy_port">Proxy port</string>

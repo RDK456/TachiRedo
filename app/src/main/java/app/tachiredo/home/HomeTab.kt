@@ -164,6 +164,7 @@ data object HomeTab : Tab {
             ) { customising = false }
         }
 
+        val theme by remember { Injekt.get<eu.kanade.domain.ui.UiPreferences>().appTheme }.collectAsState()
         Scaffold { padding ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -202,6 +203,20 @@ data object HomeTab : Tab {
                         )
                         IconButton(onClick = { customising = true }) {
                             Icon(Icons.Outlined.Tune, stringResource(KMR.strings.tachiredo_customise))
+                        }
+                    }
+                }
+                if (theme == eu.kanade.domain.ui.model.AppTheme.PAPER) {
+                    item {
+                        Box(Modifier.riseIn(2)) {
+                            PaperHero(
+                                history = history,
+                                onContinue = {
+                                    context.startActivity(ReaderActivity.newIntent(context, it.mangaId, it.chapterId))
+                                },
+                                onLibrary = { tabNavigator.current = eu.kanade.tachiyomi.ui.library.LibraryTab },
+                                onHistory = { tabNavigator.current = HistoryTab },
+                            )
                         }
                     }
                 }
