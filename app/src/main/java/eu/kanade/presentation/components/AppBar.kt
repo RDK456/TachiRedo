@@ -6,8 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -44,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -61,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.LocalPaper
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
@@ -143,7 +149,18 @@ fun AppBar(
     Column(
         modifier = modifier,
     ) {
+        // Paper: the bar floats as a white pill above the sheet
+        val pill = LocalPaper.current && backgroundColor == null
         TopAppBar(
+            modifier = if (pill) {
+                Modifier
+                    .windowInsetsPadding(TopAppBarDefaults.windowInsets)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .clip(CircleShape)
+            } else {
+                Modifier
+            },
+            windowInsets = if (pill) WindowInsets(0) else TopAppBarDefaults.windowInsets,
             navigationIcon = {
                 if (isActionMode) {
                     IconButton(onClick = onCancelActionMode) {
@@ -174,9 +191,13 @@ fun AppBar(
             title = titleContent,
             actions = actions,
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceColorAtElevation(
-                    elevation = if (isActionMode) 3.dp else 0.dp,
-                ),
+                containerColor = when {
+                    pill -> MaterialTheme.colorScheme.surfaceContainer
+                    else -> backgroundColor ?: MaterialTheme.colorScheme.surfaceColorAtElevation(
+                        elevation = if (isActionMode) 3.dp else 0.dp,
+                    )
+                },
+                scrolledContainerColor = if (pill) MaterialTheme.colorScheme.surfaceContainer else Color.Unspecified,
             ),
             scrollBehavior = scrollBehavior,
         )

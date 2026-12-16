@@ -29,6 +29,18 @@ class ResumeSyncTest {
     }
 
     @Test
+    fun phoneToPcToSecondPhoneAndBack() {
+        // Phone A stops on page 7, the PC picks it up and reads on to 20
+        val onPc = importBackup(file(7, 500), emptyList(), { "ONE" }).first.single()
+        val shared = writeBack(file(7, 500), listOf(onPc.copy(saved = true, page = 20, lastReadAt = 900)), { 1L }, 1).first
+        // Phone B pulls the shared file, then stops on 33 later; the PC, still open on 20, is offered 33
+        val onB = importBackup(shared, emptyList(), { "ONE" }).first.single()
+        assertEquals(20, onB.page)
+        val pulled = importBackup(file(33, 2_000), emptyList(), { "ONE" }).first.single()
+        assertEquals(33, otherDevicePage(pulled, "/c", setOf(20), 40))
+    }
+
+    @Test
     fun discoverSavesRoundTrip() {
         assertNull(discoverIn(file(0, 0)))
         val out = withDiscover(withDiscover(file(0, 0), "{}"), "{\"saved\":[5]}")

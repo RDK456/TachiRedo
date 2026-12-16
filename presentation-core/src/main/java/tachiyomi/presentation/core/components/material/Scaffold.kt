@@ -18,6 +18,8 @@
 
 package tachiyomi.presentation.core.components.material
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.MutableWindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,10 +27,14 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.Scaffold
@@ -38,12 +44,17 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -143,6 +154,48 @@ fun Scaffold(
             contentWindowInsets = remainingWindowInsets,
             fab = floatingActionButton,
         )
+    }
+}
+
+/** On for the Paper theme: a screen with a top bar puts its content on a rounded sheet. */
+val LocalPaper = staticCompositionLocalOf { false }
+
+@Composable
+private fun PaperSheet(padding: PaddingValues, content: @Composable (PaddingValues) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val sheet = scheme.surfaceContainer
+    val card = lerp(sheet, scheme.onSurface, 0.05f)
+    val direction = LocalLayoutDirection.current
+    Box(
+        Modifier
+            .fillMaxSize()
+            .padding(
+                start = padding.calculateStartPadding(direction) + 6.dp,
+                top = padding.calculateTopPadding(),
+                end = padding.calculateEndPadding(direction) + 6.dp,
+            )
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(sheet),
+    ) {
+        MaterialTheme(
+            colorScheme = scheme.copy(
+                background = sheet,
+                surface = sheet,
+                surfaceVariant = card,
+                surfaceContainerLowest = sheet,
+                surfaceContainerLow = card,
+                surfaceContainer = card,
+                surfaceContainerHigh = card,
+                surfaceContainerHighest = card,
+            ),
+            shapes = MaterialTheme.shapes,
+            typography = MaterialTheme.typography,
+        ) {
+            // A scaffold inside the sheet does not get a second one
+            CompositionLocalProvider(LocalPaper provides false, LocalContentColor provides scheme.onSurface) {
+                content(PaddingValues(bottom = padding.calculateBottomPadding()))
+            }
+        }
     }
 }
 
@@ -302,7 +355,11 @@ private fun ScaffoldLayout(
                     ),
                     end = insets.calculateEndPadding((this@SubcomposeLayout).layoutDirection),
                 )
-                content(innerPadding)
+                if (LocalPaper.current && topBarPlaceables.isNotEmpty()) {
+                    PaperSheet(innerPadding, content)
+                } else {
+                    content(innerPadding)
+                }
             }.fastMap { it.measure(looseConstraints) }
 
             // Placing to control drawing order to match default elevation of each placeable
