@@ -732,6 +732,14 @@ internal fun syncWithTelegram(store: Store, pull: Boolean = true, push: Boolean 
  * Pull alone changes only this app; push alone sends this app's changes and takes nothing in.
  */
 internal fun applySync(store: Store, bytes: ByteArray, pull: Boolean = true, push: Boolean = true, save: (ByteArray) -> Unit): String {
+    // Discover saves and feeds travel with the library
+    val theirs = runCatching { discoverIn(bytes) }.getOrNull()
+    if (pull && theirs != null) DiscoverStore.decode(theirs)?.let { other ->
+        val own = DiscoverStore.library
+        DiscoverStore.set(DiscoverLibrary((own.saved + other.saved).distinct(), (own.feeds + other.feeds).distinctBy { it.name }, (own.hidden + other.hidden).distinct(), other.segments + own.segments))
+    }
+    val discoverJson = kotlinx.serialization.json.Json.encodeToString(DiscoverLibrary.serializer(), DiscoverStore.library)
+    val save: (ByteArray) -> Unit = { out -> save(if (push && DiscoverStore.library != DiscoverLibrary()) withDiscover(out, discoverJson) else out) }
     val byId = Sources.all.associateBy { sourceId(it.name) }
     val before = store.entries.count { it.saved }
     val (all, skipped) = if (pull) importBackup(bytes, store.entries) { byId[it]?.name ?: Suwayomi.nameFor(it) } else store.entries to 0
@@ -915,6 +923,7 @@ private fun SharedTransitionScope.DetailsPage(
                     OutlinedButton(onClick = { searching = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (tracker.name in current.tracked) "Tracked on ${tracker.name}" else "Track on ${tracker.name}")
                     }
+                    current.tracked[tracker.name]?.let { id -> if (tracker.canEdit) TrackEdit(tracker, id, current) }
                     if (searching) {
                         TrackDialog(tracker, current, { searching = false }) {
                             store.put(current.copy(tracked = current.tracked + (tracker.name to it)))
@@ -1104,12 +1113,23 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
             LaunchedEffect(chapter.url) {
                 if (incognito) return@LaunchedEffect
                 val current = store.get(page.entry)
-                store.put(current.copy(lastChapter = chapter.url, lastReadAt = System.currentTimeMillis()))
+                store.put(current.copy(lastChapter = chapter.url, lastReadAt = System.currentTimeMillis(), page = if (current.lastChapter == chapter.url) current.page else 0))
                 AutoSync.kick()
             }
-            val list = rememberLazyListState()
-            var shown by remember(chapter.url) { mutableStateOf(0) }
+            val resume = remember(chapter.url) { store.get(page.entry).let { if (it.lastChapter == chapter.url) it.page.coerceIn(0, (count - 1).coerceAtLeast(0)) else 0 } }
+            val list = androidx.compose.runtime.key(chapter.url) { rememberLazyListState(resume) }
+            var shown by remember(chapter.url) { mutableStateOf(resume) }
             val paged = Reading.mode != ReadingMode.WEBTOON
+            val at = if (paged) shown else list.firstVisibleItemIndex
+            LaunchedEffect(chapter.url, at) {
+                if (incognito) return@LaunchedEffect
+                delay(1_500)
+                val current = store.get(page.entry)
+                if (current.lastChapter == chapter.url && current.page != at) {
+                    store.put(current.copy(page = at, lastReadAt = System.currentTimeMillis()))
+                    AutoSync.kick()
+                }
+            }
             // Read once the end has been reached: scrolled to, or the last page turned to
             val atEnd = if (paged) shown >= count - 1 else list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == count
             LaunchedEffect(atEnd) {
@@ -1805,6 +1825,7 @@ private fun EntryDoctor(store: Store, entry: Entry) {
 internal fun TelegramCard() {
     var token by remember { mutableStateOf(Telegram.token) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PairButton()
         Heading("Sync through Telegram")
         Text(
             "Make a bot with @BotFather, paste its token here, and send /start to it. Use the same token on the phone.",

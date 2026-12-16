@@ -103,6 +103,19 @@ object AniList : Tracker {
         }
 
     /** Reading progress for a title; it is added to the list as "reading" if it was not there. */
+    override val canEdit get() = true
+
+    override suspend fun edit(id: Long, status: ListStatus?, score: Int?) {
+        call(
+            "mutation(\$id: Int, \$s: MediaListStatus, \$r: Int) { SaveMediaListEntry(mediaId: \$id, status: \$s, scoreRaw: \$r) { id } }",
+            buildJsonObject {
+                put("id", id)
+                status?.let { put("s", it.aniList) }
+                score?.let { put("r", it * 10) }
+            },
+        )
+    }
+
     override suspend fun save(id: Long, progress: Int) {
         call(
             "mutation(\$id: Int, \$p: Int) { SaveMediaListEntry(mediaId: \$id, progress: \$p, status: CURRENT) { id } }",

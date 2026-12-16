@@ -44,6 +44,8 @@ data class Entry(
     /** Bookmarks taken off here, and a title taken out of the library here: told to the phone once, then forgotten. */
     val unmarked: Set<String> = emptySet(),
     val removed: Boolean = false,
+    /** Where in [lastChapter] the reading stopped, counted from 0. */
+    val page: Int = 0,
 ) {
     val key get() = "$source|$url"
 }
@@ -115,6 +117,13 @@ data class SyncManga(
     @ProtoNumber(17) val categories: List<Long> = emptyList(),
     @ProtoNumber(18) val tracking: List<SyncTrack> = emptyList(),
     @ProtoNumber(100) val favorite: Boolean = true,
+    @ProtoNumber(104) val history: List<SyncHistory> = emptyList(),
+)
+
+@Serializable
+data class SyncHistory(
+    @ProtoNumber(1) val url: String,
+    @ProtoNumber(2) val lastRead: Long = 0,
 )
 
 @Serializable
@@ -122,6 +131,7 @@ data class SyncChapter(
     @ProtoNumber(1) val url: String,
     @ProtoNumber(2) val name: String = "",
     @ProtoNumber(4) val read: Boolean = false,
+    @ProtoNumber(6) val lastPage: Long = 0,
 )
 
 // endregion
@@ -152,7 +162,12 @@ fun importBackup(
         val incoming = Entry(source, manga.url, manga.title, manga.cover)
         val known = all[incoming.key] ?: incoming
         if (known.moved || known.removed) return@forEach
+        // Read more recently on the phone: carry on from where it stopped
+        val last = manga.history.maxByOrNull { it.lastRead }?.takeIf { it.lastRead > known.lastReadAt }
         all[incoming.key] = known.copy(
+            lastChapter = last?.url ?: known.lastChapter,
+            lastReadAt = last?.lastRead ?: known.lastReadAt,
+            page = if (last == null) known.page else manga.chapters.firstOrNull { it.url == last.url }?.lastPage?.toInt() ?: 0,
             saved = true,
             cover = known.cover ?: manga.cover,
             // Read anywhere is read

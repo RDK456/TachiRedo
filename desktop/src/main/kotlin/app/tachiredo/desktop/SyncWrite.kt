@@ -104,10 +104,19 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
             manga.set(107, nowSeconds)
             touched = true
         }
+        val phoneReadAt = manga.filter { it.no == 104 && it.wire == 2 }.maxOfOrNull { parse(it.data).num(2) ?: 0 } ?: 0
         for (c in manga.indices) {
             if (manga[c].no != 16 || manga[c].wire != 2) continue
             val chapter = parse(manga[c].data)
             val url = chapter.text(1)
+            // The page reading stopped on here, unless the phone has read this title since
+            if (url == entry.lastChapter && entry.page > 0 && entry.lastReadAt > phoneReadAt && (chapter.num(6) ?: 0) != entry.page.toLong()) {
+                chapter.set(6, entry.page.toLong())
+                chapter.set(11, nowSeconds)
+                chapter.set(12, (chapter.num(12) ?: 0) + CHAPTER_STEP)
+                manga[c] = Field(16, 2, data = encode(chapter))
+                touched = true
+            }
             val wanted = when {
                 (chapter.num(4) ?: 0) == 0L && url in entry.read -> 4 to 1L
                 (chapter.num(4) ?: 0) == 1L && url in entry.unread && url !in entry.read -> 4 to 0L
@@ -176,4 +185,35 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
     val z = ByteArrayOutputStream()
     GZIPOutputStream(z).use { it.write(out) }
     return z.toByteArray() to changed
+}
+
+private const val DISCOVER_KEY = "tachiredo_discover"
+
+private fun unzipped(bytes: ByteArray) =
+    if (bytes.size > 1 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) GZIPInputStream(bytes.inputStream()).readBytes() else bytes
+
+/** The phone's Discover saves and feeds as it keeps them (one setting holding JSON), or null if the file has none. */
+fun discoverIn(bytes: ByteArray): String? = parse(unzipped(bytes)).filter { it.no == 104 && it.wire == 2 }
+    .map { parse(it.data) }.firstOrNull { it.text(1) == DISCOVER_KEY }
+    ?.let { pref -> pref.firstOrNull { it.no == 2 && it.wire == 2 }?.let { v -> parse(v.data).firstOrNull { it.no == 2 && it.wire == 2 }?.let { parse(it.data).text(1) } } }
+
+/** [bytes] with the Discover saves set to [json], everything else as it was. */
+fun withDiscover(bytes: ByteArray, json: String): ByteArray {
+    val top = parse(unzipped(bytes))
+    top.removeAll { it.no == 104 && it.wire == 2 && parse(it.data).text(1) == DISCOVER_KEY }
+    val inner = mutableListOf<Field>().apply { text(1, json) }
+    val value = mutableListOf<Field>().apply {
+        text(1, "eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue")
+        add(Field(2, 2, data = encode(inner)))
+    }
+    val pref = mutableListOf<Field>().apply {
+        text(1, DISCOVER_KEY)
+        add(Field(2, 2, data = encode(value)))
+    }
+    top += Field(104, 2, data = encode(pref))
+    val out = encode(top)
+    if (unzipped(bytes) === bytes) return out
+    val z = ByteArrayOutputStream()
+    GZIPOutputStream(z).use { it.write(out) }
+    return z.toByteArray()
 }

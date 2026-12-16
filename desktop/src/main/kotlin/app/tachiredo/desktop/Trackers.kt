@@ -45,6 +45,19 @@ interface Tracker {
     suspend fun user(): String
     suspend fun search(text: String): List<Hit>
     suspend fun save(id: Long, progress: Int)
+
+    val canEdit: Boolean get() = false
+
+    /** Sets where the title stands on the list, or the score out of 10; a null is left as it is. */
+    suspend fun edit(id: Long, status: ListStatus?, score: Int?): Unit = error("$name cannot do this from the PC")
+}
+
+enum class ListStatus(val label: String, val aniList: String, val mal: String, val kitsu: String) {
+    READING("Reading", "CURRENT", "reading", "current"),
+    COMPLETED("Completed", "COMPLETED", "completed", "completed"),
+    ON_HOLD("On hold", "PAUSED", "on_hold", "on_hold"),
+    DROPPED("Dropped", "DROPPED", "dropped", "dropped"),
+    PLANNED("Plan to read", "PLANNING", "plan_to_read", "planned"),
 }
 
 val allTrackers: List<Tracker> get() = listOf(AniList, MyAnimeList, Kitsu, Hardcover)
@@ -163,6 +176,15 @@ object MyAnimeList : Tracker {
         }
     }
 
+    override val canEdit get() = true
+
+    override suspend fun edit(id: Long, status: ListStatus?, score: Int?) {
+        val form = FormBody.Builder()
+        status?.let { form.add("status", it.mal) }
+        score?.let { form.add("score", it.toString()) }
+        call { Request.Builder().url("$API/manga/$id/my_list_status").auth(it).put(form.build()).build() }
+    }
+
     override suspend fun save(id: Long, progress: Int) {
         call {
             Request.Builder().url("$API/manga/$id/my_list_status").auth(it)
@@ -222,6 +244,26 @@ object Kitsu : Tracker {
             val a = o["attributes"]!!.jsonObject
             Hit(o["id"].text()!!.toLong(), a["canonicalTitle"].text().orEmpty(), a["posterImage"].obj()?.get("small").text(), a["chapterCount"].text()?.toIntOrNull())
         }
+    }
+
+    override val canEdit get() = true
+
+    override suspend fun edit(id: Long, status: ListStatus?, score: Int?) {
+        val url = "$API/library-entries".toHttpUrl().newBuilder().addQueryParameter("filter[manga_id]", id.toString())
+            .addQueryParameter("filter[user_id]", me()["id"].text()!!).build()
+        val entry = lenient.parseToJsonElement(call { Request.Builder().url(url).auth(it).build() }).jsonObject["data"].list().firstOrNull()
+            ?: error("Read a chapter first, so that the title is on your Kitsu list")
+        val body = buildJsonObject {
+            putJsonObject("data") {
+                put("type", "libraryEntries")
+                put("id", entry.jsonObject["id"].text()!!)
+                putJsonObject("attributes") {
+                    status?.let { put("status", it.kitsu) }
+                    score?.let { if (it > 0) put("ratingTwenty", it * 2) }
+                }
+            }
+        }.toString().toRequestBody(vnd)
+        call { Request.Builder().url("$API/library-entries/${entry.jsonObject["id"].text()}").auth(it).patch(body).build() }
     }
 
     override suspend fun save(id: Long, progress: Int) {

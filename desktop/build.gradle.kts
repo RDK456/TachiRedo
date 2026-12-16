@@ -8,6 +8,7 @@ plugins {
 }
 
 dependencies {
+    implementation("com.google.zxing:core:3.4.1")
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
