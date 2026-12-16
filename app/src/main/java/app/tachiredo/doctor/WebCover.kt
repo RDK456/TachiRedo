@@ -27,7 +27,15 @@ object WebCover {
     }
 
     /** The other names (romaji, native, synonyms) the database has for the title known by [names]. */
-    suspend fun aliases(names: List<String>): List<String> = match(names)?.first.orEmpty()
+    // Other names of the title. Kept once found, so tracking and recommendations ask the web once per title.
+    suspend fun aliases(names: List<String>): List<String> {
+        val key = names.firstOrNull()?.let(Replacement::key)?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        known[key]?.let { return it }
+        return match(names)?.first.orEmpty().also { if (it.isNotEmpty()) known[key] = it }
+    }
+
+    // shortcut: kept until the app is closed, move to the database if the lookups show up in use
+    private val known = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
 
     private suspend fun match(names: List<String>): Pair<List<String>, kotlinx.serialization.json.JsonObject>? = withContext(Dispatchers.IO) {
         val client = Injekt.get<NetworkHelper>().client

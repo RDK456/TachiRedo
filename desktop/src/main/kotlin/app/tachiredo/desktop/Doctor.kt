@@ -102,7 +102,23 @@ object WebCover {
     }
 
     /** The other names (romaji, native, synonyms) the database has for the title known by [names]. */
-    suspend fun aliases(names: List<String>): List<String> = match(names)?.first.orEmpty()
+    /** Other names of the title. Kept in a file once found, so search and tracking ask the web once per title. */
+    suspend fun aliases(names: List<String>): List<String> {
+        val key = names.firstOrNull()?.let(Replacement::key)?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        known[key]?.let { return it }
+        val found = match(names)?.first.orEmpty()
+        if (found.isNotEmpty()) synchronized(known) {
+            known[key] = found
+            runCatching { file.parentFile.mkdirs(); file.writeText(kotlinx.serialization.json.Json.encodeToString(serializer, known.toMap())) }
+        }
+        return found
+    }
+
+    private val file get() = java.io.File(Store.dataDir(), "aliases.json")
+    private val serializer = kotlinx.serialization.builtins.MapSerializer(kotlinx.serialization.serializer<String>(), kotlinx.serialization.builtins.ListSerializer(kotlinx.serialization.serializer<String>()))
+    private val known by lazy {
+        java.util.concurrent.ConcurrentHashMap(runCatching { kotlinx.serialization.json.Json.decodeFromString(serializer, file.readText()) }.getOrDefault(emptyMap()))
+    }
 
     private suspend fun match(names: List<String>): Pair<List<String>, kotlinx.serialization.json.JsonObject>? = withContext(Dispatchers.IO) {
         for (query in Replacement.queries(names).take(3)) {

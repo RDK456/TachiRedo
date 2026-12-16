@@ -506,7 +506,7 @@ internal fun Picture(url: String?, source: String, modifier: Modifier, scale: Co
 
 /** Runs a source request off the window's thread; the error is shown with a way to try again. */
 @Composable
-private fun <T> Load(vararg keys: Any?, block: suspend () -> T, content: @Composable (T) -> Unit) {
+private fun <T> Load(vararg keys: Any?, block: suspend () -> T, failed: @Composable () -> Unit = {}, content: @Composable (T) -> Unit) {
     var attempt by remember { mutableStateOf(0) }
     val result by produceState<Result<T>?>(null, *keys, attempt) {
         value = null
@@ -531,6 +531,7 @@ private fun <T> Load(vararg keys: Any?, block: suspend () -> T, content: @Compos
             ) {
                 Text(now.exceptionOrNull()?.message ?: "Could not load", Modifier.widthIn(max = 500.dp))
                 Button(onClick = { attempt++ }) { Label("Try again") }
+                Box(Modifier.padding(top = 16.dp)) { failed() }
             }
         }
     }
@@ -809,7 +810,7 @@ private fun SharedTransitionScope.BrowsePage(store: Store, visibility: AnimatedV
                             text = ""
                             query = ""
                         },
-                    ) { Text(it.title, Modifier.padding(14.dp)) }
+                    ) { Text(it.title + SourceHealth.label(it.name), Modifier.padding(14.dp)) }
                 }
             }
         }
@@ -865,7 +866,16 @@ private fun SharedTransitionScope.BrowsePage(store: Store, visibility: AnimatedV
 private fun rememberSaved(initial: String) =
     androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initial) }
 
-internal suspend fun details(entry: Entry): Manga {
+internal suspend fun details(entry: Entry): Manga = try {
+    loadDetails(entry).also { SourceHealth.record(entry.source, true) }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    if (!entry.source.startsWith(PHONE_ONLY)) SourceHealth.record(entry.source, false)
+    throw e
+}
+
+private suspend fun loadDetails(entry: Entry): Manga {
     if (Suwayomi.isServerSource(entry.source)) return Suwayomi.details(entry)
     val source = Sources.named(entry.source)
         ?: error("This title comes from a source only your phone has. Press Install this source, or use Scan and fix on the Library page to find the title on another source.")
@@ -933,11 +943,18 @@ private fun SharedTransitionScope.DetailsPage(
                 }
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                Load(entry.key, block = { details(entry) }) { manga: Manga ->
+                Load(entry.key, block = { details(entry) }, failed = { SourceDown(store, current, back) }) { manga: Manga ->
                     // One language or group at a time, the one with the most chapters first
                     val branches = remember(manga) { inReadingOrder(manga.chapters.orEmpty()) }
                     var branch by remember(manga) { mutableStateOf(0) }
-                    val chapters = branches.getOrNull(branch)?.second.orEmpty()
+                    var extra by remember(manga, branch) { mutableStateOf(emptyList<MangaChapter>()) }
+                    var oneEach by remember { mutableStateOf(false) }
+                    val chapters = branches.getOrNull(branch)?.second.orEmpty().let { own ->
+                        remember(own, extra, oneEach) {
+                            val all = if (extra.isEmpty()) own else (own + extra).sortedBy { it.number }
+                            if (oneEach) withoutDuplicates(all) else all
+                        }
+                    }
                     val next = chapters.indexOfFirst { it.url !in current.read }
                     val newestFirst = rememberSaved("1")
                     var onlyUnread by remember { mutableStateOf(false) }
@@ -979,6 +996,8 @@ private fun SharedTransitionScope.DetailsPage(
                                     label = { Text("My notes") }, leadingIcon = { Icon(Icons.Rounded.EditNote, null) },
                                     modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 4,
                                 )
+                                FillGaps(store, current, chapters) { extra = it }
+                                if (oneEach || withoutDuplicates(chapters).size < chapters.size) FilterChip(oneEach, { oneEach = !oneEach }, { Text("Hide duplicate chapters") })
                                 WelcomeBack(current, chapters) { read(chapters, it) }
                                 if (next >= 0) {
                                     Button(onClick = { read(chapters, next) }) {
@@ -1107,7 +1126,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
         if (isText(page.entry.source)) NovelChapter(store, page, chapter, incognito, if (hasNext) ({ goTo(nextIndex()) }) else null)
         else Load(chapter.url, block = {
             val saved = Downloads.files(page.entry, chapter)
-            saved to if (saved != null) emptyList() else if (Suwayomi.isServerSource(page.entry.source)) Suwayomi.pages(chapter) else Sources.parser(Sources.named(page.entry.source)!!).getPages(chapter)
+            saved to if (saved != null) emptyList() else if (Suwayomi.isServerSource(chapter.source.name)) Suwayomi.pages(chapter) else Sources.parser(Sources.named(chapter.source.name)!!).getPages(chapter)
         }) { (saved, pages) ->
             val count = saved?.size ?: pages.size
             LaunchedEffect(chapter.url) {
@@ -1152,7 +1171,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     }
                 }
             }
-            val source = Sources.named(page.entry.source)
+            val source = Sources.named(chapter.source.name)
             @Composable
             fun pictureUrl(n: Int): String? {
                 val mangaPage = pages.getOrNull(n)

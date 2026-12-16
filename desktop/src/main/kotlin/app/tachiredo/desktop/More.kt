@@ -222,9 +222,18 @@ internal fun GlobalSearch(open: (Entry) -> Unit, english: Boolean, adult: Boolea
     }
 }
 
-private suspend fun searchAll(query: String, english: Boolean, adult: Boolean): List<Pair<String, List<Entry>>> = coroutineScope {
+/** Every source, the ones that answer most first; with nothing found, once more under the title's other names. */
+private suspend fun searchAll(query: String, english: Boolean, adult: Boolean): List<Pair<String, List<Entry>>> {
+    searchOnce(query, english, adult).takeIf { it.isNotEmpty() }?.let { return it }
+    for (other in WebCover.aliases(Replacement.names(query, emptyList())).filterNot { Replacement.sameTitle(it, query) }.take(2)) {
+        searchOnce(other, english, adult).takeIf { it.isNotEmpty() }?.let { return it }
+    }
+    return emptyList()
+}
+
+private suspend fun searchOnce(query: String, english: Boolean, adult: Boolean): List<Pair<String, List<Entry>>> = coroutineScope {
     val gate = Semaphore(4)
-    Sources.all.filter { (!english || it.locale == "en") && (adult || it.contentType != ContentType.HENTAI) }.map { source ->
+    Sources.all.filter { (!english || it.locale == "en") && (adult || it.contentType != ContentType.HENTAI) }.sortedByDescending { SourceHealth.of(it.name) ?: 75 }.map { source ->
         async {
             gate.withPermit {
                 runCatching {
