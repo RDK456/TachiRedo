@@ -5,6 +5,7 @@ import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
+import eu.kanade.tachiyomi.data.backup.models.BackupHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
@@ -156,22 +157,26 @@ abstract class SyncService(
                     remote
                 }
                 local != null && remote != null -> {
+                    val localReadAt = readTimes(local)
+                    val remoteReadAt = readTimes(remote)
+                    val history = mergeHistory(local, remote)
                     // Compare versions to decide which manga to keep
                     /* KMK --> */ val merged = /* KMK <-- */ if (local.version >= remote.version) {
                         logcat(LogPriority.DEBUG, logTag) {
                             "Keeping local version of ${local.title} with merged chapters."
                         }
-                        local.chapters = mergeChapters(local.chapters, remote.chapters)
+                        local.chapters = mergeChapters(local.chapters, remote.chapters, localReadAt, remoteReadAt)
                         updateCategories(local, localCategoriesMapByOrder)
                         local
                     } else {
                         logcat(LogPriority.DEBUG, logTag) {
                             "Keeping remote version of ${remote.title} with merged chapters."
                         }
-                        remote.chapters = mergeChapters(local.chapters, remote.chapters)
+                        remote.chapters = mergeChapters(local.chapters, remote.chapters, localReadAt, remoteReadAt)
                         updateCategories(remote, remoteCategoriesMapByOrder)
                         remote
                     }
+                    merged.history = history
                     // KMK -->
                     // A library update bumps the version of an entry without touching its library state, so the
                     // version alone can undo an add or a removal made later on the other device. Take the
@@ -226,9 +231,34 @@ abstract class SyncService(
      * - If lastModifiedAt is null or missing, the chapter is considered the oldest for safety, ensuring that any chapter with a valid timestamp is preferred.
      * - The resulting list contains the most recent chapters from the combined set of local and remote chapters.
      */
+    private fun readTimes(manga: BackupManga): Map<String, Long> =
+        manga.history.groupBy { it.url }.mapValues { (_, copies) -> copies.maxOf { it.lastRead } }
+
+    /** Both devices' history, one entry per chapter: the later read, and the longer time spent. */
+    private fun mergeHistory(local: BackupManga, remote: BackupManga): List<BackupHistory> =
+        (local.history + remote.history).groupBy { it.url }.map { (url, copies) ->
+            BackupHistory(url, copies.maxOf { it.lastRead }, copies.maxOf { it.readDuration })
+        }
+
+    /**
+     * When the two copies differ only in the page reached, the device that read the chapter last is right. A version
+     * counts changes, so a device that turned many pages a week ago would otherwise beat one that read a minute ago.
+     */
+    private fun resumeWinner(local: BackupChapter, remote: BackupChapter, localAt: Long?, remoteAt: Long?): BackupChapter? {
+        if (local.read != remote.read || local.lastPageRead == remote.lastPageRead) return null
+        if (localAt == null || remoteAt == null || localAt == remoteAt) return null
+        val (newer, older) = if (localAt > remoteAt) local to remote else remote to local
+        if (newer.version > older.version) return newer
+        // A version of its own, so the device holding the older page takes this one on restore
+        newer.version = older.version + 1
+        return newer
+    }
+
     private fun mergeChapters(
         localChapters: List<BackupChapter>,
         remoteChapters: List<BackupChapter>,
+        localReadAt: Map<String, Long>,
+        remoteReadAt: Map<String, Long>,
     ): List<BackupChapter> {
         val logTag = "MergeChapters"
 
@@ -264,7 +294,8 @@ abstract class SyncService(
                 }
                 localChapter != null && remoteChapter != null -> {
                     // Use version number to decide which chapter to keep
-                    val chosenChapter = if (localChapter.version >= remoteChapter.version) {
+                    val resumed = resumeWinner(localChapter, remoteChapter, localReadAt[compositeKey], remoteReadAt[compositeKey])
+                    val chosenChapter = resumed ?: if (localChapter.version >= remoteChapter.version) {
                         // If there mare more chapter on remote, local sourceOrder will need to be updated to maintain correct source order.
                         if (localChapters.size < remoteChapters.size) {
                             localChapter.sourceOrder = remoteChapter.sourceOrder

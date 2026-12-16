@@ -269,6 +269,7 @@ class ReaderActivity : BaseActivity() {
         }
 
         config = ReaderConfig()
+        liveResume = app.tachiredo.sync.LiveResume(this, viewModel, ::moveToPageIndex).also { it.start() }
         setMenuVisibility(viewModel.state.value.menuVisible)
 
         // EXH -->
@@ -579,9 +580,12 @@ class ReaderActivity : BaseActivity() {
         readingModeToast?.cancel()
     }
 
+    private var liveResume: app.tachiredo.sync.LiveResume? = null
+
     override fun onPause() {
         lifecycleScope.launchNonCancellable {
             viewModel.updateHistory()
+            liveResume?.left()
         }
 
         // AM (DISCORD) -->
