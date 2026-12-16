@@ -1505,7 +1505,7 @@ private fun HistoryPage(store: Store, open: (Entry) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(it.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(
-                        listOfNotNull(it.lastChapter, ago(it.lastReadAt)).joinToString(" · "),
+                        listOfNotNull(if (it.lastChapter != null && it.page > 0) "Page ${it.page + 1}" else null, ago(it.lastReadAt)).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

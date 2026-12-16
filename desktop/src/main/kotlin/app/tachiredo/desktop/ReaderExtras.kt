@@ -1,5 +1,13 @@
 package app.tachiredo.desktop
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,7 +106,14 @@ internal fun BubbleZoom(url: String?, source: String, close: () -> Unit) {
 /** Every page of the chapter in a row of previews; a click goes to the page. */
 @Composable
 internal fun PageStrip(count: Int, current: Int, source: String, url: @Composable (Int) -> String?, goTo: (Int) -> Unit, close: () -> Unit) {
+    val focus = androidx.compose.runtime.remember { FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
+        modifier = Modifier.onPreviewKeyEvent { e ->
+            val again = e.type == KeyEventType.KeyDown && e.key == Key.P
+            if (again) close()
+            again
+        }.focusRequester(focus).focusable(),
         onDismissRequest = close,
         title = { Text("Pages") },
         confirmButton = { TextButton(close) { Text("Close") } },

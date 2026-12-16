@@ -64,7 +64,23 @@ internal class ReaderTools {
     var inPlace by mutableStateOf(false)
     var versions by mutableStateOf(false)
 
+    private var swallowEscape = false
+
     fun key(e: KeyEvent, undo: (Int) -> Unit): Boolean {
+        if (e.key == Key.Escape) {
+            if (e.type == KeyEventType.KeyDown && (bubbles || inPlace || versions)) {
+                bubbles = false
+                inPlace = false
+                versions = false
+                swallowEscape = true
+                return true
+            }
+            // The window goes back a page on the release: that one belongs to the overlay too
+            if (e.type == KeyEventType.KeyUp && swallowEscape) {
+                swallowEscape = false
+                return true
+            }
+        }
         if (e.type != KeyEventType.KeyDown) return false
         when {
             e.isCtrlPressed && e.key == Key.Z -> from?.let { from = null; undo(it) } ?: return false
