@@ -1479,8 +1479,20 @@ private fun SharedTransitionScope.ExplorePage(store: Store, visibility: Animated
         if (library.isEmpty()) item { Text("Sync your library from the phone first (Home, Sync with phone). Until then Explore shows what is new and popular.") }
         items(shelves, key = { it.title + seed }) { shelf ->
             Load(seed, shelf.title, block = { shelf.load() }) { found: List<Entry> ->
-                if (found.isNotEmpty()) Shelf(shelf.icon, shelf.title) {
+                var all by androidx.compose.runtime.saveable.rememberSaveable(shelf.title) { mutableStateOf(false) }
+                val toggle: @Composable () -> Unit = {
+                    androidx.compose.material3.TextButton(onClick = { all = !all }) { Text(if (all) "Show less" else "Show more") }
+                }
+                if (found.isNotEmpty() && !all) Shelf(shelf.icon, shelf.title, action = toggle) {
                     items(found, key = { shelf.title + it.key }) { Box(Modifier.width(150.dp)) { PlainCover(it) { open(it) } } }
+                }
+                if (found.isNotEmpty() && all) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Section(shelf.icon, shelf.title, toggle)
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) { found.forEach { Box(Modifier.width(150.dp)) { PlainCover(it) { open(it) } } } }
                 }
             }
         }

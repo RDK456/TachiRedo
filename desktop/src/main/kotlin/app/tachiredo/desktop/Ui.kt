@@ -116,7 +116,20 @@ internal fun Section(icon: ImageVector, title: String, action: (@Composable () -
 internal fun Shelf(icon: ImageVector, title: String, action: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Section(icon, title, action)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 4.dp), content = content)
+        val state = androidx.compose.foundation.lazy.rememberLazyListState()
+        Column {
+            LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 4.dp), content = content)
+            if (state.canScrollForward || state.canScrollBackward) {
+                androidx.compose.foundation.HorizontalScrollbar(
+                    androidx.compose.foundation.rememberScrollbarAdapter(state),
+                    Modifier.fillMaxWidth().padding(top = 6.dp),
+                    style = androidx.compose.foundation.defaultScrollbarStyle().copy(
+                        unhoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
+                        hoverColor = MaterialTheme.colorScheme.primary,
+                    ),
+                )
+            }
+        }
     }
 }
 
