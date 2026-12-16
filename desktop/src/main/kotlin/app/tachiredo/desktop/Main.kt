@@ -364,8 +364,8 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
     CrashNotice()
     Overlays(store) { target -> stack.clear(); if (target is Page.Details) stack.add(Page.Library); stack.add(target) }
     androidx.compose.runtime.CompositionLocalProvider(LocalStore provides store) {
-    Column(Modifier.fillMaxSize()) {
-        if (page !is Page.Reader) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (page !is Page.Reader && !(page == Page.Home && Accent.paper)) {
             TopBar(page, { target ->
                 stack.clear()
                 stack.add(target)
@@ -389,10 +389,11 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
                         Page.Updates, Page.History, Page.Downloads, Page.Extras, Page.Doctor, Page.Log, Page.Settings -> 980.dp
                         else -> 1560.dp
                     }
+                    PaperFrame(shown, store, open) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     Box(if (width == Dp.Unspecified) Modifier.fillMaxSize() else Modifier.widthIn(max = width).fillMaxSize()) {
                     when (shown) {
-                        Page.Home -> HomePage(store, this@AnimatedContent, { target -> stack.clear(); stack.add(target) }, open)
+                        Page.Home -> HomePage(store, this@AnimatedContent, { target -> stack.clear(); stack.add(target) }, open, fullscreen)
                         Page.Browse -> BrowsePage(store, this@AnimatedContent, open)
                         Page.Library -> LibraryPage(store, this@AnimatedContent, stack, open)
                         Page.Updates -> UpdatesPage(store, open)
@@ -407,7 +408,8 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
                         is Page.Details -> DetailsPage(store, shown.entry, this@AnimatedContent, back) { chapters, index ->
                             stack.add(Page.Reader(shown.entry, chapters, index))
                         }
-                        is Page.Reader -> ReaderPage(store, shown, back) { stack[stack.lastIndex] = shown.copy(index = it) }
+                        is Page.Reader -> MaterialTheme(colorScheme = Accent.scheme(reading = true), typography = typography) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ReaderPage(store, shown, back) { stack[stack.lastIndex] = shown.copy(index = it) } } }
+                    }
                     }
                     }
                     }
@@ -548,7 +550,7 @@ private fun <T> Load(vararg keys: Any?, block: suspend () -> T, failed: @Composa
 internal fun Heading(text: String) = Section(headingIcon(text), text)
 
 @Composable
-private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVisibilityScope, go: (Page) -> Unit, open: (Entry) -> Unit) {
+private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVisibilityScope, go: (Page) -> Unit, open: (Entry) -> Unit, fullscreen: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     val syncScope = rememberCoroutineScope()
     var syncing by remember { mutableStateOf(false) }
@@ -570,8 +572,23 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
     val catalogue by produceState<DiscoverData?>(null) { value = runCatching { DiscoverRepository.load(refresh = false) }.getOrNull() }
     val last = reading.firstOrNull()
     val similar = last?.let { l -> recommended.orEmpty().filter { it.genres.intersect(l.genres).size >= 2 }.take(16) }.orEmpty()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(30.dp)) {
-        item {
+    val paper = Accent.paper
+    fun telegram(pull: Boolean, push: Boolean) {
+        if (syncing) return
+        syncScope.launch {
+            syncing = true
+            message = if (pull && !push) "Pulling from Telegram…" else if (push && !pull) "Pushing to Telegram…" else "Syncing with Telegram…"
+            message = try { AutoSync.now(store, pull, push) } finally { syncing = false }
+        }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val screen = maxHeight
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(if (paper) 16.dp else 28.dp), verticalArrangement = Arrangement.spacedBy(30.dp)) {
+        if (paper) item {
+            val act = BentoActions(go, open, fullscreen, { message = syncWithPhone(store, false) ?: message }, { telegram(pull = true, push = false) }, { telegram(pull = false, push = true) })
+            Bento(featured, library, message, act, Modifier.height((screen - 32.dp).coerceAtLeast(560.dp)))
+        }
+        if (!paper) item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text("Welcome back", style = MaterialTheme.typography.headlineLarge)
@@ -584,11 +601,6 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 if (reading.isNotEmpty()) OutlinedButton(onClick = { HomeClear.now() }) { Label("Clear continue reading", Icons.Rounded.ClearAll) }
                 OutlinedButton(onClick = { message = syncWithPhone(store, false) ?: message }) { Label("Sync with phone") }
                 run {
-                    fun telegram(pull: Boolean, push: Boolean) = syncScope.launch {
-                        syncing = true
-                        message = if (pull && !push) "Pulling from Telegram…" else if (push && !pull) "Pushing to Telegram…" else "Syncing with Telegram…"
-                        message = try { AutoSync.now(store, pull, push) } finally { syncing = false }
-                    }
                     OutlinedButton(enabled = !syncing, onClick = { telegram(pull = true, push = false) }) { Label("Pull", Icons.Rounded.CloudDownload) }
                     OutlinedButton(enabled = !syncing, onClick = { telegram(pull = false, push = true) }) { Label("Push", Icons.Rounded.CloudUpload) }
                     Tip("Pull, then push") { IconButton(enabled = !syncing, onClick = { telegram(pull = true, push = true) }) { Icon(Icons.Rounded.Sync, "Sync both ways") } }
@@ -608,7 +620,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 }
             }
         }
-        if (featured.isNotEmpty()) item { Launcher(launcherItems, open, Modifier.height(if (LocalPortrait.current) 1000.dp else 620.dp)) }
+        if (featured.isNotEmpty() && !paper) item { Launcher(launcherItems, open, Modifier.height(if (LocalPortrait.current) 1000.dp else 620.dp)) }
         if (reading.isNotEmpty()) {
             item {
                 Shelf(Icons.Rounded.PlayArrow, "Continue reading") {
@@ -652,6 +664,7 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 }
             }
         }
+    }
     }
 }
 

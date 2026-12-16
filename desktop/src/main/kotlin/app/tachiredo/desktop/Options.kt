@@ -71,7 +71,7 @@ private fun OptionChoice(title: String, key: String, default: String, choices: L
 internal fun LookCard() {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         OptionChoice("Interface size", "scale", "100", listOf("85" to "85%", "100" to "100%", "115" to "115%", "130" to "130%", "150" to "150%"))
-        OptionChoice("Theme", "theme", "Night", Accent.backgrounds.keys.map { it to it })
+        OptionChoice("Theme", "look", "Paper", (listOf("Paper") + Accent.backgrounds.keys).map { it to it })
         OptionToggle("Pure black background", "Saves power on OLED screens.", "amoled")
     }
 }

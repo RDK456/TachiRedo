@@ -110,7 +110,8 @@ internal fun TopBar(page: Page, go: (Page) -> Unit, fullscreen: () -> Unit) {
         }
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = if (LocalCompact.current) 14.dp else 28.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth()
+            .then(if (Accent.paper) Modifier.padding(16.dp, 12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).padding(horizontal = 14.dp, vertical = 6.dp) else Modifier.padding(horizontal = if (LocalCompact.current) 14.dp else 28.dp, vertical = 14.dp)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (LocalCompact.current) 8.dp else 18.dp),
     ) {
@@ -143,18 +144,22 @@ internal fun TopBar(page: Page, go: (Page) -> Unit, fullscreen: () -> Unit) {
 @Composable
 private fun Tab(selected: Boolean, icon: ImageVector, name: String, compact: Boolean, onClick: () -> Unit) {
     val fill by animateFloatAsState(if (selected) 1f else 0f, tween(260), label = "tab")
+    val scheme = MaterialTheme.colorScheme
+    // On paper the open tab is the red pill
+    val box = if (Accent.paper) scheme.primary else scheme.primaryContainer
+    val on = if (Accent.paper) scheme.onPrimary else scheme.onPrimaryContainer
     Row(
         Modifier.clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = fill))
+            .background(box.copy(alpha = fill))
             .clickable(onClick = onClick).padding(horizontal = if (compact) 10.dp else 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(icon, name, Modifier.size(18.dp), tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(icon, name, Modifier.size(18.dp), tint = if (selected) on else scheme.onSurfaceVariant)
         if (!compact || selected) Text(
             name, style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) on else scheme.onSurfaceVariant,
         )
     }
 }

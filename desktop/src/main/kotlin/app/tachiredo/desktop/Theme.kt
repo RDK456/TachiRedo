@@ -55,9 +55,28 @@ internal object Accent {
 
     fun pick(value: String) { name = value; runCatching { file.parentFile.mkdirs(); file.writeText(value) } }
 
-    fun scheme(): androidx.compose.material3.ColorScheme {
+    /** White cards on a soft grey with one red: the default look. The dark ones are under Settings, Appearance. */
+    val paper: Boolean get() = !Options.amoled && Options["look", "Paper"] == "Paper"
+
+    private val light = androidx.compose.material3.lightColorScheme(
+        primary = Color(0xFFC91F25), onPrimary = Color.White,
+        primaryContainer = Color(0xFFFCE3E3), onPrimaryContainer = Color(0xFF7D0D11),
+        secondary = Color(0xFF4A464E), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFEDEBED), onSecondaryContainer = Color(0xFF17151A),
+        tertiary = Color(0xFF17151A), onTertiary = Color.White,
+        background = Color(0xFFEBE9EA), onBackground = Color(0xFF17151A),
+        surface = Color.White, onSurface = Color(0xFF17151A),
+        surfaceVariant = Color(0xFFF1EFF1), onSurfaceVariant = Color(0xFF5F5B63),
+        surfaceContainerLowest = Color(0xFFE2E0E1), surfaceContainerLow = Color(0xFFF7F6F7),
+        surfaceContainer = Color(0xFFF1EFF1), surfaceContainerHigh = Color(0xFFFAF9FA),
+        surfaceContainerHighest = Color.White,
+        outline = Color(0xFF8B868F), outlineVariant = Color(0xFFDDDADF),
+    )
+
+    fun scheme(reading: Boolean = false): androidx.compose.material3.ColorScheme {
+        if (paper && !reading) return light
         val c = choices.getValue(name)
-        val base = backgrounds[Options["theme", "Night"]] ?: colors.background
+        val base = backgrounds[Options["look", "Paper"]] ?: colors.background
         fun step(f: Float) = androidx.compose.ui.graphics.lerp(base, Color.White, f)
         return colors.copy(
             background = if (Options.amoled) Color.Black else base,
