@@ -109,8 +109,11 @@ class DownloadJob(private val context: Context, workerParams: WorkerParameters) 
         private const val TAG = "Downloader"
 
         fun start(context: Context) {
+            // Android holds the job until the phone is plugged in, and stops it when it is unplugged
+            val charging = Injekt.get<DownloadPreferences>().downloadOnlyCharging.get()
             val request = OneTimeWorkRequestBuilder<DownloadJob>()
                 .addTag(TAG)
+                .setConstraints(androidx.work.Constraints.Builder().setRequiresCharging(charging).build())
                 .build()
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(TAG, ExistingWorkPolicy.REPLACE, request)

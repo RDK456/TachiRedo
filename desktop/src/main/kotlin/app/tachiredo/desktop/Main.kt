@@ -222,6 +222,7 @@ fun main(args: Array<String>) {
     }
     application {
         val store = remember { Store() }
+        LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { TimeMachine.save() } } }
         LaunchedEffect(Unit) { AutoSync.run(store) }
         // Titles from phone-only sources move onto the server's once it has the same extension
         LaunchedEffect(Suwayomi.sources.size) {
@@ -1103,12 +1104,37 @@ private fun SharedTransitionScope.DetailsPage(
     }
 }
 
+private suspend fun pagesOf(chapter: MangaChapter) =
+    if (Suwayomi.isServerSource(chapter.source.name)) Suwayomi.pages(chapter) else Sources.parser(Sources.named(chapter.source.name)!!).getPages(chapter)
+
+/** The next chapter's page list, asked for while the end of this one is read. */
+private object Prefetch {
+    private var url: String? = null
+    private var pages: List<org.koitharu.kotatsu.parsers.model.MangaPage>? = null
+
+    suspend fun load(chapterUrl: String, fetch: suspend () -> List<org.koitharu.kotatsu.parsers.model.MangaPage>) {
+        if (url == chapterUrl) return
+        url = chapterUrl
+        pages = null
+        val found = withContext(Dispatchers.IO) { runCatching { fetch() }.getOrNull() }
+        if (url == chapterUrl) pages = found
+    }
+
+    fun take(chapterUrl: String) = pages?.takeIf { url == chapterUrl && it.isNotEmpty() }.also {
+        if (url == chapterUrl) { url = null; pages = null }
+    }
+}
+
 private fun MangaChapter.name() = title?.takeIf { it.isNotBlank() } ?: "Chapter " + numberString().orEmpty()
 
 /** Pages one under the other, which suits webtoons and reads fine for the rest. */
 @Composable
 private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: (Int) -> Unit) {
     val chapter = page.chapters[page.index]
+    androidx.compose.runtime.DisposableEffect(page.entry.key) {
+        Reading.series = page.entry.key
+        onDispose { Reading.series = null }
+    }
     // "Skip read chapters": the next one is the next unread chapter
     fun nextIndex(): Int {
         val read = store.get(page.entry).read
@@ -1139,7 +1165,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
         if (isText(page.entry.source)) NovelChapter(store, page, chapter, incognito, if (hasNext) ({ goTo(nextIndex()) }) else null)
         else Load(chapter.url, block = {
             val saved = Downloads.files(page.entry, chapter)
-            saved to if (saved != null) emptyList() else if (Suwayomi.isServerSource(chapter.source.name)) Suwayomi.pages(chapter) else Sources.parser(Sources.named(chapter.source.name)!!).getPages(chapter)
+            saved to if (saved != null) emptyList() else Prefetch.take(chapter.url) ?: pagesOf(chapter)
         }) { (saved, pages) ->
             val count = saved?.size ?: pages.size
             LaunchedEffect(chapter.url) {
@@ -1185,6 +1211,12 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 }
             }
             val scope = rememberCoroutineScope()
+            val pace = remember { Pace() }
+            LaunchedEffect(chapter.url, at) {
+                if (count - at > pace.ahead(System.currentTimeMillis())) return@LaunchedEffect
+                val next = page.chapters.getOrNull(nextIndex()) ?: return@LaunchedEffect
+                if (next.url != chapter.url && !Downloads.has(page.entry, next)) Prefetch.load(next.url) { pagesOf(next) }
+            }
             val source = Sources.named(chapter.source.name)
             @Composable
             fun pictureUrl(n: Int): String? {

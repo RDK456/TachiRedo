@@ -7,6 +7,8 @@ class DownloadPreferences(
     preferenceStore: PreferenceStore,
 ) {
 
+    val downloadOnlyCharging: Preference<Boolean> = preferenceStore.getBoolean("tachiredo_download_only_charging", false)
+
     val downloadOnlyOverWifi: Preference<Boolean> = preferenceStore.getBoolean(
         "pref_download_only_over_wifi_key",
         true,

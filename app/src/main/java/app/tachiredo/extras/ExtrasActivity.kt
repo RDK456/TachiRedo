@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -45,7 +46,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import coil3.compose.AsyncImage
+import com.hippo.unifile.UniFile
 import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
+import eu.kanade.tachiyomi.data.backup.create.BackupCreator
+import eu.kanade.tachiyomi.data.backup.create.BackupOptions
+import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
+import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.toast
@@ -58,6 +65,7 @@ import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.storage.service.StorageManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.Calendar
@@ -71,6 +79,8 @@ class ExtrasActivity : BaseActivity() {
         ANIME("Where did the anime end?"),
         YEAR("My year in manga"),
         VAULT("Private vault"),
+        SHRINK("Make downloads smaller"),
+        TIME_MACHINE("Time machine"),
     }
 
     private val queue: Preference<String>
@@ -95,6 +105,8 @@ class ExtrasActivity : BaseActivity() {
                             Tool.ANIME -> Anime()
                             Tool.YEAR -> Year()
                             Tool.VAULT -> VaultPage()
+                            Tool.SHRINK -> ShrinkPage()
+                            Tool.TIME_MACHINE -> TimeMachine()
                         }
                     }
                 }
@@ -306,6 +318,83 @@ class ExtrasActivity : BaseActivity() {
                     leadingContent = { Checkbox(id in hidden, null) },
                 )
             }
+        }
+    }
+
+    @Composable
+    private fun ShrinkPage() {
+        val scope = rememberCoroutineScope()
+        var status by remember { mutableStateOf<String?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Saves downloaded pages again as WebP, only where that makes them clearly smaller. Chapters saved as CBZ are skipped. Keep this screen open; do it while nothing is downloading.")
+            Button(enabled = !busy, onClick = {
+                val root = Injekt.get<StorageManager>().getDownloadsDirectory()
+                if (root == null) {
+                    status = "There is no downloads folder"
+                    return@Button
+                }
+                busy = true
+                scope.launch {
+                    val result = withIOContext { Shrink.folder(root) { status = "Looking at page $it" } }
+                    status = "${result.pages} pages made smaller, ${result.savedBytes / 1_048_576} MB freed"
+                    busy = false
+                }
+            }) { Text("Start") }
+            status?.let { Text(it) }
+        }
+    }
+
+    @Composable
+    private fun TimeMachine() {
+        var version by remember { mutableStateOf(0) }
+        val files by produceState(emptyList<UniFile>(), version) {
+            value = withIOContext {
+                Injekt.get<StorageManager>().getAutomaticBackupsDirectory()?.listFiles().orEmpty()
+                    .filter { it.name?.endsWith(".tachibk") == true }
+                    .sortedByDescending { it.lastModified() }
+            }
+        }
+        var picked by remember { mutableStateOf<UniFile?>(null) }
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Your library as it was on a saved day. Bringing a day back adds what is missing and restores read marks; it removes nothing.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    val dir = Injekt.get<StorageManager>().getAutomaticBackupsDirectory()
+                    val file = dir?.createFile(BackupCreator.getFilename())
+                    if (file == null) {
+                        toast("Choose a storage folder in Settings, Data and storage first")
+                    } else {
+                        BackupCreateJob.startNow(this@ExtrasActivity, file.uri, BackupOptions())
+                        toast("Saving. It appears here in a moment.")
+                    }
+                }) { Text("Save today") }
+                TextButton({ version++ }) { Text("Refresh") }
+            }
+            if (files.isEmpty()) Text("No saved days yet. The app also saves them by itself if automatic backups are on.")
+        }
+        LazyColumn {
+            items(files) { file ->
+                ListItem(
+                    { Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(file.lastModified()))) },
+                    Modifier.clickable { picked = file },
+                    supportingContent = { Text("${file.length() / 1024} KB") },
+                )
+            }
+        }
+        picked?.let { file ->
+            AlertDialog(
+                onDismissRequest = { picked = null },
+                title = { Text("Bring this day back?") },
+                text = { Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(file.lastModified()))) },
+                confirmButton = {
+                    TextButton({
+                        BackupRestoreJob.start(this@ExtrasActivity, file.uri, RestoreOptions(appSettings = false, sourceSettings = false))
+                        picked = null
+                    }) { Text("Bring back") }
+                },
+                dismissButton = { TextButton({ picked = null }) { Text("Cancel") } },
+            )
         }
     }
 

@@ -69,6 +69,7 @@ internal fun pinMatches(pin: String, stored: String): Boolean =
 private enum class Tool(val label: String) {
     TIME("I have a few minutes"), BINGE("Binge queue"), CHARACTERS("Who is in this?"),
     ANIME("Where did the anime end?"), YEAR("My year in manga"), VAULT("Private vault"),
+    SHRINK("Make downloads smaller"), DAYS("Time machine"),
 }
 
 @Composable
@@ -108,8 +109,62 @@ internal fun ExtrasPage(store: Store, open: (Entry) -> Unit) {
                     Titles(mine.sortedByDescending { it.read.size }.take(10), "Nothing read this year yet.", open) { "${it.read.size} chapters" }
                 }
                 Tool.VAULT -> VaultTool(store)
+                Tool.SHRINK -> ShrinkTool()
+                Tool.DAYS -> DaysTool(store)
             }
         }
+    }
+}
+
+@Composable
+private fun ShrinkTool() {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Text("Saves downloaded pages again as WebP, only where that makes them clearly smaller.")
+    Button(enabled = !busy && Downloads.busy.isEmpty(), onClick = {
+        busy = true
+        status = "Working"
+        scope.launch {
+            val (pages, saved) = withContext(Dispatchers.IO) { Shrink.folder(java.io.File(Store.dataDir(), "downloads")) }
+            status = "$pages pages made smaller, ${saved / 1_048_576} MB freed"
+            busy = false
+        }
+    }) { Text("Start") }
+    if (status.isNotEmpty()) Text(status)
+}
+
+@Composable
+private fun DaysTool(store: Store) {
+    var picked by remember { mutableStateOf<java.io.File?>(null) }
+    var status by remember { mutableStateOf("") }
+    val days = remember(status) { TimeMachine.days() }
+    Text("Your library on each of the last days you opened the app.")
+    if (status.isNotEmpty()) Text(status)
+    if (days.isEmpty()) Text("No saved days yet. One is kept every day from now on.")
+    LazyColumn {
+        items(days, key = { it.name }) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { picked = it }.padding(12.dp)) { Text(it.nameWithoutExtension) }
+        }
+    }
+    picked?.let { day ->
+        AlertDialog(
+            onDismissRequest = { picked = null },
+            title = { Text("Go back to ${day.nameWithoutExtension}?") },
+            text = { Text("Titles, read marks and history on this PC become what they were that day. How they are now is kept beside the days as before-restore.json.") },
+            confirmButton = {
+                TextButton({
+                    status = runCatching {
+                        val then = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Entry.serializer()), day.readText())
+                        java.io.File(Store.dataDir(), "before-restore.json").writeText(kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Entry.serializer()), store.entries))
+                        store.replace(then)
+                        "Back to ${day.nameWithoutExtension}"
+                    }.getOrElse { "That day could not be read: ${it.message}" }
+                    picked = null
+                }) { Text("Go back") }
+            },
+            dismissButton = { TextButton({ picked = null }) { Text("Cancel") } },
+        )
     }
 }
 

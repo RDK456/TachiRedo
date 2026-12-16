@@ -42,9 +42,20 @@ object Reading {
     /** Reading without leaving a trace in history or read marks. */
     var incognito by mutableStateOf(false)
 
+    /** The open title. A mode picked while reading it stays with it. */
+    var series by mutableStateOf<String?>(null)
+    private var picked by mutableStateOf(0)
+
     var mode: ReadingMode
-        get() = modeState
-        set(value) { modeState = value; save() }
+        get() {
+            picked
+            val own = series?.let { key -> Options["mode:$key", ""] }
+            return ReadingMode.entries.firstOrNull { it.name == own } ?: modeState
+        }
+        set(value) {
+            val key = series
+            if (key != null) { Options.set("mode:$key", value.name); picked++ } else { modeState = value; save() }
+        }
     var width: Int
         get() = widthState
         set(value) { widthState = value; save() }
