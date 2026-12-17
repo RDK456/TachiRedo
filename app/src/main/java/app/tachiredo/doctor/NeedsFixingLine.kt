@@ -21,21 +21,26 @@ import androidx.compose.ui.unit.dp
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.source.local.LocalSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 /** One quiet line under the Library's toolbar, shown only while some titles come from a source this phone does not have. */
 @Composable
-fun NeedsFixingLine(sourceIds: List<Long>, onClick: () -> Unit) {
+fun NeedsFixingLine(titles: List<Pair<Long, Long>>, onClick: (List<Long>) -> Unit) {
     val sources = remember { Injekt.get<SourceManager>() }
     // Until the extensions have loaded every source looks missing
     val ready by sources.isInitialized.collectAsState()
     val installed by sources.sources.collectAsState(emptyList())
-    val count = remember(sourceIds, ready, installed) { if (ready) sourceIds.count { sources.get(it) == null } else 0 }
+    // Only these titles need a scan, not the whole library
+    val broken = remember(titles, ready, installed) {
+        if (ready) titles.filter { it.second != LocalSource.ID && it.second != exh.source.MERGED_SOURCE_ID && sources.get(it.second) == null }.map { it.first } else emptyList()
+    }
+    val count = broken.size
     if (count == 0) return
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth().clickable { onClick(broken) }.heightIn(min = 40.dp).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

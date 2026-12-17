@@ -1,5 +1,5 @@
 # Builds TachiRedo-Setup.exe. Run after `gradlew -p desktop createDistributable`. Needs nothing beyond Windows itself.
-param([string]$Version = "0.0.7", [string]$Out = "$PSScriptRoot\..\build\TachiRedo-Setup.exe")
+param([string]$Version = "0.0.8", [string]$Out = "$PSScriptRoot\..\build\TachiRedo-Setup.exe")
 $ErrorActionPreference = 'Stop'
 $work = Join-Path ([IO.Path]::GetTempPath()) "tachiredo-setup"
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue

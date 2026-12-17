@@ -83,10 +83,11 @@ object Duplicates {
         }.sortedBy { it.keep.title.lowercase() }
     }
 
-    suspend fun load(): List<DuplicateGroup> {
+    suspend fun load(onCount: (Int) -> Unit = {}): List<DuplicateGroup> {
         val sources = Injekt.get<SourceManager>()
         val tracks = Injekt.get<GetTracks>()
         val library = Injekt.get<GetLibraryManga>().await().filter { it.manga.favorite }
+        onCount(library.size)
         return groups(
             library.map { entry ->
                 val manga = entry.manga
@@ -130,7 +131,10 @@ class DuplicatesScreen : Screen() {
         var excluded by remember { mutableStateOf(emptySet<Long>()) }
         var message by remember { mutableStateOf<String?>(null) }
         var version by remember { mutableStateOf(0) }
-        val groups by produceState<List<DuplicateGroup>?>(null, version) { value = withIOContext { Duplicates.load() } }
+        var total by remember { mutableStateOf(0) }
+        val groups by produceState<List<DuplicateGroup>?>(null, version) {
+            value = withIOContext { Duplicates.load { total = it } }
+        }
 
         Scaffold(
             topBar = { scrollBehavior ->
@@ -151,7 +155,7 @@ class DuplicatesScreen : Screen() {
                                 "it gains the categories of the others. Downloads are not deleted.",
                         )
                         if (found.isEmpty()) {
-                            Text(message ?: "No duplicates in your library.", Modifier.padding(top = 8.dp))
+                            Text(message ?: "No duplicates among $total titles.", Modifier.padding(top = 8.dp))
                         } else {
                             val chosen = found.flatMap { g -> g.drop.map { it.id } }.filter { it !in excluded }
                             Button(

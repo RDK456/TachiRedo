@@ -98,7 +98,7 @@ private fun linesOn(png: ByteArray): List<TextLine> {
             [IO.File]::WriteAllText((Join-Path ${'$'}dir 'lines.txt'), (${'$'}rows -join "`n"))
         """.trimIndent()
         val ps = File(dir, "lines.ps1").apply { writeText(script) }
-        val process = ProcessBuilder("powershell", "-WindowStyle", "Hidden", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps.path, dir.path)
+        val process = ProcessBuilder(quiet("powershell", "-WindowStyle", "Hidden", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps.path, dir.path))
             .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         if (!process.waitFor(2, java.util.concurrent.TimeUnit.MINUTES)) process.destroyForcibly()
         return parseLines(File(dir, "lines.txt").takeIf { it.exists() }?.readText() ?: error("Windows could not read this page"))

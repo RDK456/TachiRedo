@@ -3,7 +3,7 @@
 A free, open source reader for manga, comics and web novels, for Android and Windows.
 The phone app needs Android 8.0 or newer.
 
-**[Download](https://github.com/RDK456/TachiRedo/releases)** - latest stable: [v0.0.7](https://github.com/RDK456/TachiRedo/releases/tag/v0.0.7) for Android and Windows. Most phones need the `arm64-v8a` APK.
+**[Download](https://github.com/RDK456/TachiRedo/releases)** - latest stable: [v0.0.8](https://github.com/RDK456/TachiRedo/releases/tag/v0.0.8) for Android and Windows. Most phones need the `arm64-v8a` APK.
 
 ## Screenshots
 

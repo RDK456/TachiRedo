@@ -99,7 +99,7 @@ internal fun DuplicatesPage(store: Store) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Heading("Duplicate titles")
                 Text("The same series twice, found by its own name, its other names and the names on tracking sites, in every category. The copy with a working source and the most chapters is kept; its categories gain those of the others.", style = MaterialTheme.typography.bodySmall)
-                if (groups.isEmpty()) Text("No duplicates in your library.")
+                if (groups.isEmpty()) Text("No duplicates among ${store.entries.count { it.saved }} titles.")
                 else Button(enabled = dropKeys.isNotEmpty() && message == null, onClick = {
                     val n = Duplicates.apply(store, groups, dropKeys.toSet())
                     message = "$n duplicate titles removed from the library. Sync with phone sends this there."

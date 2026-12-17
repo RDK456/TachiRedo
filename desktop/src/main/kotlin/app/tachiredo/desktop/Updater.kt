@@ -15,7 +15,7 @@ import java.nio.ByteOrder
 import java.util.zip.CRC32
 import java.util.zip.Inflater
 
-const val VERSION = "0.0.7"
+const val VERSION = "0.0.8"
 
 /** Where bytes of the release zip come from: the web, asking only for the parts wanted, or a file. */
 interface ZipBytes {
@@ -212,12 +212,12 @@ object Updater {
                     robocopy "${files.absolutePath}" "$rootPath" /E /R:30 /W:1 /NFL /NDL /NJH /NJS >nul
                     for /f "usebackq delims=" %%f in ("${File(stage, "removed.txt").absolutePath}") do del /f /q "$rootPath\%%f"
                     start "" "$rootPath\TachiRedo.exe"
-                    rmdir /s /q "${stage.absolutePath}"
+                    (goto) 2>nul & rmdir /s /q "${stage.absolutePath}"
                     """.trimIndent().replace("\n", "\r\n"),
                 )
             }
             status = "Restarting"
-            ProcessBuilder("cmd", "/c", "start", "", "/min", File(stage, "update.cmd").absolutePath).start()
+            ProcessBuilder(quiet("cmd", "/c", File(stage, "update.cmd").absolutePath)).start()
             exit()
         } catch (e: Exception) {
             status = "Update failed: ${e.message}"

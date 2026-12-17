@@ -196,8 +196,8 @@ data object LibraryTab : Tab {
                         scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
                     )
                     if (state.selection.isEmpty()) {
-                        app.tachiredo.doctor.NeedsFixingLine(state.libraryData.favorites.map { it.libraryManga.manga.source }) {
-                            navigator.push(app.tachiredo.doctor.LibraryDoctorScreen())
+                        app.tachiredo.doctor.NeedsFixingLine(state.libraryData.favorites.map { it.libraryManga.manga.id to it.libraryManga.manga.source }) {
+                            navigator.push(app.tachiredo.doctor.LibraryDoctorScreen(it))
                         }
                     }
                 }
