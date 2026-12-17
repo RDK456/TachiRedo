@@ -43,10 +43,11 @@ object WebDav {
     }
     private val folder get() = if (cloudflare) "komikku" else Options["webdav_folder", "komikku"].trim().trim('/')
 
-    val ready get() = address.startsWith("http")
+    // Not before the login is typed: syncing with an empty one would make it the owner of a new server
+    val ready get() = address.startsWith("http") && Options[key("user"), ""].isNotBlank() && Options[key("password"), ""].isNotEmpty()
 
     private fun request(): Request.Builder {
-        check(ready) { "Enter the server address first, starting with http:// or https://" }
+        check(ready) { "Enter the server address (starting with http:// or https://), username and password first" }
         val url = address + (if (folder.isEmpty()) "" else "/$folder") + "/backup.proto"
         return Request.Builder().url(url).header("Authorization", Credentials.basic(Options[key("user"), ""].trim(), Options[key("password"), ""], Charsets.UTF_8))
     }

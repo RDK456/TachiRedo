@@ -29,4 +29,14 @@ assert.equal((await call('PUT', { 'If-Match': first.replaceAll('"', '') }, new U
 assert.equal((await call('PUT', { 'If-Match': first }, new Uint8Array([9]))).status, 412)
 assert.deepEqual(new Uint8Array(await (await call('GET')).arrayBuffer()), new Uint8Array([1, 2, 3]))
 assert.equal(map.has('part:1'), false, 'old parts are removed')
+// no login typed in yet: refused, and nobody becomes the owner by it
+map.clear()
+for (const login of [':', 'me:', ':pw']) assert.equal((await call('PUT', {}, new Uint8Array([1]), login)).status, 401)
+assert.equal(map.has('owner'), false)
+// a server an older version let an empty login claim is free again, and its file is not shown
+assert.equal((await call('PUT', {}, new Uint8Array([7]))).status, 201)
+map.set('owner', [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('Basic Og==')))].map((b) => b.toString(16).padStart(2, '0')).join(''))
+assert.equal((await call('GET', {}, undefined, 'new:one')).status, 404)
+assert.equal((await call('PUT', {}, new Uint8Array([8]), 'new:one')).status, 201)
+assert.equal((await call('GET')).status, 401)
 console.log('ok')

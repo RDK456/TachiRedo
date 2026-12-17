@@ -172,6 +172,25 @@ internal fun BackupCard(store: Store) {
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
         Text("Titles from sources only the phone has are kept; Scan and fix on the Library page finds them on this PC's sources.", style = MaterialTheme.typography.bodySmall)
+        var clearing by remember { mutableStateOf(false) }
+        OutlinedButton(onClick = { clearing = true }) { Label("Remove all titles from this PC", Icons.Rounded.Delete) }
+        if (clearing) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { clearing = false },
+            title = { Text("Remove all ${store.entries.size} titles from this PC?") },
+            text = { Text("Your phone and the sync server are not changed. The next sync brings back what they have, duplicates included.\n\nA copy is saved first, and Restore backup can bring it back.") },
+            confirmButton = {
+                Button(onClick = {
+                    clearing = false
+                    message = runCatching {
+                        val copy = File(Store.dataDir(), "library-before-clear-${System.currentTimeMillis()}.json")
+                        copy.writeText(Json.encodeToString(ListSerializer(Entry.serializer()), store.entries))
+                        store.replace(emptyList())
+                        "Removed. Copy saved as ${copy.path}"
+                    }.getOrElse { "Nothing was removed: ${it.message}" }
+                }) { Text("Remove") }
+            },
+            dismissButton = { OutlinedButton(onClick = { clearing = false }) { Text("Cancel") } },
+        )
     }
 }
 

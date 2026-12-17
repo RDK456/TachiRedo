@@ -29,11 +29,16 @@ class WebDavSyncTest {
             ex.responseBody.use { it.write(answer) }
         }
         http.start()
-        val keys = listOf("webdav_url", "webdav_folder", "sync_passphrase")
+        val keys = listOf("webdav_url", "webdav_folder", "webdav_user", "webdav_password", "sync_passphrase")
         val before = keys.associateWith { Options[it, if (it == "webdav_folder") "komikku" else ""] }
         try {
             Options.set("webdav_url", "http://127.0.0.1:${http.address.port}/dav/")
             Options.set("webdav_folder", "komikku")
+            Options.set("webdav_user", "")
+            Options.set("webdav_password", "")
+            assertFailsWith<IllegalStateException> { WebDav.pull() }
+            Options.set("webdav_user", "test")
+            Options.set("webdav_password", "test")
             Options.set("sync_passphrase", "")
             assertNull(WebDav.pull())
             // a PC's title can start the file on an empty server

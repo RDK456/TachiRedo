@@ -25,14 +25,23 @@ export class Store {
     if (!given.startsWith('Basic ')) {
       return new Response('Sign in', { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="TachiRedo"' } })
     }
+    // An app whose login is not typed in yet must not become the owner
+    let login = ''
+    try { login = atob(given.slice(6)) } catch {}
+    const colon = login.indexOf(':')
+    if (!login.slice(0, Math.max(colon, 0)).trim() || !login.slice(colon + 1)) return new Response('Enter a username and password', { status: 401 })
     const who = await digest(new TextEncoder().encode(given))
-    const owner = await this.storage.get('owner')
+    let owner = await this.storage.get('owner')
+    // A server claimed with an empty login by an older version counts as new
+    const abandoned = owner === (await digest(new TextEncoder().encode('Basic Og==')))
+    if (abandoned) owner = undefined
     if (owner && owner !== who) return new Response('Wrong username or password', { status: 401 })
 
     if (request.method === 'MKCOL') return new Response(null, { status: 201 })
     if (!new URL(request.url).pathname.endsWith('/backup.proto')) return new Response('Not found', { status: 404 })
 
-    const meta = await this.storage.get('meta')
+    const stored = await this.storage.get('meta')
+    const meta = abandoned ? undefined : stored
     if (request.method === 'GET' || request.method === 'HEAD') {
       if (!meta) return new Response(null, { status: 404 })
       const headers = { ETag: `"${meta.etag}"`, 'Cache-Control': 'no-store, no-transform', 'Content-Type': 'application/octet-stream' }
@@ -51,6 +60,7 @@ export class Store {
       const etag = await digest(body)
       await this.state.storage.transaction(async (tx) => {
         if (!owner) await tx.put('owner', who)
+        for (let i = 0; abandoned && stored && i * CHUNK < stored.size; i++) await tx.delete(`part:${i}`)
         const parts = Math.ceil(body.length / CHUNK)
         for (let i = 0; i < parts; i++) await tx.put(`part:${i}`, body.slice(i * CHUNK, (i + 1) * CHUNK))
         for (let i = parts; meta && i * CHUNK < meta.size; i++) await tx.delete(`part:${i}`)
