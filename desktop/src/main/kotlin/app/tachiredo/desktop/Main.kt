@@ -196,6 +196,7 @@ sealed interface Page {
     data object Discover : Page
     data object Settings : Page
     data object Doctor : Page
+    data object Duplicates : Page
     data object Log : Page
     data object Downloads : Page
     data object Extras : Page
@@ -217,7 +218,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.6", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.7", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -390,7 +391,7 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
                     // list pages are narrower, like Settings, and the reader keeps the whole width
                     val width = when (shown) {
                         is Page.Reader -> Dp.Unspecified
-                        Page.Updates, Page.History, Page.Downloads, Page.Extras, Page.Doctor, Page.Log, Page.Settings -> 980.dp
+                        Page.Updates, Page.History, Page.Downloads, Page.Extras, Page.Doctor, Page.Duplicates, Page.Log, Page.Settings -> 980.dp
                         else -> 1560.dp
                     }
                     PaperFrame(shown, store, open) {
@@ -406,6 +407,7 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
                         Page.Discover -> DiscoverPage(open)
                         Page.Settings -> SettingsPage(store) { stack.add(it) }
                         Page.Doctor -> DoctorPage(store, stack)
+                        Page.Duplicates -> DuplicatesPage(store)
                         Page.Log -> LogPage()
                         Page.Downloads -> DownloadsPage(store)
                         Page.Extras -> ExtrasPage(store) { stack.add(Page.Details(it)) }
@@ -1323,7 +1325,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     Box(Modifier.align(Alignment.TopCenter).zIndex(1f)) { offer() }
                     if (tools.bubbles) Box(Modifier.fillMaxSize().zIndex(2f)) { BubbleZoom(pictureUrl(shown), chapter.source.name) { tools.bubbles = false } }
                     if (tools.inPlace) Box(Modifier.fillMaxSize().zIndex(2f)) { InPlaceTranslation(pictureUrl(shown), page.entry, chapter.source.name) { tools.inPlace = false } }
-                    if (tools.versions) Box(Modifier.fillMaxSize().zIndex(2f)) { OtherVersion(page.entry, chapter, pictureUrl(shown), shown) { tools.versions = false } }
+                    if (tools.versions) Box(Modifier.fillMaxSize().zIndex(2f)) { OtherVersion(store.entries, page.entry, chapter, pictureUrl(shown), shown) { tools.versions = false } }
                     // The page turns like a leaf of a book: it swings in and out around its edge
                     AnimatedContent(
                         shown,
@@ -1816,6 +1818,7 @@ private fun DoctorPage(store: Store, stack: MutableList<Page>) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Heading("Scan and fix")
                     Box(Modifier.weight(1f))
+                    OutlinedButton(onClick = { stack.add(Page.Duplicates) }) { Label("Find duplicates") }
                     OutlinedButton(onClick = { stack.add(Page.Log) }) { Label("Log of fixes and tracking") }
                 }
                 Text("Finds titles whose source no longer works or whose cover is gone, and offers a source with the same title and as many chapters or more. Nothing changes until you approve it.", style = MaterialTheme.typography.bodySmall)

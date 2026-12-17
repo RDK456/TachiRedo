@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -85,14 +86,15 @@ internal fun BubbleZoom(url: String?, source: String, close: () -> Unit) {
         if (now == null) Text("Loading the page…", Modifier.align(Alignment.Center), color = Color.White)
         else Image(
             now.second, "Page",
-            Modifier.fillMaxSize().pointerInput(now) {
+            // The page fills the width and scrolls, so a long strip stays big enough to click a bubble on
+            Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).pointerInput(now) {
                 detectTapGestures { tap ->
                     val image = now.first
-                    val scale = minOf(size.width / image.width.toFloat(), size.height / image.height.toFloat())
-                    bubble = if (bubble != null) null else bubbleAt(image, (tap.x - (size.width - image.width * scale) / 2) / scale, (tap.y - (size.height - image.height * scale) / 2) / scale)?.compose()
+                    val scale = size.width / image.width.toFloat()
+                    bubble = if (bubble != null) null else bubbleAt(image, tap.x / scale, tap.y / scale)?.compose()
                 }
             },
-            contentScale = ContentScale.Fit,
+            contentScale = ContentScale.FillWidth,
         )
         bubble?.let {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)).clickable { bubble = null }) {

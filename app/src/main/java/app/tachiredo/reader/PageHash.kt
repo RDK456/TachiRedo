@@ -15,6 +15,23 @@ object PageHash {
         return hash
     }
 
+    /** The fingerprint of a picture file, or null when it is too plain or cannot be read. */
+    fun ofBytes(bytes: ByteArray): Long? = runCatching {
+        val bitmap = android.graphics.BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 },
+        ) ?: return null
+        val small = android.graphics.Bitmap.createScaledBitmap(bitmap, 9, 8, true)
+        of(
+            IntArray(72) {
+                val c = small.getPixel(it % 9, it / 9)
+                (android.graphics.Color.red(c) * 3 + android.graphics.Color.green(c) * 6 + android.graphics.Color.blue(c)) / 10
+            },
+        )
+    }.getOrNull()
+
     fun distance(a: Long, b: Long) = java.lang.Long.bitCount(a xor b)
 
     fun matches(hash: Long, known: Collection<Long>) = known.any { distance(hash, it) <= 6 }

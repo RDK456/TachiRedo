@@ -427,6 +427,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         // SY <--
 
         val fetchWindow = fetchInterval.getWindow(ZonedDateTime.now())
+        app.tachiredo.doctor.CoverFixer.newRun()
 
         coroutineScope {
             mangaToUpdate.groupBy { it.manga.source }
@@ -530,6 +531,14 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             notifier.showUpdateErrorNotification(
                 failedUpdates.size,
             )
+            // TachiRedo: what failed is scanned for a fix, to review in Scan and fix. Not when everything failed: that is the connection
+            if (failedUpdates.size < mangaToUpdate.size) {
+                app.tachiredo.doctor.LibraryTools.start(
+                    context,
+                    app.tachiredo.doctor.LibraryTools.Action.SCAN,
+                    failedUpdates.mapTo(mutableSetOf()) { it.first.id },
+                )
+            }
         }
     }
 

@@ -27,7 +27,23 @@ object Engine {
     private const val RELEASE = "v2.4.2373"
     const val DOWNLOAD_MB = 350
     private const val LOCAL = "http://127.0.0.1:4567"
-    private const val DEFAULT_REPO = "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
+    private val DEFAULT_REPOS = listOf(
+        "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb",
+        "https://raw.githubusercontent.com/mojuru/cursed-manga-repo/repo/index.pb",
+        "https://raw.githubusercontent.com/suwayomi/tachiyomi-extension/repo/index.pb",
+        "https://raw.githubusercontent.com/yuzono/manga-repo/repo/index.json",
+    )
+
+    /** Adds each default extension repository once. One that could not be reached is tried at the next start; one the user deletes stays deleted. */
+    internal suspend fun addDefaultRepos() {
+        DEFAULT_REPOS.forEach { url ->
+            val done = Options["default_repos", ""].split(' ')
+            if (url !in done) runCatching {
+                Suwayomi.setRepos(Suwayomi.repos() + url)
+                Options.set("default_repos", (done + url).joinToString(" ").trim())
+            }
+        }
+    }
 
     /** Where the server's files are, and where its data (extensions, database, log) is. Properties let a test use other folders. */
     val home: File get() = System.getProperty("tachiredo.engine")?.let(::File) ?: File(Store.dataDir(), "engine")
@@ -133,8 +149,8 @@ object Engine {
             state = State.RUNNING
             // Local use needs no login; the usual extension repository is there from the start
             if (Suwayomi.url == LOCAL || Suwayomi.url.isEmpty()) {
-                runCatching { if (Suwayomi.repos().isEmpty()) Suwayomi.setRepos(listOf(DEFAULT_REPO)) }
                 runCatching { Suwayomi.upgradeRepos() }
+                addDefaultRepos()
             }
             runCatching { Suwayomi.loadSources() }
         } catch (e: CancellationException) {
@@ -152,10 +168,14 @@ object Engine {
             "server.ip = \"127.0.0.1\"\nserver.port = 4567\nserver.webUIEnabled = false\n" +
                 "server.initialOpenInBrowserEnabled = false\nserver.systemTrayEnabled = false\n",
         )
+        // A hidden console of its own: without one, the server's browser helpers each open a black console window
+        val conhost = File(System.getenv("WINDIR") ?: "C:\\Windows", "System32/conhost.exe")
         process = ProcessBuilder(
-            File(home, "jre/bin/javaw.exe").path,
-            "-Dsuwayomi.tachidesk.config.server.rootDir=${data.path}",
-            "-jar", File(home, "bin/Suwayomi-Server.jar").path,
+            listOfNotNull(conhost.path, "--headless").takeIf { conhost.exists() }.orEmpty() + listOf(
+                File(home, "jre/bin/javaw.exe").path,
+                "-Dsuwayomi.tachidesk.config.server.rootDir=${data.path}",
+                "-jar", File(home, "bin/Suwayomi-Server.jar").path,
+            ),
         ).directory(home).redirectErrorStream(true).redirectOutput(File(data, "engine.log")).start()
     }
 

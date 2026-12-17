@@ -451,6 +451,9 @@ class ReaderActivity : BaseActivity() {
                         onBookmarkPage = { bookmarkPage(page) },
                         onTranslate = { app.tachiredo.reader.PageTools.translate(this@ReaderActivity, page) },
                         onPanels = { app.tachiredo.reader.PageTools.panels(this@ReaderActivity, page) },
+                        onCompare = {
+                            app.tachiredo.reader.CompareActivity.open(this@ReaderActivity, page, viewModel.manga?.id, page.chapter.chapter.id)
+                        },
                         onAdPage = { app.tachiredo.reader.AdPages.mark(this@ReaderActivity, page) },
                         onGlossary = { companions?.glossary(viewModel.manga?.id) },
                         onMusic = { companions?.toggleMusic(page) },

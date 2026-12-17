@@ -5,29 +5,69 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Balance
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Healing
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.ImageSearch
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Spellcheck
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Swipe
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.ViewComfy
+import androidx.compose.material.icons.outlined.Watch
+import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -36,7 +76,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,6 +98,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import app.tachiredo.reader.PageHash
 import coil3.compose.AsyncImage
 import com.hippo.unifile.UniFile
 import eu.kanade.presentation.theme.TachiyomiTheme
@@ -84,6 +127,7 @@ import java.util.Calendar
 /** Small tools that belong to no single screen: time to read, binge queue, characters, anime, the year, the vault. */
 class ExtrasActivity : BaseActivity() {
     private enum class Tool(val label: String, val icon: ImageVector) {
+        GUIDE("How to use", Icons.AutoMirrored.Outlined.HelpOutline),
         TIME("I have a few minutes", Icons.Outlined.Timer),
         BINGE("Binge queue", Icons.AutoMirrored.Outlined.PlaylistPlay),
         CHARACTERS("Who is in this?", Icons.Outlined.People),
@@ -92,6 +136,7 @@ class ExtrasActivity : BaseActivity() {
         VAULT("Private vault", Icons.Outlined.Lock),
         SHRINK("Make downloads smaller", Icons.Outlined.Compress),
         TIME_MACHINE("Time machine", Icons.Outlined.History),
+        FIND("Find a page from a screenshot", Icons.Outlined.ImageSearch),
     }
 
     private val queue: Preference<String>
@@ -116,6 +161,7 @@ class ExtrasActivity : BaseActivity() {
                                     leadingContent = { Icon(it.icon, null, tint = MaterialTheme.colorScheme.primary) },
                                 )
                             }
+                            Tool.GUIDE -> Guide()
                             Tool.TIME -> Time()
                             Tool.BINGE -> Binge()
                             Tool.CHARACTERS -> Characters(start)
@@ -124,8 +170,70 @@ class ExtrasActivity : BaseActivity() {
                             Tool.VAULT -> VaultPage()
                             Tool.SHRINK -> ShrinkPage()
                             Tool.TIME_MACHINE -> TimeMachine()
+                            Tool.FIND -> FindPage()
                         }
                     }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Guide() {
+        val colors = MaterialTheme.colorScheme
+        val pager = rememberPagerState { GUIDE.size }
+        val scope = rememberCoroutineScope()
+        ScrollableTabRow(pager.currentPage, edgePadding = 12.dp) {
+            GUIDE.forEachIndexed { i, section ->
+                Tab(
+                    i == pager.currentPage,
+                    { scope.launch { pager.animateScrollToPage(i) } },
+                    text = { Text(section.title) },
+                    icon = { Icon(section.picture, null) },
+                )
+            }
+        }
+        HorizontalPager(pager, Modifier.fillMaxSize()) { at ->
+            val section = GUIDE[at]
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
+                item {
+                    // A small phone with the topic on its screen, then where to start
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp)
+                            .clip(RoundedCornerShape(24.dp)).background(colors.primaryContainer).padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Column(
+                            Modifier.size(72.dp, 116.dp).clip(RoundedCornerShape(16.dp)).background(colors.onPrimaryContainer)
+                                .padding(4.dp).clip(RoundedCornerShape(12.dp)).background(colors.surface).padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(6.dp)).background(colors.surfaceVariant))
+                            Box(
+                                Modifier.size(44.dp).clip(CircleShape).background(colors.primary.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(section.picture, null, Modifier.size(30.dp), tint = colors.primary) }
+                            Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(colors.surfaceVariant))
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(section.title, style = MaterialTheme.typography.titleLarge, color = colors.onPrimaryContainer)
+                            Text(section.gesture, style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
+                        }
+                    }
+                }
+                items(section.entries) { entry ->
+                    ListItem(
+                        { Text(entry.name) },
+                        supportingContent = { Text(entry.how) },
+                        leadingContent = {
+                            Box(
+                                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(colors.surfaceVariant),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(entry.icon, null, tint = colors.primary) }
+                        },
+                    )
                 }
             }
         }
@@ -339,6 +447,50 @@ class ExtrasActivity : BaseActivity() {
     }
 
     @Composable
+    private fun FindPage() {
+        val scope = rememberCoroutineScope()
+        var status by remember { mutableStateOf("") }
+        var busy by remember { mutableStateOf(false) }
+        val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            busy = true
+            status = "Looking…"
+            scope.launch {
+                status = withIOContext {
+                    runCatching {
+                        val wanted = contentResolver.openInputStream(uri)?.use { PageHash.ofBytes(it.readBytes()) }
+                            ?: return@runCatching "That picture is too plain to search for."
+                        val root = Injekt.get<StorageManager>().getDownloadsDirectory()
+                            ?: return@runCatching "There is no downloads folder."
+                        var best: Triple<Int, String, Int>? = null
+                        var looked = 0
+                        fun walk(dir: UniFile, path: String) {
+                            val files = dir.listFiles().orEmpty()
+                            val images = files.filter { it.isFile && it.name?.substringAfterLast('.', "")?.lowercase() in setOf("jpg", "jpeg", "png", "webp") }
+                            images.sortedBy { it.name }.forEachIndexed { n, file ->
+                                val hash = runCatching { file.openInputStream().use { PageHash.ofBytes(it.readBytes()) } }.getOrNull() ?: return@forEachIndexed
+                                looked++
+                                val d = PageHash.distance(wanted, hash)
+                                if (best == null || d < best!!.first) best = Triple(d, path, n + 1)
+                            }
+                            files.filter { it.isDirectory }.forEach { walk(it, path + "/" + it.name) }
+                        }
+                        walk(root, "")
+                        val found = best ?: return@runCatching "There are no saved pages to search."
+                        if (found.first <= 14) "Looks like ${found.second.trim('/').replace("/", " > ")}, page ${found.third}." else "None of the $looked saved pages looks like that."
+                    }.getOrElse { "That did not work: ${it.message}" }
+                }
+                busy = false
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Pick a screenshot of a whole page. It is looked for in your downloaded chapters, on this phone only. Chapters saved as CBZ are skipped.")
+            Button(enabled = !busy, onClick = { pick.launch("image/*") }) { Text("Choose a screenshot") }
+            if (status.isNotEmpty()) Text(status)
+        }
+    }
+
+    @Composable
     private fun ShrinkPage() {
         val scope = rememberCoroutineScope()
         var status by remember { mutableStateOf<String?>(null) }
@@ -423,4 +575,100 @@ class ExtrasActivity : BaseActivity() {
         fun intent(context: Context, title: String? = null): Intent =
             Intent(context, ExtrasActivity::class.java).putExtra("title", title)
     }
+}
+
+private class GuideEntry(val icon: ImageVector, val name: String, val how: String)
+private class GuideSection(val title: String, val gesture: String, val picture: ImageVector, val entries: List<GuideEntry>)
+
+private val GUIDE = Icons.Outlined.run {
+    listOf(
+        GuideSection(
+            "While reading",
+            "Long-press a page to open these",
+            TouchApp,
+            listOf(
+                GuideEntry(Translate, "Translate", "Translate this page"),
+                GuideEntry(ViewComfy, "Panel by panel", "Read panel by panel"),
+                GuideEntry(ZoomIn, "Speech bubbles", "Zoom speech bubbles"),
+                GuideEntry(GridView, "All pages", "All pages of this chapter"),
+                GuideEntry(RecordVoiceOver, "Read aloud", "Read aloud / stop"),
+                GuideEntry(BookmarkBorder, "Bookmark", "Bookmark this page"),
+                GuideEntry(FormatQuote, "Quote card", "Make a quote card"),
+                GuideEntry(People, "Characters", "Who is in this?"),
+                GuideEntry(Devices, "Other device", "Send this page to another device"),
+                GuideEntry(Block, "Ad pages", "This is an ad: skip pages like it"),
+                GuideEntry(Spellcheck, "Glossary", "Glossary for this series: your own words for names"),
+                GuideEntry(MusicNote, "Reading music", "Reading music on / off"),
+                GuideEntry(Watch, "Watch or headset", "Turn pages from a watch or headset on / off. A gamepad works too"),
+            ),
+        ),
+        GuideSection(
+            "Cleaner pages",
+            "No menu hunting",
+            AutoFixHigh,
+            listOf(
+                GuideEntry(AutoFixHigh, "Upscaler", "Reader settings > Custom filter > Sharpen blurry pages (Android 13+)"),
+                GuideEntry(Swipe, "Hide a banner", "Rub side to side over it"),
+            ),
+        ),
+        GuideSection(
+            "Sources",
+            "Find the best copy of a title",
+            Search,
+            listOf(
+                GuideEntry(Balance, "Compare sources", "Long-press a page > Compare with other sources. See the same page side by side"),
+                GuideEntry(ImageSearch, "Find a page", "Extras > Find a page from a screenshot. Pick a screenshot; it finds the downloaded chapter"),
+                GuideEntry(Search, "Best source first", "Search a title: each result shows its chapter count and newest chapter"),
+                GuideEntry(SwapHoriz, "Move source", "Title > menu > Migrate"),
+            ),
+        ),
+        GuideSection(
+            "Library care",
+            "Pull down in Library to update",
+            Refresh,
+            listOf(
+                GuideEntry(Balance, "Moves keep your place", "When a title moves to another source, pages are compared so read marks land on the right chapter"),
+                GuideEntry(Image, "Covers", "Broken covers are fetched again during the update"),
+                GuideEntry(Healing, "Scan and fix", "Failed titles are scanned. You approve each fix"),
+                GuideEntry(Info, "Missing source", "Tap the line under the Library title bar"),
+                GuideEntry(Build, "Fix one title", "Title > menu > Scan and fix this entry"),
+            ),
+        ),
+        GuideSection(
+            "Library tools",
+            "Library > the line under the title bar, or the Library menu > Tools",
+            Build,
+            listOf(
+                GuideEntry(Healing, "Scan library", "Quick scan checks one title per source; Full checks every title. Nothing changes until you approve"),
+                GuideEntry(Build, "Fix what was found", "Tick the moves you want, then fix. Read marks follow the move"),
+                GuideEntry(Sync, "Track everything", "Links every title to your tracking services"),
+                GuideEntry(PlaylistAdd, "Import from tracking", "Adds titles on your tracking lists that the library lacks"),
+                GuideEntry(ContentCopy, "Find duplicates", "Same series twice, under any name or category. Keeps the one with a working source and the most chapters"),
+                GuideEntry(History, "Log", "Everything the tools changed, in one list"),
+            ),
+        ),
+        GuideSection(
+            "Sync",
+            "More > Settings > Data and storage > Sync",
+            Sync,
+            listOf(
+                GuideEntry(CloudSync, "Phone and PC", "Cloudflare, WebDAV or Google Drive. Same details on every device"),
+                GuideEntry(PlayCircle, "Continue", "Open the other device and carry on from the same page"),
+            ),
+        ),
+        GuideSection(
+            "Extras",
+            "Everything on the previous screen",
+            Star,
+            listOf(
+                GuideEntry(Timer, "I have a few minutes", "Titles whose next chapter fits your time"),
+                GuideEntry(PlaylistAdd, "Binge queue", "Tick titles in order, then Continue the binge"),
+                GuideEntry(Movie, "Where did the anime end?", "Type the anime to find where to start reading"),
+                GuideEntry(CalendarMonth, "My year in manga", "What you read this year"),
+                GuideEntry(Lock, "Private vault", "Hide titles behind a lock"),
+                GuideEntry(Compress, "Smaller downloads", "Free up space"),
+                GuideEntry(History, "Time machine", "Go back to an earlier library"),
+            ),
+        ),
+    )
 }

@@ -77,7 +77,7 @@ internal object Ocr {
                 }
             }
             val ps = File(dir, "ocr.ps1").apply { writeText(script) }
-            val process = ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps.path, dir.path)
+            val process = ProcessBuilder("powershell", "-WindowStyle", "Hidden", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps.path, dir.path)
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
             if (!process.waitFor(10, java.util.concurrent.TimeUnit.MINUTES)) process.destroyForcibly()
             return pictures.indices.map { i -> runCatching { File(dir, "%04d.txt".format(i)).readText() }.getOrDefault("") }

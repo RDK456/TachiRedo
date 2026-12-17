@@ -149,6 +149,11 @@
             android:exported="false" />
 
         <activity
+            android:name="app.tachiredo.reader.CompareActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <activity
             android:name="app.tachiredo.reader.PanelActivity"
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />

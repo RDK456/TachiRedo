@@ -54,6 +54,7 @@ fun ReaderPageActionsDialog(
     onGlossary: () -> Unit = {},
     onMusic: () -> Unit = {},
     onRemote: () -> Unit = {},
+    onCompare: () -> Unit = {},
     // KMK <--
 ) {
     var showSetCoverDialog by remember { mutableStateOf(false) }
@@ -156,6 +157,15 @@ fun ReaderPageActionsDialog(
                 },
             ) {
                 Text("Translate this page")
+            }
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onCompare()
+                    onDismissRequest()
+                },
+            ) {
+                Text("Compare with other sources")
             }
             TextButton(
                 modifier = Modifier.fillMaxWidth(),

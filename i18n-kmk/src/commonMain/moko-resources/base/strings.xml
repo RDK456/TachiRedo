@@ -321,6 +321,7 @@
     <string name="tachiredo_tracking_done">Tracking</string>
     <string name="tachiredo_importing">Importing titles</string>
     <string name="tachiredo_import_finished">Import</string>
+    <string name="tachiredo_needs_fixing">Titles with a missing source: %1$d</string>
     <string name="tachiredo_tools_scan">Scan and fix</string>
     <string name="tachiredo_tools_track">Tracking</string>
     <string name="tachiredo_scan_selected">Scan selected</string>
@@ -338,6 +339,8 @@
     <string name="tachiredo_scan_fix_entry">Scan and fix this entry</string>
     <string name="tachiredo_log_empty">Nothing yet. Fixed covers, moves to other sources and tracking are listed here.</string>
     <string name="tachiredo_all_fine">Everything works</string>
+    <string name="tachiredo_duplicates">Find duplicates</string>
+    <string name="tachiredo_duplicates_about">The same series twice, under any of its names. Keeps the copy with a working source and the most chapters.</string>
     <string name="tachiredo_import">Import</string>
     <string name="tachiredo_import_failed">That is not a Discover export</string>
     <string name="tachiredo_milestones">Popularity</string>

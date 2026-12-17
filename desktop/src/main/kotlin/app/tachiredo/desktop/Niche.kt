@@ -98,7 +98,7 @@ private fun linesOn(png: ByteArray): List<TextLine> {
             [IO.File]::WriteAllText((Join-Path ${'$'}dir 'lines.txt'), (${'$'}rows -join "`n"))
         """.trimIndent()
         val ps = File(dir, "lines.ps1").apply { writeText(script) }
-        val process = ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps.path, dir.path)
+        val process = ProcessBuilder("powershell", "-WindowStyle", "Hidden", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps.path, dir.path)
             .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         if (!process.waitFor(2, java.util.concurrent.TimeUnit.MINUTES)) process.destroyForcibly()
         return parseLines(File(dir, "lines.txt").takeIf { it.exists() }?.readText() ?: error("Windows could not read this page"))
@@ -203,13 +203,19 @@ internal object Music {
     }
 }
 
-/** The same chapter as another group released it, next to this one. Opened with V in the reader. */
+/** The same chapter from another group or another source, next to this one. Opened with V in the reader. */
 @Composable
-internal fun OtherVersion(entry: Entry, chapter: org.koitharu.kotatsu.parsers.model.MangaChapter, here: String?, index: Int, close: () -> Unit) {
+internal fun OtherVersion(library: List<Entry>, entry: Entry, chapter: org.koitharu.kotatsu.parsers.model.MangaChapter, here: String?, index: Int, close: () -> Unit) {
     var pick by remember { mutableStateOf(0) }
     val versions by produceState<Result<List<org.koitharu.kotatsu.parsers.model.MangaChapter>>?>(null, chapter.url) {
         value = withContext(Dispatchers.IO) {
-            runCatching { details(entry).chapters.orEmpty().filter { it.number == chapter.number && it.url != chapter.url } }
+            runCatching {
+                val own = runCatching { details(entry).chapters.orEmpty() }.getOrDefault(emptyList())
+                val elsewhere = Doctor.alternatives(entry, Doctor.targetsFor(library)).flatMap { (manga, _) ->
+                    manga.chapters.orEmpty().filter { it.number == chapter.number }.take(2)
+                }
+                (own + elsewhere).filter { it.number == chapter.number && it.url != chapter.url }
+            }
         }
     }
     val other = versions?.getOrNull()?.getOrNull(pick)
@@ -230,8 +236,8 @@ internal fun OtherVersion(entry: Entry, chapter: org.koitharu.kotatsu.parsers.mo
                 when {
                     list == null -> "Looking for other versions of this chapter…"
                     list.isFailure -> "That did not work: ${list.exceptionOrNull()?.message}"
-                    other == null -> "This source has only one version of this chapter"
-                    else -> "${chapter.scanlator ?: "This version"}   vs   ${other.scanlator ?: other.branch ?: "Other version"}"
+                    other == null -> "No other group or source has this chapter"
+                    else -> "${chapter.scanlator ?: "This version"}   vs   " + listOfNotNull(Sources.named(other.source.name)?.title ?: Suwayomi.label(other.source.name).ifEmpty { null }, other.scanlator ?: other.branch).joinToString(" · ").ifEmpty { "Other version" }
                 },
                 Modifier.weight(1f), color = Color.White,
             )

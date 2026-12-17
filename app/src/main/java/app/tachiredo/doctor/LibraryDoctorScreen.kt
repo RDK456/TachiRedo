@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
@@ -254,6 +255,11 @@ class LibraryDoctorScreen(
             }
         }
         if (ids.isEmpty()) {
+            Choice(Icons.Outlined.ContentCopy, KMR.strings.tachiredo_duplicates, KMR.strings.tachiredo_duplicates_about) {
+                OutlinedButton(onClick = { navigator.push(DuplicatesScreen()) }) {
+                    Text(stringResource(KMR.strings.tachiredo_duplicates))
+                }
+            }
             Choice(Icons.Outlined.Download, KMR.strings.tachiredo_import, KMR.strings.tachiredo_import_about) {
                 OutlinedButton(onClick = { navigator.push(TrackerImportScreen()) }) {
                     Text(stringResource(KMR.strings.tachiredo_import))

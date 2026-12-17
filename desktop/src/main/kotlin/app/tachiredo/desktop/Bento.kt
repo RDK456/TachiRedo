@@ -197,7 +197,7 @@ internal fun Bento(items: List<Entry>, library: List<Entry>, message: String?, a
 internal fun PaperFrame(page: Page, store: Store, open: (Entry) -> Unit, content: @Composable () -> Unit) {
     if (!Accent.paper || page is Page.Reader || page == Page.Home) return content()
     val narrow = when (page) {
-        Page.Updates, Page.History, Page.Downloads, Page.Extras, Page.Doctor, Page.Log, Page.Settings -> true
+        Page.Updates, Page.History, Page.Downloads, Page.Extras, Page.Doctor, Page.Duplicates, Page.Log, Page.Settings -> true
         else -> false
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {

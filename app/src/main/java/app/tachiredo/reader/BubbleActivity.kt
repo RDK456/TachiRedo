@@ -11,8 +11,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
@@ -42,18 +45,19 @@ class BubbleActivity : ComponentActivity() {
         setContent {
             var bubble by remember { mutableStateOf<Bitmap?>(null) }
             Box(Modifier.fillMaxSize().background(UiColor.Black).safeDrawingPadding()) {
+                // The page fills the width and scrolls, so a long strip stays big enough to tap a bubble on
                 Image(
                     bitmap.asImageBitmap(),
                     "Page",
-                    Modifier.fillMaxSize().pointerInput(Unit) {
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).pointerInput(Unit) {
                         detectTapGestures { tap ->
                             if (bubble != null) {
                                 bubble = null
                                 return@detectTapGestures
                             }
-                            val scale = minOf(size.width / bitmap.width.toFloat(), size.height / bitmap.height.toFloat())
-                            val x = (tap.x - (size.width - bitmap.width * scale) / 2) / scale
-                            val y = (tap.y - (size.height - bitmap.height * scale) / 2) / scale
+                            val scale = size.width / bitmap.width.toFloat()
+                            val x = tap.x / scale
+                            val y = tap.y / scale
                             val box = Bubbles.find(small.width, small.height, (x / factor).toInt(), (y / factor).toInt(), ::light)
                                 ?: return@detectTapGestures
                             val left = ((box.left - 4) * factor).toInt().coerceIn(0, bitmap.width - 1)
@@ -63,7 +67,7 @@ class BubbleActivity : ComponentActivity() {
                             bubble = Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
                         }
                     },
-                    contentScale = ContentScale.Fit,
+                    contentScale = ContentScale.FillWidth,
                 )
                 bubble?.let {
                     Box(

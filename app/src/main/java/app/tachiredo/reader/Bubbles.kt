@@ -39,7 +39,9 @@ object Bubbles {
         }
         val area = (r - l + 1).toLong() * (b - t + 1)
         // A speck is a letter's inside; most of the page is the paper itself
-        if (tail < 40 || area > width.toLong() * height * 2 / 5) return null
+        // The paper or the gutter between panels runs from one side of the page to the other; a bubble does not
+        val spans = (l == 0 && r == width - 1) || (t == 0 && b == height - 1)
+        if (tail < 40 || spans || area > width.toLong() * height / 4) return null
         return Box(l, t, r + 1, b + 1)
     }
 

@@ -1,5 +1,6 @@
 package app.tachiredo.desktop
 
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.History
@@ -81,6 +82,7 @@ internal fun pinMatches(pin: String, stored: String): Boolean =
     stored.contains(':') && hashPin(pin, stored.substringBefore(':')) == stored
 
 private enum class Tool(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    GUIDE("How to use", androidx.compose.material.icons.Icons.AutoMirrored.Rounded.HelpOutline),
     TIME("I have a few minutes", androidx.compose.material.icons.Icons.Rounded.Timer), BINGE("Binge queue", androidx.compose.material.icons.Icons.AutoMirrored.Rounded.PlaylistPlay), CHARACTERS("Who is in this?", androidx.compose.material.icons.Icons.Rounded.People),
     ANIME("Where did the anime end?", androidx.compose.material.icons.Icons.Rounded.Movie), YEAR("My year in manga", androidx.compose.material.icons.Icons.Rounded.CalendarMonth), VAULT("Private vault", androidx.compose.material.icons.Icons.Rounded.Lock),
     SHRINK("Make downloads smaller", androidx.compose.material.icons.Icons.Rounded.Compress), DAYS("Time machine", androidx.compose.material.icons.Icons.Rounded.History), FIND("Find a page from a screenshot", androidx.compose.material.icons.Icons.Rounded.ImageSearch),
@@ -88,7 +90,7 @@ private enum class Tool(val label: String, val icon: androidx.compose.ui.graphic
 
 @Composable
 internal fun ExtrasPage(store: Store, open: (Entry) -> Unit) {
-    var tool by remember { mutableStateOf(Tool.TIME) }
+    var tool by remember { mutableStateOf(Tool.GUIDE) }
     val library = Vault.visible(store.entries.filter { it.saved }).sortedBy { it.title.lowercase() }
     Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -97,6 +99,7 @@ internal fun ExtrasPage(store: Store, open: (Entry) -> Unit) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (tool) {
+                Tool.GUIDE -> Guide()
                 Tool.TIME -> {
                     Text("Titles you were in the middle of. A chapter is usually five to ten minutes; the last one you read comes first.")
                     Titles(library.filter { it.lastReadAt > 0 }.sortedByDescending { it.lastReadAt }, "Nothing started yet.", open)

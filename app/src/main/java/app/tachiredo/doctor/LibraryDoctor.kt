@@ -1,12 +1,15 @@
 package app.tachiredo.doctor
 
 import android.app.Application
+import app.tachiredo.reader.PageHash
 import app.tachiredo.search.SourceRank
 import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.manga.interactor.UpdateManga
+import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.network.GET
@@ -188,7 +191,53 @@ class LibraryDoctor {
         val now = reach(manga.id)
         // A source that no longer loads the title is left for the next best one, even with fewer chapters
         val (target, sourceName, chapters) = Replacement.best(found, now) ?: (if (orNextBest) Replacement.nextBest(found, now) else null) ?: return null
-        return Proposal(sourceName, chapters) { guarded { migrate(manga, target, replace = true) } != null }
+        return Proposal(sourceName, chapters) {
+            guarded {
+                val readNumbers = getChapters.await(manga.id).filter { it.read }.map { it.chapterNumber }
+                val offset = guarded { numberingOffset(manga, target) } ?: 0
+                migrate(manga, target, replace = true).also { if (offset != 0) shiftReads(target.id, readNumbers, offset) }
+            } != null
+        }
+    }
+
+    /** A page from the middle of a chapter, as a fingerprint of how it looks. */
+    private suspend fun fingerprint(manga: Manga, chapter: tachiyomi.domain.chapter.model.Chapter): Long? = guarded {
+        val source = sources.get(manga.source) as? eu.kanade.tachiyomi.source.online.HttpSource ?: return@guarded null
+        val pages = source.getPageList(chapter.toSChapter())
+        val page = pages.getOrNull(pages.size / 2) ?: return@guarded null
+        if (page.imageUrl.isNullOrEmpty()) page.imageUrl = source.getImageUrl(page)
+        source.getImage(page).use { PageHash.ofBytes(it.body.bytes()) }
+    }
+
+    /**
+     * How far the new source counts from the old one: 1 when its chapter 11 is our chapter 10. Decided by looking at
+     * one chapter that was read and its neighbours there; 0 when the pictures do not say.
+     */
+    private suspend fun numberingOffset(manga: Manga, target: Manga): Int {
+        val mine = getChapters.await(manga.id)
+        val theirs = getChapters.await(target.id)
+        val anchor = mine.filter { it.read && it.chapterNumber >= 1 }.sortedBy { it.chapterNumber }
+            .let { it.getOrNull(it.size / 2) } ?: return 0
+        val ours = fingerprint(manga, anchor) ?: return 0
+        val found = mutableMapOf<Int, Long>()
+        for (offset in listOf(0, 1, -1, 2, -2)) {
+            val candidate = theirs.firstOrNull { it.chapterNumber.toInt() == anchor.chapterNumber.toInt() + offset } ?: continue
+            val hash = fingerprint(target, candidate) ?: continue
+            found[offset] = hash
+            if (PageHash.distance(ours, hash) <= 4) break
+        }
+        val (offset, hash) = found.minByOrNull { (o, h) -> PageHash.distance(ours, h) * 16 + kotlin.math.abs(o) } ?: return 0
+        return if (PageHash.distance(ours, hash) <= 10) offset else 0
+    }
+
+    /** The read marks follow the pictures: what was read as chapter n is chapter n + [offset] on the new source. */
+    private suspend fun shiftReads(mangaId: Long, readNumbers: List<Double>, offset: Int) {
+        val shifted = readNumbers.map { it.toInt() + offset }.toSet()
+        Injekt.get<tachiyomi.domain.chapter.interactor.UpdateChapter>().awaitAll(
+            getChapters.await(mangaId).map {
+                tachiyomi.domain.chapter.model.ChapterUpdate(id = it.id, read = it.chapterNumber.toInt() in shifted)
+            },
+        )
     }
 
     /** For an entry that reads fine but has no picture: the cover the same title has elsewhere. */
@@ -256,6 +305,40 @@ class LibraryDoctor {
                 }
             }
         }.awaitAll().filterNotNull()
+    }
+
+    /**
+     * The same chapter elsewhere, for comparing: other groups' releases on the title's own source, then the same
+     * title on other sources. [onFound] is called as each one turns up.
+     */
+    suspend fun sameChapter(
+        manga: Manga,
+        chapterUrl: String,
+        number: Double,
+        onFound: (String, eu.kanade.tachiyomi.source.online.HttpSource, eu.kanade.tachiyomi.source.model.SChapter) -> Unit,
+    ) = coroutineScope {
+        val names = namesOf(manga)
+        val own = listOfNotNull(sources.get(manga.source) as? CatalogueSource)
+        val at = Semaphore(PARALLEL_SOURCES)
+        (own + searchSources(emptyList())).distinctBy { it.id }.map { source ->
+            async {
+                at.withPermit {
+                    guarded {
+                        val http = source as? eu.kanade.tachiyomi.source.online.HttpSource ?: return@guarded
+                        val found = if (source.id == manga.source) manga.toSManga() else matching(source, names.take(3), names) ?: return@guarded
+                        source.getMangaUpdate(found, emptyList(), fetchDetails = false, fetchChapters = true).chapters
+                            .filter { it.url != chapterUrl }
+                            .filter {
+                                tachiyomi.domain.chapter.service.ChapterRecognition
+                                    .parseChapterNumber(found.title, it.name, it.chapter_number.toDouble()) == number
+                            }
+                            .take(3)
+                            .forEach { onFound(listOfNotNull(source.name, it.scanlator?.ifBlank { null }).joinToString(" · "), http, it) }
+                    }
+                }
+            }
+        }.awaitAll()
+        Unit
     }
 
     private suspend fun reach(mangaId: Long) = Reach.of(getChapters.await(mangaId).map { it.chapterNumber })

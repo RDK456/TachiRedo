@@ -49,9 +49,11 @@ object CoverFixer {
     private val tried by lazy {
         Injekt.get<PreferenceStore>().getString(Preference.appStateKey("tachiredo_cover_tried"), "{}")
     }
-    // shortcut: counted per app process, not per update; a process that lives for days gets no more repairs, restart to reset
-    private const val MAX_REPAIRS_PER_RUN = 10
+    private const val MAX_REPAIRS_PER_RUN = 30
     private val repairs = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Each library update gets its own allowance. */
+    fun newRun() = repairs.set(0)
 
     private fun onLowPower(): Boolean {
         val context = Injekt.get<Application>()

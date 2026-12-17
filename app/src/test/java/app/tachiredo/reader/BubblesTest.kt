@@ -21,5 +21,7 @@ class BubblesTest {
         assertNull(Bubbles.find(200, 200, 5, 5) { _, _ -> true })
         assertNull(Bubbles.find(200, 200, 5, 5) { x, y -> x in 4..6 && y in 4..6 })
         assertNull(Bubbles.find(200, 200, -1, 500, ::light))
+        // A white gutter between panels runs the whole width: it is not a bubble
+        assertNull(Bubbles.find(200, 200, 100, 100) { _, y -> y in 90..110 })
     }
 }

@@ -23,7 +23,7 @@ internal object Avif {
         ).replace('§', '$')
 
     private class Worker {
-        val process: Process = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", script).redirectErrorStream(true).start()
+        val process: Process = ProcessBuilder("powershell", "-WindowStyle", "Hidden", "-NoProfile", "-NonInteractive", "-Command", script).redirectErrorStream(true).start()
         private val input = process.outputStream.bufferedWriter()
         private val output = process.inputStream.bufferedReader()
         fun convert(from: File, to: File): Boolean {
