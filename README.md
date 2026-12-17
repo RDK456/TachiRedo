@@ -1,9 +1,66 @@
+<div align="center">
+
 # TachiRedo
 
-A free, open source reader for manga, comics and web novels, for Android and Windows.
-The phone app needs Android 8.0 or newer.
+**One manga reader for your phone and your PC.** Same library, same look, live sync, and a library that repairs itself.
 
-**[Download](https://github.com/RDK456/TachiRedo/releases)** - latest stable: [v0.0.8](https://github.com/RDK456/TachiRedo/releases/tag/v0.0.8) for Android and Windows. Most phones need the `arm64-v8a` APK.
+[![Release](https://img.shields.io/github/v/release/RDK456/TachiRedo?color=cc2229&label=latest)](https://github.com/RDK456/TachiRedo/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/RDK456/TachiRedo/total?color=cc2229)](https://github.com/RDK456/TachiRedo/releases)
+![Platforms](https://img.shields.io/badge/Android%208%2B%20%C2%B7%20Windows-555)
+[![License](https://img.shields.io/badge/license-GPL--3.0-555)](LICENSE)
+
+**[Download for Android and Windows](https://github.com/RDK456/TachiRedo/releases/latest)**
+
+<img src="docs/screenshots/pc-home.jpg" width="820" alt="TachiRedo on Windows: a large cover, library count and a reading chart on white cards">
+
+</div>
+
+## Get it
+
+| | |
+|---|---|
+| **Phone** | Download `TachiRedo-<version>-arm64-v8a.apk` from [Releases](https://github.com/RDK456/TachiRedo/releases/latest). Most phones need `arm64-v8a`. Needs Android 8.0 or newer. |
+| **Windows** | Download `TachiRedo-<version>-windows-setup.exe` and run it. Updates itself from inside the app. |
+
+Free and open source. Your library stays on your devices; sync runs on a server you control.
+
+## Why people switch
+
+| | |
+|---|---|
+| **One app, two screens** | A real Windows app, not a web page. Same library, same look, same reading position. |
+| **Live resume** | Stop on page 8 on your phone, carry on from page 8 on the PC. |
+| **Two source systems in one** | Kotatsu's built-in sites and Mihon/Komikku extensions, side by side, on phone and PC. |
+| **A library that repairs itself** | Dead source? It finds a working one and moves your title, read marks included. |
+| **Clean up in a tap** | Find duplicate titles under any name and keep the copy that works. |
+| **Sync your way** | Cloudflare (free, live), Google Drive, Telegram, WebDAV, your PC, or a file. |
+
+## New and worth trying
+
+| Library care | Find duplicates |
+|:---:|:---:|
+| <img src="docs/screenshots/android-needs-fixing.jpg" width="300" alt="Library with a line saying 2 titles have a missing source and a Scan and fix button"> | <img src="docs/screenshots/android-duplicates.jpg" width="300" alt="Duplicate titles screen: keeps the copy with a working source, offers to remove the other"> |
+| A quiet line tells you when titles lost their source. One tap scans only those titles. | The same series under any of its names, in any category. Keeps the copy with a working source and the most chapters. |
+
+| Speech bubble zoom | Built-in guide |
+|:---:|:---:|
+| <img src="docs/screenshots/android-bubble-zoom.jpg" width="300" alt="A speech bubble zoomed to fill the screen"> | <img src="docs/screenshots/android-guide-sources.jpg" width="300" alt="The guide's Sources page with Compare sources, Find a page and Move source"> |
+| Tap a bubble to read it large. Tap away to go back. | Extras > How to use: paged by topic, with icons, on phone and PC. |
+
+- **Compare with other sources:** long-press a page (V on Windows) to see the same chapter from another source side by side.
+- **Moves keep your place:** when a title changes source, chapters are matched by their pictures, so read marks land on the right chapter.
+- **Find a page from a screenshot:** saw a panel somewhere? Find the downloaded chapter it came from.
+- **Five extension repositories preloaded** on both apps; extensions your library needs install by themselves.
+
+## Quick start
+
+1. **Install** the phone or Windows app from [Releases](https://github.com/RDK456/TachiRedo/releases/latest).
+2. **Add sources:** Browse shows the built-in sites. Extensions are under Browse > Extensions (preloaded repositories, pick what you need).
+3. **Add titles** to your library from Browse, Discover or Explore.
+4. **Sync** (optional): choose a method in [Sync](#sync-how-it-works-and-how-to-set-it-up). Cloudflare takes about 3 minutes.
+5. **Not sure what a button does?** Open **Extras > How to use**. It is paged by topic with pictures.
+
+<img src="docs/screenshots/pc-guide.jpg" width="820" alt="The Windows guide: topic tabs and icon cards for each feature">
 
 ## Screenshots
 
@@ -31,86 +88,83 @@ The phone app needs Android 8.0 or newer.
 
 Covers shown belong to their owners.
 
-## What makes TachiRedo different
+## Everything it does
 
-| | |
-|---|---|
-| **One app for phone and PC** | A real Windows app with the same library, look and sync. |
-| **Live resume** | Stop on page 8 on your phone, carry on from page 8 on the PC or another phone. |
-| **Extensions on Windows** | Mihon/Komikku extensions run inside the PC app. |
-| **Two source systems in one** | Kotatsu's built-in sites and Mihon/Komikku extensions, side by side. |
-| **Self-healing library** | A title whose source died moves to a working one; Scan and fix repairs covers. |
-| **Sync your way** | Google Drive, your own Telegram bot, live sync on your free Cloudflare server, WebDAV, a file, or the PC as a home server. |
-| **I have 10 minutes** | Picks something you can finish in the time you have. |
-| **Where the anime ended** | Finds where to pick up the manga after the show. |
-| **Who is in this?** | Character names and faces for any title. |
-| **Find a page from a screenshot** | Saw a panel somewhere? Find the title (Windows). |
-| **Time machine** | Go back to how your library was on an earlier day. |
-| **Your year in manga** | A recap of what you read. |
+<details open>
+<summary><b>Reader</b></summary>
 
-## Features
-
-### Look
-- Paper theme on phone and PC: white rounded panels, red accent, big cover on Home.
-- Dark themes, pure black and accent colours in Settings.
-
-### Home, Discover, Explore
-- Continue reading, top fan picks, rising by popularity band, recently completed.
-- Reading chart for the last two weeks.
-- Manhwa catalogue: band, sort, tags, year, status, official English.
-- Custom feeds (export and import), similar titles, "Not interested".
-- Suggestions from your library's genres, random pick, daily suggestion.
-- Save titles as Planned, Reading, Finished or Dropped.
-
-### Sources
-- Hundreds of manga and novel sites built in. Mihon/Komikku extensions work, on the PC too.
-- Missing extensions your library needs can install by themselves.
-- Global search, source presets and filters, hide 18+ sources.
-- Switch a title to a working source by itself when it will not load.
-- Local CBZ files and OPDS catalogues.
-
-### Reader
 - Scroll or paged, left to right or right to left, zoom, crop, gestures.
 - Web novels, read-aloud, offline neural voices.
-- Page bookmarks, page strip, speech bubble view, quote cards.
-- Compare the same chapter from another scanlation.
+- Page bookmarks, page strip, speech bubble zoom, quote cards.
+- Compare the same chapter from another source or scanlation.
 - Translate a page, with your own glossary for names.
 - Music while reading; keys, gamepad, headset and watch page turns.
 - Hide ads and banners inside chapters.
 
-### Library
+</details>
+
+<details>
+<summary><b>Library and sources</b></summary>
+
 - Categories, updates, history, statistics, downloads.
 - Scan and fix: repair covers, move dead entries to a working source, fix chapter numbering.
+- Find duplicates: by any name, keeps the working copy with the most chapters.
+- Hundreds of manga and novel sites built in; Mihon/Komikku extensions work, on the PC too.
+- Global search, source presets and filters, hide 18+ sources, local CBZ and OPDS.
 - Source migration, merged entries, home screen widgets.
 - Restores Kotatsu and Komikku/Mihon backups.
 
-### Tracking
+</details>
+
+<details>
+<summary><b>Home, Discover, Explore</b></summary>
+
+- Continue reading, top fan picks, rising titles, recently completed, a two-week reading chart.
+- Manhwa catalogue with band, sort, tags, year, status, official English.
+- Custom feeds, similar titles, "Not interested", daily suggestion, random pick.
+- Save titles as Planned, Reading, Finished or Dropped.
+
+</details>
+
+<details>
+<summary><b>Tracking</b></summary>
+
 - MyAnimeList, AniList, Kitsu, MangaUpdates, Shikimori, Bangumi, MDList, Komga, Kavita, Suwayomi.
 - ComicK, MangaBaka and Hardcover; import your library from tracker lists.
-- Matches titles by their alternate names; automatic and whole-library tracking.
+- Matches titles by alternate names; automatic and whole-library tracking.
 
-### Sync and backup
-- **Live resume:** stop on one phone, carry on from that page on another phone or the PC.
-- Google Drive, Telegram bot, Cloudflare, sync file, WebDAV, SyncYomi, or the PC as a home server.
-- Optional encryption for the sync file.
-- Scheduled backups, optional upload to your Telegram bot, time machine for older states.
+</details>
+
+<details>
+<summary><b>Sync and backup</b></summary>
+
+- Live resume across phones and the PC.
+- Google Drive, Telegram bot, Cloudflare, WebDAV, SyncYomi, sync file, or the PC as a home server.
+- Optional encryption; scheduled backups; time machine for older states.
 - Share a link to the exact chapter and page.
 
-### Extras
-- "I have 10 minutes" and a binge queue.
-- Character lookup, and where the anime adaptation ended.
+</details>
+
+<details>
+<summary><b>Extras</b></summary>
+
+- "I have 10 minutes" and a binge queue; character lookup; where the anime adaptation ended.
 - Your year in manga.
 - Private vault: PIN-hide titles (hides them, does not encrypt them).
-- Find a title from a screenshot of a page; shrink downloads to save space.
+- Find a title from a screenshot; shrink downloads to save space.
 
-### App
-- History in the navigation, app lock, incognito, screenshot protection.
-- Proxy, DNS over HTTPS, Cloudflare pass, high refresh rate.
+</details>
+
+<details>
+<summary><b>App</b></summary>
+
+- Paper theme with white rounded panels and a red accent; dark and pure black themes.
+- App lock, incognito, screenshot protection, proxy, DNS over HTTPS, Cloudflare pass.
 - In-app updates on phone and PC: stable only, or betas too.
 
-Some features are new and have had little testing on real devices; see [FEATURES.md](FEATURES.md) and report anything that breaks.
+</details>
 
-Not in TachiRedo: Kotatsu-Redo's community ratings and comments.
+Some features are new and have had little testing on real devices; see [FEATURES.md](FEATURES.md) and report anything that breaks. Not in TachiRedo: Kotatsu-Redo's community ratings and comments.
 
 ## Sync: how it works and how to set it up
 
