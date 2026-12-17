@@ -319,6 +319,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         if (syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppResume) {
             SyncDataJob.startNow(this@App)
         }
+        app.tachiredo.sync.LiveSync.start(this@App, owner.lifecycleScope)
 
         // AM (DISCORD) -->
         DiscordRPCService.start(applicationContext)
@@ -327,6 +328,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     override fun onStop(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStopped()
+        app.tachiredo.sync.LiveSync.stop(this@App, owner.lifecycleScope)
 
         // AM (DISCORD) -->
         DiscordRPCService.stop(applicationContext)

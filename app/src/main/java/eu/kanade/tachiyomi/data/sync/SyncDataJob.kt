@@ -51,6 +51,10 @@ class SyncDataJob(private val context: Context, workerParams: WorkerParameters) 
         // KMK <--
 
         setForegroundSafely()
+        app.tachiredo.sync.LiveSync.quiet = !tags.contains(TAG_MANUAL) &&
+            Injekt.get<SyncPreferences>().syncService.get().let {
+                it == SyncManager.SyncService.WEB_DAV.value || it == SyncManager.SyncService.CLOUDFLARE.value
+            }
 
         return try {
             SyncManager(context).syncData()

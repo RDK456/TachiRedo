@@ -26,6 +26,21 @@ class SyncPreferences(
     val webDavFolder: Preference<String> = preferenceStore.getString("connection_webdav_folder", "komikku")
     // KMK <--
 
+    val cloudflareUrl: Preference<String> = preferenceStore.getString(Preference.appStateKey("connection_cloudflare_url"), "")
+    val cloudflareUsername: Preference<String> = preferenceStore.getString(Preference.appStateKey("connection_cloudflare_username"), "")
+    val cloudflarePassword: Preference<String> = preferenceStore.getString(Preference.appStateKey("connection_cloudflare_password"), "")
+
+    class Server(val url: String, val folder: String, val username: String, val password: String)
+
+    fun server(service: SyncManager.SyncService): Server = if (service == SyncManager.SyncService.CLOUDFLARE) {
+        // Cloudflare addresses are always https, so the scheme need not be typed
+        val typed = cloudflareUrl.get().trim().trimEnd('/')
+        val url = if (typed.isEmpty() || typed.startsWith("http")) typed else "https://$typed"
+        Server(url, "komikku", cloudflareUsername.get().trim(), cloudflarePassword.get())
+    } else {
+        Server(webDavUrl.get().trim().trimEnd('/'), webDavFolder.get(), webDavUsername.get().trim(), webDavPassword.get())
+    }
+
     /** The sync file picked in Google Drive or elsewhere. The right to it belongs to this device alone. */
     // Kept out of backups (and so out of sync): the token is a secret
     val syncPassphrase: Preference<String> = preferenceStore.getString(Preference.appStateKey("tachiredo_sync_passphrase"), "")

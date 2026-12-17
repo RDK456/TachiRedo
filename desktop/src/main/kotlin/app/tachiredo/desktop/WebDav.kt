@@ -34,13 +34,21 @@ object WebDav {
         http.newCall(request().head().build()).execute().use { it.isSuccessful && it.header("ETag") == seen }
     }.getOrDefault(false)
 
-    val ready get() = Options["webdav_url", ""].trim().startsWith("http")
+    // WebDAV and Cloudflare speak the same protocol, each with its own saved address and login
+    internal val cloudflare get() = Drive.service == "cloudflare"
+    internal fun key(name: String) = (if (cloudflare) "cloudflare_" else "webdav_") + name
+    private val address: String get() {
+        val typed = Options[key("url"), ""].trim().trimEnd('/')
+        return if (cloudflare && typed.isNotEmpty() && !typed.startsWith("http")) "https://$typed" else typed
+    }
+    private val folder get() = if (cloudflare) "komikku" else Options["webdav_folder", "komikku"].trim().trim('/')
+
+    val ready get() = address.startsWith("http")
 
     private fun request(): Request.Builder {
-        check(ready) { "Enter the WebDAV address first." }
-        val folder = Options["webdav_folder", "komikku"].trim().trim('/')
-        val url = Options["webdav_url", ""].trim().trimEnd('/') + (if (folder.isEmpty()) "" else "/$folder") + "/backup.proto"
-        return Request.Builder().url(url).header("Authorization", Credentials.basic(Options["webdav_user", ""].trim(), Options["webdav_password", ""], Charsets.UTF_8))
+        check(ready) { "Enter the server address first, starting with http:// or https://" }
+        val url = address + (if (folder.isEmpty()) "" else "/$folder") + "/backup.proto"
+        return Request.Builder().url(url).header("Authorization", Credentials.basic(Options[key("user"), ""].trim(), Options[key("password"), ""], Charsets.UTF_8))
     }
 
     /** The phone's file and its ETag, or null when there is none yet. */
@@ -54,8 +62,7 @@ object WebDav {
 
     /** A new server has no folder for the file yet; "already there" answers are fine. */
     fun makeFolder() {
-        val folder = Options["webdav_folder", "komikku"].trim().trim('/')
-        var path = Options["webdav_url", ""].trim().trimEnd('/')
+        var path = address
         folder.split('/').filter { it.isNotEmpty() }.forEach {
             path += "/$it"
             http.newCall(request().url(path).method("MKCOL", null).build()).execute().close()
@@ -85,14 +92,15 @@ internal fun syncWithWebDav(store: Store, pull: Boolean = true, push: Boolean = 
     if (sent) "Connected. Sent this PC's library to the server." else "Connected. Nothing to send yet: this PC's library is empty."
 }.getOrElse {
     WebDav.seen = null
-    "WebDAV sync failed: " + if (it is kotlinx.serialization.SerializationException) "that address did not return a sync file, check the server address" else it.message
+    (if (WebDav.cloudflare) "Cloudflare" else "WebDAV") + " sync failed: " + if (it is kotlinx.serialization.SerializationException) "that address did not return a sync file, check the server address" else it.message
 }
 
 @Composable
 internal fun WebDavCard() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Heading("Sync through WebDAV")
-        Text("Type the same address, username, password and folder as on the phone.", style = MaterialTheme.typography.bodySmall)
+        val cloudflare = WebDav.cloudflare
+        Heading(if (cloudflare) "Sync through Cloudflare" else "Sync through WebDAV")
+        Text(if (cloudflare) "Type your server's address and the same username and password as on the phone. How to create the free server: github.com/RDK456/TachiRedo" else "Type the same address, username, password and folder as on the phone.", style = MaterialTheme.typography.bodySmall)
         @Composable
         fun field(key: String, label: String, default: String = "", secret: Boolean = false) {
             var value by remember { mutableStateOf(Options[key, default]) }
@@ -101,10 +109,10 @@ internal fun WebDavCard() {
                 visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             )
         }
-        field("webdav_url", "Server address")
-        field("webdav_user", "Username")
-        field("webdav_password", "Password", secret = true)
-        field("webdav_folder", "Folder", "komikku")
+        field(WebDav.key("url"), "Server address")
+        field(WebDav.key("user"), "Username")
+        field(WebDav.key("password"), "Password", secret = true)
+        if (!cloudflare) field("webdav_folder", "Folder", "komikku")
         AutoSyncRow()
     }
 }

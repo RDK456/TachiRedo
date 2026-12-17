@@ -48,6 +48,12 @@ data class Entry(
     val page: Int = 0,
     /** What the phone's file says about the title, for sorting and filtering the library. Null until a sync brings it. */
     val info: PhoneInfo? = null,
+    /**
+     * What the sync file said last time: the chapters it had as read, with their versions, and when the title was put in
+     * the library. Unread and removed on another device can only be told apart from "not sent yet" against this.
+     */
+    val synced: Map<String, Long> = emptyMap(),
+    val syncedFav: Long? = null,
 ) {
     val key get() = "$source|$url"
 }
@@ -83,6 +89,8 @@ internal fun List<Entry>.merged(): List<Entry> = groupBy { it.key }.values.map {
             bookmarks = a.bookmarks + b.bookmarks,
             unmarked = a.unmarked + b.unmarked,
             notes = new.notes.ifEmpty { old.notes },
+            synced = old.synced + new.synced,
+            syncedFav = new.syncedFav ?: old.syncedFav,
         )
     }
 }
@@ -158,6 +166,7 @@ data class SyncManga(
     @ProtoNumber(18) val tracking: List<SyncTrack> = emptyList(),
     @ProtoNumber(100) val favorite: Boolean = true,
     @ProtoNumber(104) val history: List<SyncHistory> = emptyList(),
+    @ProtoNumber(107) val favoriteModifiedAt: Long = 0,
 )
 
 @Serializable
@@ -175,6 +184,7 @@ data class SyncChapter(
     @ProtoNumber(6) val lastPage: Long = 0,
     @ProtoNumber(7) val dateFetch: Long = 0,
     @ProtoNumber(8) val dateUpload: Long = 0,
+    @ProtoNumber(12) val version: Long = 0,
 )
 
 // endregion
@@ -196,15 +206,24 @@ fun importBackup(
     var skipped = 0
     val categoryNames = backup.categories.associate { it.order to it.name }
     lastFileFavorites = backup.manga.count { it.favorite }
-    backup.manga.filter { it.favorite }.forEach { manga ->
+    backup.manga.forEach { manga ->
         val source = sourceName(manga.source)
         if (source == null) {
-            skipped++
+            if (manga.favorite) skipped++
+            return@forEach
+        }
+        if (!manga.favorite) {
+            // Taken out of the library on another device, after this PC last saw it in there
+            val known = all[Entry(source, manga.url, manga.title).key]
+            val seenAt = known?.syncedFav
+            if (known != null && known.saved && seenAt != null && manga.favoriteModifiedAt > seenAt) all[known.key] = known.copy(saved = false, syncedFav = null)
             return@forEach
         }
         val incoming = Entry(source, manga.url, manga.title, manga.cover)
         val known = all[incoming.key] ?: incoming
         if (known.moved || known.removed) return@forEach
+        val readThere = manga.chapters.filter { it.read }.associate { it.url to it.version }
+        val unreadThere = manga.chapters.filter { c -> !c.read && known.synced[c.url].let { it != null && c.version > it } }.map { it.url }.toSet()
         // Read more recently on the phone: carry on from where it stopped
         val last = manga.history.maxByOrNull { it.lastRead }?.takeIf { it.lastRead > known.lastReadAt }
         all[incoming.key] = known.copy(
@@ -214,7 +233,9 @@ fun importBackup(
             saved = true,
             cover = known.cover ?: manga.cover,
             // Read anywhere is read
-            read = (known.read + manga.chapters.filter { it.read }.map { it.url }) - (known.unread - known.read),
+            read = (known.read + readThere.keys) - unreadThere - (known.unread - known.read),
+            synced = readThere,
+            syncedFav = manga.favoriteModifiedAt,
             genres = manga.genres.toSet(),
             info = PhoneInfo(
                 chapters = manga.chapters.size,

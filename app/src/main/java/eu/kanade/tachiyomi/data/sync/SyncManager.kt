@@ -66,6 +66,7 @@ class SyncManager(
         WEB_DAV(3),
         // KMK <--
         TELEGRAM(4),
+        CLOUDFLARE(6),
         // The Google account sign-in, as Komikku has it; GOOGLE_DRIVE above stays the sync file
         DRIVE(5),
         ;
@@ -161,7 +162,7 @@ class SyncManager(
             SyncService.DRIVE -> GoogleDriveSyncService(context, json, syncPreferences)
 
             // KMK -->
-            SyncService.WEB_DAV -> {
+            SyncService.WEB_DAV, SyncService.CLOUDFLARE -> {
                 WebDavSyncService(context, json, syncPreferences, notifier)
             }
             // KMK <--

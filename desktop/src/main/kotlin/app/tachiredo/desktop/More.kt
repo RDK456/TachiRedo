@@ -367,11 +367,17 @@ internal object AutoSync {
     suspend fun run(store: Store) {
         delay(5_000)
         var kicked = true
+        // What the library looked like at the last sync, so a change made anywhere in the app is sent too
+        var synced: Any? = null
         while (true) {
             // WebDAV can be asked cheaply whether anything changed, so it is asked often and synced only then
-            val webdav = Drive.service == "webdav"
-            if (enabled && syncReady && (kicked || !webdav || !withContext(Dispatchers.IO) { WebDav.unchanged() })) runCatching { now(store) }
-            kicked = withTimeoutOrNull(if (webdav) 15_000 else 90_000) { kicks.receive(); true } == true
+            val webdav = Drive.service == "webdav" || Drive.service == "cloudflare"
+            if (enabled && syncReady && (kicked || !webdav || store.entries.toList() != synced || !withContext(Dispatchers.IO) { WebDav.unchanged() })) {
+                // Taken before the sync: something read while it runs is sent by the next one
+                synced = store.entries.toList()
+                runCatching { now(store) }
+            }
+            kicked = withTimeoutOrNull(if (webdav) 8_000 else 90_000) { kicks.receive(); true } == true
             if (kicked) delay(if (webdav) 2_000 else 8_000)
         }
     }
@@ -382,7 +388,7 @@ internal fun AutoSyncRow() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text("Keep in sync automatically")
-            Text(AutoSync.status.ifEmpty { "Right after you read, and every minute and a half." }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(AutoSync.status.ifEmpty { if (Drive.service == "webdav" || Drive.service == "cloudflare") "Live: changes travel in about 10 seconds." else "Right after you read, and every minute and a half." }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(AutoSync.enabled, { AutoSync.set(it) })
     }

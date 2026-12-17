@@ -4,6 +4,10 @@ State on 15 Dec 2026. "Unreleased" items are not in beta.3.
 
 Marks: ✅ done and checked on the virtual phone · 🟡 built or inherited, not re-checked · ❌ left
 
+
+## New in v0.0.5
+- ✅ Live sync over Cloudflare (free) or WebDAV: read, unread, add, remove and the page you stopped on, between phones and PC
+
 ## Reading
 - 🟡 Manga and comic reader, four reading modes, zoom, crop, gestures, volume keys
 - 🟡 Web novels

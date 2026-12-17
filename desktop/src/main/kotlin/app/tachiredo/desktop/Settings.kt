@@ -168,7 +168,7 @@ private fun SectionPage(section: SettingsSection, store: Store, go: (Page) -> Un
                 item {
                     Group("Sync") {
                         SyncChoiceCard()
-                        when (Drive.service) { "drive" -> DriveCard(); "webdav" -> WebDavCard(); else -> TelegramCard() }
+                        when (Drive.service) { "drive" -> DriveCard(); "webdav" -> WebDavCard(); "cloudflare" -> androidx.compose.runtime.key("cloudflare") { WebDavCard() }; else -> TelegramCard() }
                         PrivateSyncSettings(store)
                         Text("Phone sync file: ${store.syncFile?.path ?: "not chosen yet (Home, Sync with phone)"}", style = MaterialTheme.typography.bodySmall)
                     }

@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.sync.service
 import android.content.Context
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.sync.SyncManager
 import eu.kanade.tachiyomi.data.sync.SyncNotifier
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.PUT
@@ -41,10 +42,11 @@ class WebDavSyncService(
         const val WRONG_LOGIN = "Wrong username or password."
     }
 
-    private val url: String = syncPreferences.webDavUrl.get().trim()
-    private val folder: String = syncPreferences.webDavFolder.get().trim('/')
-    private val username: String = syncPreferences.webDavUsername.get().trim()
-    private val password: String = syncPreferences.webDavPassword.get()
+    private val server = syncPreferences.server(SyncManager.SyncService.fromInt(syncPreferences.syncService.get()))
+    private val url: String = server.url
+    private val folder: String = server.folder.trim('/')
+    private val username: String = server.username
+    private val password: String = server.password
     private val credentials: String = Credentials.basic(username, password)
 
     private fun buildWebDavFileUrl(fileName: String = "backup.proto"): String {
@@ -63,7 +65,7 @@ class WebDavSyncService(
 
     private fun validateSettings(): Boolean {
         if (url.isEmpty() || !url.startsWith("http")) {
-            notifier.showSyncError("Invalid WebDAV URL. Please check your settings.")
+            notifier.showSyncError("The server address must start with http:// or https://, like http://192.168.1.5:8765")
             return false
         }
         if (username.isBlank() || password.isBlank()) {
@@ -111,6 +113,7 @@ class WebDavSyncService(
             ensureFolderExists()
             val (remoteData, etag) = pullSyncData()
 
+            val remoteBytes = remoteData?.backup?.let(::comparable)
             val finalSyncData = if (remoteData != null) {
                 xLogD("Try update remote data with ETag(%s)", etag)
                 mergeSyncData(syncData, remoteData)
@@ -119,13 +122,38 @@ class WebDavSyncService(
                 syncData
             }
 
-            pushSyncData(finalSyncData, etag)
+            // Writing back an identical file would make every other device sync again, forever
+            val same = remoteBytes != null &&
+                finalSyncData.backup?.let(::comparable).contentEquals(remoteBytes)
+            if (!same) pushSyncData(finalSyncData, etag)
+            app.tachiredo.sync.LiveSync.succeededAt = System.currentTimeMillis()
             return finalSyncData.backup
         } catch (e: Exception) {
             xLogE("WebDAV sync error:", e)
             notifier.showSyncError(e.message)
             return null
         }
+    }
+
+    /**
+     * What decides whether a merged file is worth uploading. An automatic sync looks past what differs from device to
+     * device without anyone having done anything (modification times, and settings, which the merge drops when both
+     * sides have them), or two open phones keep rewriting each other's file. The Sync button compares everything.
+     */
+    private fun comparable(backup: Backup): ByteArray {
+        val bytes = protoBuf.encodeToByteArray(Backup.serializer(), backup)
+        if (!app.tachiredo.sync.LiveSync.quiet) return bytes
+        // Decoded again, so that clearing the times does not touch the backup that is uploaded
+        val compared = protoBuf.decodeFromByteArray(Backup.serializer(), bytes).copy(
+            backupSources = emptyList(),
+            backupPreferences = emptyList(),
+            backupSourcePreferences = emptyList(),
+        )
+        compared.backupManga.forEach { manga ->
+            manga.lastModifiedAt = 0
+            manga.chapters.forEach { it.lastModifiedAt = 0 }
+        }
+        return protoBuf.encodeToByteArray(Backup.serializer(), compared)
     }
 
     // Always the whole file: this device's upload is only part of the library, so sending it without merging
@@ -157,6 +185,7 @@ class WebDavSyncService(
                     } catch (_: IllegalArgumentException) {
                         throw WebDavException("That address did not return a sync file. Check the server address.")
                     }
+                    app.tachiredo.sync.LiveSync.seen = newETag
                     Pair(SyncData(backup = backup), newETag)
                 } else {
                     val body = response.body.string()
@@ -186,7 +215,10 @@ class WebDavSyncService(
         when {
             response.isSuccessful -> {
                 val newETag = response.headers["ETag"]?.trim('"') ?: ""
-                if (newETag.isNotEmpty()) syncPreferences.lastSyncEtag.set(newETag)
+                if (newETag.isNotEmpty()) {
+                    syncPreferences.lastSyncEtag.set(newETag)
+                    app.tachiredo.sync.LiveSync.seen = newETag
+                }
                 xLogI("WebDAV sync completed")
             }
             response.code == HttpStatus.SC_PRECONDITION_FAILED -> {

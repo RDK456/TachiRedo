@@ -99,6 +99,7 @@ class SyncNotifier(private val context: Context) {
 
     fun showSyncSuccess(message: String?) {
         context.cancelNotification(Notifications.ID_SYNC_PROGRESS)
+        if (app.tachiredo.sync.LiveSync.quiet) return
 
         with(completeNotificationBuilder) {
             setContentTitle(context.stringResource(SYMR.strings.sync_complete))

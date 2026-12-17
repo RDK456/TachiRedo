@@ -309,3 +309,6 @@ SELECT * FROM mangas;
 
 deleteById:
 DELETE FROM mangas WHERE _id = :id;
+
+getModificationStamp:
+SELECT CAST(total(last_modified_at) AS INTEGER) FROM mangas;

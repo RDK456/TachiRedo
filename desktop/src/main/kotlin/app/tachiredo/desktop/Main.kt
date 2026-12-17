@@ -217,7 +217,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.4", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.5", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -786,6 +786,8 @@ internal fun applySync(store: Store, bytes: ByteArray, pull: Boolean = true, pus
     if (changed > 0) save(out)
     // What was marked unread here has reached the file; the mark is not kept, or it would block a later read on the phone
     if (push && all.any { it.unread.isNotEmpty() || it.unmarked.isNotEmpty() || it.removed }) store.replace(all.map { if (it.unread.isEmpty() && it.unmarked.isEmpty() && !it.removed) it else it.copy(unread = emptySet(), unmarked = emptySet(), removed = false) })
+    // The file now says what was just written, and that is what the next sync compares against
+    if (pull && push && changed > 0) store.replace(importBackup(out, store.entries) { byId[it]?.name ?: Suwayomi.nameFor(it) }.first)
     if (!push) return "The file holds $lastFileFavorites library titles. Pulled: ${all.count { it.saved } - before} new here, ${all.count { it.saved }} in all" +
         if (skipped > 0) ", skipped $skipped from sources this app lacks" else ""
     if (!pull) return if (changed == 0) "Nothing to push: the phone already has your changes" else "Pushed $changed changes to the phone"

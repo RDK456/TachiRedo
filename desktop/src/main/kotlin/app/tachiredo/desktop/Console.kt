@@ -154,7 +154,7 @@ internal fun SyncButton(store: Store, compact: Boolean = false) {
         if (!busy) scope.launch {
             busy = true
             result = try {
-                if (syncReady) AutoSync.now(store) else "Sync is not set up yet. Choose Telegram, Google Drive or WebDAV in Settings, Data, Sync."
+                if (syncReady) AutoSync.now(store) else "Sync is not set up yet. Choose Cloudflare, Telegram, Google Drive or WebDAV in Settings, Data, Sync."
             } finally { busy = false }
         }
     }

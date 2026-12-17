@@ -580,6 +580,7 @@ object SettingsDataScreen : SearchableSettings {
                         preference = syncPreferences.syncService,
                         entries = persistentMapOf(
                             SyncManager.SyncService.NONE.value to stringResource(MR.strings.off),
+                            SyncManager.SyncService.CLOUDFLARE.value to "Cloudflare (free, live)",
                             SyncManager.SyncService.SYNCYOMI.value to stringResource(SYMR.strings.syncyomi),
                             SyncManager.SyncService.GOOGLE_DRIVE.value to stringResource(KMR.strings.tachiredo_sync_file_title),
                             SyncManager.SyncService.TELEGRAM.value to stringResource(KMR.strings.tachiredo_telegram),
@@ -643,6 +644,7 @@ object SettingsDataScreen : SearchableSettings {
             )
             // KMK -->
             SyncManager.SyncService.WEB_DAV -> getWebDavPreferences(syncPreferences)
+            SyncManager.SyncService.CLOUDFLARE -> getCloudflarePreferences(syncPreferences)
             // KMK <--
         }
 
@@ -940,6 +942,46 @@ object SettingsDataScreen : SearchableSettings {
         )
     }
     // KMK <--
+
+    @Composable
+    private fun getCloudflarePreferences(syncPreferences: SyncPreferences): List<Preference> {
+        val uriHandler = LocalUriHandler.current
+        var dialogOpen by remember { mutableStateOf(false) }
+        if (dialogOpen) {
+            PasswordDialog(
+                onDismissRequest = { dialogOpen = false },
+                onReturnPassword = { password ->
+                    dialogOpen = false
+                    syncPreferences.cloudflarePassword.set(password.replace("\n", ""))
+                },
+                title = KMR.strings.pref_webdav_password,
+            )
+        }
+        val url = syncPreferences.cloudflareUrl.collectAsState().value
+        val username = syncPreferences.cloudflareUsername.collectAsState().value
+        return listOf(
+            Preference.PreferenceItem.EditTextPreference(
+                preference = syncPreferences.cloudflareUrl,
+                title = "Server address",
+                subtitle = if (url.isBlank()) "Like tachiredo-sync.yourname.workers.dev" else "%s",
+            ),
+            Preference.PreferenceItem.EditTextPreference(
+                preference = syncPreferences.cloudflareUsername,
+                title = stringResource(KMR.strings.pref_webdav_username),
+                subtitle = if (username.isBlank()) "Any name, the same on every device" else "%s",
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(KMR.strings.pref_webdav_password),
+                subtitle = if (syncPreferences.cloudflarePassword.collectAsState().value.isBlank()) "Any password, the same on every device" else "••••••••",
+                onClick = { dialogOpen = true },
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = "How to create your free server",
+                subtitle = "One click, no card needed",
+                onClick = { uriHandler.openUri("https://github.com/RDK456/TachiRedo#always-on-sync-server-beta-free-no-pc-needed") },
+            ),
+        )
+    }
 
     @Composable
     private fun getSyncNowPref(): Preference.PreferenceGroup {

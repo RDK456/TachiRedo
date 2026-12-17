@@ -46,8 +46,8 @@ object Drive {
     private val tokenFile get() = File(dir, "google-token.txt")
     private val choiceFile get() = File(dir, "sync-service.txt")
 
-    /** Where the PC syncs: "telegram" (default), "drive" or "webdav". */
-    private var serviceState by androidx.compose.runtime.mutableStateOf(choiceFile.takeIf { it.exists() }?.readText()?.trim().takeIf { it == "drive" || it == "webdav" } ?: "telegram")
+    /** Where the PC syncs: "telegram" (default), "drive", "webdav" or "cloudflare". */
+    private var serviceState by androidx.compose.runtime.mutableStateOf(choiceFile.takeIf { it.exists() }?.readText()?.trim().takeIf { it == "drive" || it == "webdav" || it == "cloudflare" } ?: "telegram")
     var service: String
         get() = serviceState
         set(v) { serviceState = v; dir.mkdirs(); choiceFile.writeText(v) }
@@ -176,14 +176,14 @@ object Drive {
 internal fun syncRemote(store: Store, pull: Boolean = true, push: Boolean = true): String =
     when (Drive.service) {
         "drive" -> syncWithDrive(store, pull, push)
-        "webdav" -> syncWithWebDav(store, pull, push)
+        "webdav", "cloudflare" -> syncWithWebDav(store, pull, push)
         else -> syncWithTelegram(store, pull, push)
     }
 
 /** Whether the chosen service has what it needs to sync. */
 internal val syncReady get() = when (Drive.service) {
     "drive" -> Drive.signedIn
-    "webdav" -> WebDav.ready
+    "webdav", "cloudflare" -> WebDav.ready
     else -> Telegram.signedIn
 }
 
@@ -198,6 +198,7 @@ internal fun SyncChoiceCard() {
     androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
         Heading("Sync service")
         androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.FilterChip(chosen == "cloudflare", { chosen = "cloudflare"; Drive.service = "cloudflare" }, { androidx.compose.material3.Text("Cloudflare (free, live)") })
             androidx.compose.material3.FilterChip(chosen == "telegram", { chosen = "telegram"; Drive.service = "telegram" }, { androidx.compose.material3.Text("Telegram") })
             androidx.compose.material3.FilterChip(chosen == "drive", { chosen = "drive"; Drive.service = "drive" }, { androidx.compose.material3.Text("Google Drive") })
             androidx.compose.material3.FilterChip(chosen == "webdav", { chosen = "webdav"; Drive.service = "webdav" }, { androidx.compose.material3.Text("WebDAV") })
