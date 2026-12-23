@@ -62,12 +62,13 @@ class SyncChaptersWithSource(
         val now = ZonedDateTime.now()
         val nowMillis = now.toInstant().toEpochMilli()
 
+        val renamed = app.tachiredo.ChapterNames.of(app.tachiredo.ChapterNames.entries.get())
         val sourceChapters = rawSourceChapters
             .distinctBy { it.url }
             .mapIndexed { i, sChapter ->
                 Chapter.create()
                     .copyFromSChapter(sChapter)
-                    .copy(name = with(ChapterSanitizer) { sChapter.name.sanitize(manga.title) })
+                    .copy(name = renamed[sChapter.url] ?: with(ChapterSanitizer) { sChapter.name.sanitize(manga.title) })
                     .copy(mangaId = manga.id, sourceOrder = i.toLong())
             }
 
@@ -232,8 +233,17 @@ class SyncChaptersWithSource(
         }
         // <-- EXH
 
-        if (removedChapters.isNotEmpty()) {
-            val toDeleteIds = removedChapters.map { it.id }
+        // A downloaded chapter the source dropped stays readable, unless the source lists that number again
+        val listed = sourceChapters.mapTo(HashSet()) {
+            ChapterRecognition.parseChapterNumber(manga.ogTitle, it.name, it.chapterNumber)
+        }
+        val gone = removedChapters.filterNot {
+            it.chapterNumber !in listed &&
+                downloadManager.isChapterDownloaded(it.name, it.scanlator, it.url, manga.ogTitle, manga.source)
+        }
+
+        if (gone.isNotEmpty()) {
+            val toDeleteIds = gone.map { it.id }
             chapterRepository.removeChaptersWithIds(toDeleteIds)
         }
 

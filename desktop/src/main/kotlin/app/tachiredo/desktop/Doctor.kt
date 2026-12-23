@@ -1,5 +1,7 @@
 package app.tachiredo.desktop
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -53,6 +55,23 @@ object Replacement {
         val words = n.trim().split(Regex("\\s+"))
         listOfNotNull(n, words.take(3).joinToString(" ").takeIf { words.size > 3 })
     }.distinctBy(::key).take(6)
+
+    /** Nearly the same name, at most one letter in seven apart. Only offered for the user to tick. */
+    fun looksLike(names: List<String>, other: List<String>): Boolean = names.any { n ->
+        val a = key(n)
+        a.length >= 8 && other.any { o -> key(o).let { b -> b.length >= 8 && distance(a, b) * 100 <= maxOf(a.length, b.length) * 15 } }
+    }
+
+    private fun distance(a: String, b: String): Int {
+        var row = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val next = IntArray(b.length + 1)
+            next[0] = i
+            for (j in 1..b.length) next[j] = minOf(next[j - 1] + 1, row[j] + 1, row[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            row = next
+        }
+        return row[b.length]
+    }
 
     /** Spaces, punctuation and case differ between sites; letters and digits do not. */
     fun key(title: String) = title.filter(Char::isLetterOrDigit).lowercase()
@@ -150,11 +169,14 @@ enum class Health { FINE, NO_SOURCE, NOT_LOADING, NO_COVER }
 class Checked(val entry: Entry, val health: Health, val names: List<String> = Replacement.names(entry.title, entry.tracks.map { it.title }))
 
 /** A fix waiting for approval: where it comes from, how many chapters it has there (null for a cover), and doing it. */
-class Proposal(val source: String, val chapters: Int?, val apply: (Store) -> Unit)
+class Proposal(val source: String, val chapters: Int?, val sure: Boolean = true, val apply: (Store) -> Unit)
 
 /** Finds library titles that no longer work, and offers to put them right. */
 object Doctor {
     private const val TIMEOUT_MS = 30_000L
+
+    /** The source asked last, shown while fixes are looked for. */
+    var searching by androidx.compose.runtime.mutableStateOf("")
     private val WELL_STOCKED = listOf("Weeb Central", "ComicK", "MangaBuddy", "MangaKatana")
 
     private suspend fun <T> guarded(block: suspend () -> T): T? = try {
@@ -218,13 +240,19 @@ object Doctor {
     /** The server's English sources, when one is connected: Mihon extensions the PC itself cannot run. */
     private fun serverTargets() = Suwayomi.sources.filter { it.lang == "en" && !it.nsfw }.take(8).map { SERVER_SOURCE + it.id }
 
+    /** Titles the user wants left out of scans. */
+    fun skipped(): Set<String> = Options["scan_skip", ""].split('\n').filter { it.isNotEmpty() }.toSet()
+
+    fun skip(key: String, on: Boolean) = Options.set("scan_skip", (if (on) skipped() + key else skipped() - key).joinToString("\n"))
+
     fun targets(checked: List<Checked>): List<String> {
         val dead = checked.groupBy { it.entry.source }
             .filterValues { all -> all.count { it.health == Health.NOT_LOADING } * 2 > all.size }.keys
         val used = checked.filter { it.health == Health.FINE }.groupingBy { it.entry.source }.eachCount()
             .entries.sortedByDescending { it.value }.map { it.key }
         val stocked = listOf("MANGADEX") + WELL_STOCKED.mapNotNull { w -> Sources.all.firstOrNull { it.title.equals(w, true) }?.name }
-        return (used + stocked).distinct().filter { it !in dead && Sources.named(it) != null }.take(10) + serverTargets()
+        // A source that failed for most of its titles is asked last, not left out
+        return (used + stocked).distinct().filter { Sources.named(it) != null }.sortedBy { it in dead }.take(12) + serverTargets()
     }
 
     private fun reach(manga: org.koitharu.kotatsu.parsers.model.Manga) =
@@ -241,7 +269,7 @@ object Doctor {
     }
 
     /** Each source is asked under each name until a title that shares a name turns up. */
-    private suspend fun search(names: List<String>, from: List<String>) = coroutineScope {
+    private suspend fun search(names: List<String>, from: List<String>, loose: Boolean = false) = coroutineScope {
         val gate = Semaphore(3)
         from.map { name ->
             async {
@@ -249,6 +277,7 @@ object Doctor {
                     if (Suwayomi.isServerSource(name)) return@withPermit guarded { serverSearch(names, name) }
                     guarded {
                         val source = Sources.named(name)!!
+                        searching = source.title
                         val parser = Sources.parser(source)
                         val order = parser.availableSortOrders.first()
                         var verified: org.koitharu.kotatsu.parsers.model.Manga? = null
@@ -256,6 +285,11 @@ object Doctor {
                             val results = parser.getList(0, order, MangaListFilter(query = query))
                             val byName = results.firstOrNull { Replacement.shareName(names, Replacement.names(it.title, it.altTitles)) }
                             if (byName != null) { verified = parser.getDetails(byName); break }
+                            if (loose) {
+                                val near = results.firstOrNull { Replacement.looksLike(names, Replacement.names(it.title, it.altTitles)) }
+                                if (near != null) { verified = parser.getDetails(near); break }
+                                continue
+                            }
                             // Sites name a title differently: the first two results are opened and their other names checked
                             if (n < 2) {
                                 verified = results.take(3).firstNotNullOfOrNull { c ->
@@ -289,8 +323,13 @@ object Doctor {
         }
         val current = guarded { details(entry) }?.let(::reach) ?: Reach.of(emptyList())
         val found = search(checked.names, targets.filter { it != entry.source }).map { it to reach(it) }
-        // A source that no longer loads the title is left for the next best one, even with fewer chapters
-        val target = Replacement.best(found, current) ?: Replacement.nextBest(found, current).takeIf { checked.health == Health.NOT_LOADING } ?: run {
+        // A source that is gone or broken is left for the next best one, even with fewer chapters
+        var sure = true
+        fun nearest(near: List<Pair<org.koitharu.kotatsu.parsers.model.Manga, Reach>>) =
+            (Replacement.best(near, current) ?: Replacement.nextBest(near, current))?.also { sure = false }
+        val target = Replacement.best(found, current) ?: Replacement.nextBest(found, current)
+            ?: nearest(search(checked.names, targets.filter { it != entry.source }, loose = true).map { it to reach(it) })
+            ?: run {
             // No source with every chapter: the picture may still be had from one that has the title
             if (entry.cover != null && coverLoads(entry)) return null
             val picture = search(checked.names, targets.filter { it != entry.source }).firstOrNull { it.coverUrl != null }
@@ -304,7 +343,8 @@ object Doctor {
                 Log.add("Cover fixed", entry.title, "found on the web")
             }
         }
-        return Proposal(target.source.name, reach(target).chapters) { store ->
+        val from = if (sure) target.source.name else "${target.source.name} as \"${target.title}\""
+        return Proposal(from, reach(target).chapters, sure) { store ->
             move(store, entry, target)
             Log.add("Moved", entry.title, "to ${target.source.name} as \"${target.title}\", ${reach(target).chapters} chapters")
         }

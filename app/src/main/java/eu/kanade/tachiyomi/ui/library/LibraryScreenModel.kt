@@ -254,7 +254,10 @@ class LibraryScreenModel(
                     .distinctUntilChanged(),
                 // KMK -->
                 combine(
-                    libraryPreferences.sortingMode.changes(),
+                    combine(
+                        libraryPreferences.sortingMode.changes(),
+                        app.tachiredo.TitleChoices.pinned.changes(),
+                    ) { mode, _ -> mode },
                     libraryPreferences.showHiddenCategories.changes(),
                     libraryPreferences.showEmptyCategoriesSearch.changes(),
                     ::Triple,
@@ -270,7 +273,8 @@ class LibraryScreenModel(
                     .applyGrouping(
                         data.categories,
                         // KMK -->
-                        if (filterCategory && includedCategories.isNotEmpty()) {
+                        // A search shows its matches from every category together
+                        if ((filterCategory && includedCategories.isNotEmpty()) || !state.value.searchQuery.isNullOrBlank()) {
                             LibraryGroup.UNGROUPED
                         } else {
                             groupType
@@ -710,7 +714,8 @@ class LibraryScreenModel(
             }
         }
 
-        return mapValues { (key, value) ->
+        val pinned = app.tachiredo.TitleChoices.pinned.get()
+        val sorted = mapValues { (key, value) ->
             // SY -->
             val sort = groupSort ?: key.sort
             if (sort.type == LibrarySort.Type.Random) {
@@ -728,6 +733,9 @@ class LibraryScreenModel(
 
             manga.sortedWith(comparator).map { it.id }
         }
+        if (pinned.isEmpty()) return sorted
+        // Stable: pinned titles go first and everything keeps the chosen order
+        return sorted.mapValues { (_, ids) -> ids.sortedByDescending { "$it" in pinned } }
     }
 
     private fun getLibraryItemPreferencesFlow(): Flow<ItemPreferences> {
@@ -806,7 +814,12 @@ class LibraryScreenModel(
                         0
                     },
                     unreadCount = if (preferences.unreadBadge) {
-                        manga.unreadCount
+                        if (manga.manga.source == MERGED_SOURCE_ID) {
+                            getMergedChaptersByMangaId.await(manga.manga.id, applyFilter = true)
+                                .count { !it.read }.toLong()
+                        } else {
+                            manga.unreadCount
+                        }
                     } else {
                         0
                     },
@@ -1264,6 +1277,8 @@ class LibraryScreenModel(
                 if (query.startsWith("id:", true)) {
                     return@filter mangaId == query.substringAfter("id:").toLongOrNull()
                 }
+                // Titles hold colons and commas that the query syntax would take apart
+                if (item.libraryManga.manga.title.contains(query.trim(), true)) return@filter true
                 val sourceId = item.libraryManga.manga.source
                 if (query.startsWith("src:", true)) {
                     val querySource = query.substringAfter("src:")

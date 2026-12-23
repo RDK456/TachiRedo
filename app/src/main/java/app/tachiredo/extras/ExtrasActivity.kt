@@ -34,13 +34,16 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Balance
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Healing
@@ -48,12 +51,14 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
@@ -65,7 +70,9 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.ViewComfy
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.AlertDialog
@@ -600,6 +607,9 @@ private val GUIDE = Icons.Outlined.run {
                 GuideEntry(Spellcheck, "Glossary", "Glossary for this series: your own words for names"),
                 GuideEntry(MusicNote, "Reading music", "Reading music on / off"),
                 GuideEntry(Watch, "Watch or headset", "Turn pages from a watch or headset on / off. A gamepad works too"),
+                GuideEntry(Edit, "Chapter options", "Long-press a chapter > Edit: rename it, prefer its scanlator, skip first pages"),
+                GuideEntry(Contrast, "E-reader mode", "Settings > Reader > E-reader mode"),
+                GuideEntry(Keyboard, "Keyboard", "Space and Shift+Space scroll a long strip"),
             ),
         ),
         GuideSection(
@@ -645,6 +655,19 @@ private val GUIDE = Icons.Outlined.run {
                 GuideEntry(PlaylistAdd, "Import from tracking", "Adds titles on your tracking lists that the library lacks"),
                 GuideEntry(ContentCopy, "Find duplicates", "Same series twice, under any name or category. Keeps the one with a working source and the most chapters"),
                 GuideEntry(History, "Log", "Everything the tools changed, in one list"),
+                GuideEntry(Block, "Don't scan", "Leave a title out of scans; bring it back from the same page"),
+            ),
+        ),
+        GuideSection(
+            "Library extras",
+            "Small choices that save time",
+            PushPin,
+            listOf(
+                GuideEntry(PushPin, "Pin to top", "Long-press covers > Pin to top"),
+                GuideEntry(Search, "Search", "Matches from every category show together"),
+                GuideEntry(VisibilityOff, "Incognito categories", "Settings > Security and privacy"),
+                GuideEntry(Update, "Extensions", "Settings > Browse > Update extensions automatically"),
+                GuideEntry(Book, "Volumes", "Settings > Tracking > Track volumes as volumes"),
             ),
         ),
         GuideSection(

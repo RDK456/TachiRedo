@@ -119,7 +119,10 @@ class MyAnimeListApi(
                 .add("status", track.toMyAnimeListStatus() ?: "reading")
                 .add("is_rereading", (track.status == MyAnimeList.REREADING).toString())
                 .add("score", track.score.toString())
-                .add("num_chapters_read", track.last_chapter_read.toInt().toString())
+                .add(
+                    if (app.tachiredo.Volumes.counts(track.tracker_id, track.remote_id)) "num_volumes_read" else "num_chapters_read",
+                    track.last_chapter_read.toInt().toString(),
+                )
             convertToIsoDate(track.started_reading_date)?.let {
                 formBodyBuilder.add("start_date", it)
             }
@@ -261,7 +264,11 @@ class MyAnimeListApi(
         return track.apply {
             val isRereading = listStatus.isRereading
             status = if (isRereading) MyAnimeList.REREADING else getStatus(listStatus.status)
-            last_chapter_read = listStatus.numChaptersRead
+            last_chapter_read = if (app.tachiredo.Volumes.counts(tracker_id, remote_id)) {
+                listStatus.numVolumesRead
+            } else {
+                listStatus.numChaptersRead
+            }
             score = listStatus.score.toDouble()
             listStatus.startDate?.let { started_reading_date = parseDate(it) }
             listStatus.finishDate?.let { finished_reading_date = parseDate(it) }

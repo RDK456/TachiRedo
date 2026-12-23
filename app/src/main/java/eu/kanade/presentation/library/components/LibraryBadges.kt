@@ -6,8 +6,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.LocalLibrary
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -126,4 +130,11 @@ private fun BadgePreview() {
             LanguageBadge(isLocal = false, sourceLanguage = "vi")
         }
     }
+}
+
+@Composable
+internal fun PinBadge(mangaId: Long) {
+    val pinned by remember { app.tachiredo.TitleChoices.pinned.changes() }
+        .collectAsState(app.tachiredo.TitleChoices.pinned.get())
+    if ("$mangaId" in pinned) Badge(imageVector = Icons.Outlined.PushPin)
 }

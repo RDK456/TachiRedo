@@ -63,6 +63,10 @@ object SettingsBrowseScreen : SearchableSettings {
                 preferenceItems = persistentListOf(
                     // KMK -->
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = app.tachiredo.TitleChoices.autoUpdateExtensions,
+                        title = stringResource(KMR.strings.tachiredo_auto_extensions),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = sourcePreferences.relatedMangas,
                         title = stringResource(KMR.strings.pref_source_related_mangas),
                         subtitle = stringResource(KMR.strings.pref_source_related_mangas_summary),

@@ -329,7 +329,7 @@ class ReaderViewModel @JvmOverloads constructor(
             .sortedWith(getChapterSort(manga, sortDescending = false))
             .run {
                 if (readerPreferences.skipDupe.get()) {
-                    removeDuplicates(selectedChapter)
+                    removeDuplicates(selectedChapter, app.tachiredo.TitleChoices.group(manga.id))
                 } else {
                     this
                 }
@@ -345,7 +345,17 @@ class ReaderViewModel @JvmOverloads constructor(
             .map(::ReaderChapter)
     }
 
-    val incognitoMode: Boolean by lazy { getIncognitoState.await(manga?.source, manga?.genre) }
+    val incognitoMode: Boolean by lazy {
+        getIncognitoState.await(manga?.source, manga?.genre) || inIncognitoCategory()
+    }
+
+    private fun inIncognitoCategory(): Boolean {
+        val private = app.tachiredo.TitleChoices.incognitoCategories.get()
+        val id = manga?.id ?: return false
+        if (private.isEmpty()) return false
+        val get = Injekt.get<tachiyomi.domain.category.interactor.GetCategories>()
+        return runBlocking { get.await(id) }.any { "${it.id}" in private }
+    }
     private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading.get()
 
     init {
@@ -734,7 +744,7 @@ class ReaderViewModel @JvmOverloads constructor(
 
             val chaptersToDownload = getNextChapters.await(manga.id, nextChapter.id!!).run {
                 if (readerPreferences.skipDupe.get()) {
-                    removeDuplicates(nextChapter.toDomainChapter()!!)
+                    removeDuplicates(nextChapter.toDomainChapter()!!, app.tachiredo.TitleChoices.group(manga.id))
                 } else {
                     this
                 }

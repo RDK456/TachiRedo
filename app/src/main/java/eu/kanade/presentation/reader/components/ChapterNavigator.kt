@@ -62,6 +62,13 @@ import tachiyomi.presentation.core.components.material.Slider
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.abs
 
+/** Past 200 pages a slider cannot be aimed, so it covers the hundred around the page being read. */
+internal fun pageWindow(current: Int, total: Int): IntRange {
+    if (total <= 200) return 1..total
+    val start = (current - 1).coerceAtLeast(0) / 100 * 100 + 1
+    return start..minOf(start + 99, total).coerceAtLeast(start + 1)
+}
+
 @Composable
 fun ChapterNavigator(
     isRtl: Boolean,
@@ -174,7 +181,7 @@ fun ChapterNavigator(
                                 .weight(1f)
                                 .padding(horizontal = 8.dp),
                             value = currentPage,
-                            valueRange = 1..totalPages,
+                            valueRange = pageWindow(currentPage, totalPages),
                             onValueChange = f@{
                                 if (it == currentPage) return@f
                                 jumps.dragged()
@@ -312,7 +319,7 @@ fun ChapterNavigatorVert(
                         }
                         .weight(1f),
                     value = currentPage,
-                    valueRange = 1..totalPages,
+                    valueRange = pageWindow(currentPage, totalPages),
                     onValueChange = f@{
                         if (it == currentPage) return@f
                         jumps.dragged()

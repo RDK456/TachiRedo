@@ -41,10 +41,13 @@ enum class Health { FINE, NO_SOURCE, NOT_LOADING, NO_COVER }
 class Checked(val manga: Manga, val health: Health)
 
 /** A fix waiting for approval: where from, how many chapters it has there (null for a cover), and doing it. */
-class Proposal(val source: String, val chapters: Int?, val apply: suspend () -> Boolean)
+class Proposal(val source: String, val chapters: Int?, val sure: Boolean = true, val apply: suspend () -> Boolean)
 
 /** Finds library entries that no longer work, and puts them right. */
 class LibraryDoctor {
+
+    /** Told the name of each source as it is asked. */
+    var onSearching: (String) -> Unit = {}
 
     private val context = Injekt.get<Application>()
     private val sources = Injekt.get<SourceManager>()
@@ -113,7 +116,8 @@ class LibraryDoctor {
 
     /**
      * Where to look: the sources the user chose for migration, else pinned ones, those the working entries come
-     * from and the most reliable. Never one that just failed for most of its entries.
+     * from and the most reliable, then other enabled ones, [MOST] in all. One that just failed for most of its entries comes
+     * last. They are asked [SEARCHED] at a time, until one has the title.
      */
     fun searchSources(checked: List<Checked>): List<CatalogueSource> {
         val dead = checked.groupBy { it.manga.source }
@@ -132,10 +136,13 @@ class LibraryDoctor {
                 sources.getVisibleOnlineSources().firstOrNull { it.name == name && it.lang in languages }?.id
             }
         }
-        return ids.distinct()
-            .filter { it !in dead && it.toString() !in disabled }
+        val others = sources.getVisibleOnlineSources().filter { it.lang in languages }.map { it.id }
+        return (ids + others).distinct()
+            .filter { it.toString() !in disabled }
+            .sortedBy { it in dead }
             .mapNotNull { sources.get(it) as? CatalogueSource }
-            .take(SEARCHED)
+            // Hundreds of sites are built in: a title none of these has is left to the user
+            .take(maxOf(chosen.size, MOST))
     }
 
     /** Every name the entry goes by: its own, the ones its source listed, and the titles the tracking sites have for it. */
@@ -159,7 +166,10 @@ class LibraryDoctor {
             }
         } else {
             // No source with every chapter: the picture may still be had from one that has the title
-            move(entry.manga, targets, entry.health == Health.NOT_LOADING) ?: if (coverLoads(entry.manga)) null else cover(entry.manga, targets)
+            // A source that is gone or broken: the next best one will do. Then, for the user to judge, a near name
+            targets.chunked(SEARCHED).firstNotNullOfOrNull { move(entry.manga, it, orNextBest = true) }
+                ?: move(entry.manga, targets.take(SEARCHED), orNextBest = true, loose = true)
+                ?: if (coverLoads(entry.manga)) null else cover(entry.manga, targets)
         }
 
     /**
@@ -167,7 +177,7 @@ class LibraryDoctor {
      * exactly that name with chapters.
      */
     suspend fun add(title: String, targets: List<CatalogueSource>): Manga? {
-        val found = search(listOf(title), listOf(title), targets) { source, result ->
+        val found = search(listOf(title), listOf(title), targets.take(SEARCHED)) { source, result ->
             val local = toLocal(result.toDomainManga(source.id))
             update(local, fetchDetails = true, fetchChapters = true).getOrThrow()
             local to reach(local.id)
@@ -180,9 +190,14 @@ class LibraryDoctor {
      * A move to the source that has the same title and every chapter there is now. Chapters read, categories and
      * the rest go along, as in any migration.
      */
-    private suspend fun move(manga: Manga, targets: List<CatalogueSource>, orNextBest: Boolean = false): Proposal? {
+    private suspend fun move(
+        manga: Manga,
+        targets: List<CatalogueSource>,
+        orNextBest: Boolean = false,
+        loose: Boolean = false,
+    ): Proposal? {
         val names = namesOf(manga)
-        val found = search(Replacement.queries(names), names, targets.filter { it.id != manga.source }) { source, result ->
+        val found = search(Replacement.queries(names), names, targets.filter { it.id != manga.source }, loose) { source, result ->
             val local = toLocal(result.toDomainManga(source.id))
             update(local, fetchChapters = true).getOrThrow()
             val reach = reach(local.id)
@@ -191,7 +206,7 @@ class LibraryDoctor {
         val now = reach(manga.id)
         // A source that no longer loads the title is left for the next best one, even with fewer chapters
         val (target, sourceName, chapters) = Replacement.best(found, now) ?: (if (orNextBest) Replacement.nextBest(found, now) else null) ?: return null
-        return Proposal(sourceName, chapters) {
+        return Proposal(if (loose) "$sourceName as \"${target.title}\"" else sourceName, chapters, sure = !loose) {
             guarded {
                 val readNumbers = getChapters.await(manga.id).filter { it.read }.map { it.chapterNumber }
                 val offset = guarded { numberingOffset(manga, target) } ?: 0
@@ -243,7 +258,7 @@ class LibraryDoctor {
     /** For an entry that reads fine but has no picture: the cover the same title has elsewhere. */
     suspend fun cover(manga: Manga, targets: List<CatalogueSource>): Proposal? {
         val names = namesOf(manga)
-        for (source in targets.filterIsInstance<HttpSource>().filter { it.id != manga.source }) {
+        for (source in targets.take(SEARCHED).filterIsInstance<HttpSource>().filter { it.id != manga.source }) {
             val url = guarded { matching(source, Replacement.queries(names), names)?.thumbnail_url } ?: continue
             return Proposal(source.name, null) {
                 guarded {
@@ -274,11 +289,14 @@ class LibraryDoctor {
         source: CatalogueSource,
         queries: List<String>,
         names: List<String>,
+        loose: Boolean = false,
     ): eu.kanade.tachiyomi.source.model.SManga? {
         for ((n, query) in queries.withIndex()) {
             val results = source.getSearchManga(1, query, source.getFilterList()).mangas
             results.firstOrNull { Replacement.shareName(names, Replacement.names(it.title, it.memo)) }?.let { return it }
-            if (n < 2) {
+            if (loose) {
+                results.firstOrNull { Replacement.looksLike(names, Replacement.names(it.title, it.memo)) }?.let { return it }
+            } else if (n < 2) {
                 for (candidate in results.take(3)) {
                     val details = runCatching { source.getMangaUpdate(candidate, emptyList(), fetchDetails = true, fetchChapters = false).manga }.getOrNull() ?: continue
                     if (Replacement.shareName(names, Replacement.names(candidate.title, details.memo))) {
@@ -295,13 +313,15 @@ class LibraryDoctor {
         queries: List<String>,
         names: List<String>,
         targets: List<CatalogueSource>,
+        loose: Boolean = false,
         load: suspend (CatalogueSource, eu.kanade.tachiyomi.source.model.SManga) -> Pair<T, Reach>,
     ): List<Pair<T, Reach>> = coroutineScope {
         val at = Semaphore(PARALLEL_SOURCES)
         targets.map { source ->
             async {
                 at.withPermit {
-                    guarded { matching(source, queries, names)?.let { load(source, it) } }
+                    onSearching(source.name)
+                    guarded { matching(source, queries, names, loose)?.let { load(source, it) } }
                 }
             }
         }.awaitAll().filterNotNull()
@@ -320,7 +340,7 @@ class LibraryDoctor {
         val names = namesOf(manga)
         val own = listOfNotNull(sources.get(manga.source) as? CatalogueSource)
         val at = Semaphore(PARALLEL_SOURCES)
-        (own + searchSources(emptyList())).distinctBy { it.id }.map { source ->
+        (own + searchSources(emptyList()).take(SEARCHED)).distinctBy { it.id }.map { source ->
             async {
                 at.withPermit {
                     guarded {
@@ -355,6 +375,7 @@ class LibraryDoctor {
     private companion object {
         const val PARALLEL_SOURCES = 3
         const val SEARCHED = 10
+        const val MOST = 30
         const val TIMEOUT_MS = 30_000L
     }
 }

@@ -137,11 +137,12 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
             val query = $$"""
             |mutation UpdateManga(
                 |$listId: Int, $progress: Int, $status: MediaListStatus, $private: Boolean,
-                |$score: Int, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput
+                |$score: Int, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput, $progressVolumes: Int
             |) {
                 |SaveMediaListEntry(
                     |id: $listId, progress: $progress, status: $status, private: $private,
-                    |scoreRaw: $score, startedAt: $startedAt, completedAt: $completedAt
+                    |scoreRaw: $score, startedAt: $startedAt, completedAt: $completedAt,
+                    |progressVolumes: $progressVolumes
                 |) {
                     |id
                     |status
@@ -154,7 +155,9 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                 put("query", query)
                 putJsonObject("variables") {
                     put("listId", track.library_id)
-                    put("progress", track.last_chapter_read.toInt())
+                    // A variable left out leaves that field as it is on the list
+                    val volumes = app.tachiredo.Volumes.counts(track.tracker_id, track.remote_id)
+                    put(if (volumes) "progressVolumes" else "progress", track.last_chapter_read.toInt())
                     put("status", track.toApiStatus())
                     put("score", track.score.toInt())
                     put("startedAt", createDate(track.started_reading_date))
@@ -269,6 +272,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                         |status
                         |scoreRaw: score(format: POINT_100)
                         |progress
+                        |progressVolumes
                         |private
                         |startedAt {
                             |year

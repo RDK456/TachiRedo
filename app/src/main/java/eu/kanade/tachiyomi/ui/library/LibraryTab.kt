@@ -196,7 +196,8 @@ data object LibraryTab : Tab {
                         scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
                     )
                     if (state.selection.isEmpty()) {
-                        app.tachiredo.doctor.NeedsFixingLine(state.libraryData.favorites.map { it.libraryManga.manga.id to it.libraryManga.manga.source }) {
+                        val titles = remember(state.libraryData.favorites) { state.libraryData.favorites.map { it.libraryManga.manga } }
+                        app.tachiredo.doctor.NeedsFixingLine(titles) {
                             navigator.push(app.tachiredo.doctor.LibraryDoctorScreen(it))
                         }
                     }
@@ -211,6 +212,10 @@ data object LibraryTab : Tab {
                     onDownloadClicked = screenModel::performDownloadAction
                         .takeIf { state.selectedManga.fastAll { !it.isLocal() } },
                     onDeleteClicked = screenModel::openDeleteMangaDialog,
+                    onPinClicked = {
+                        app.tachiredo.TitleChoices.togglePin(state.selectedManga.map { it.id })
+                        screenModel.clearSelection()
+                    },
                     onLibraryToolsClicked = {
                         val selection = state.selectedManga.map { it.id }
                         screenModel.clearSelection()

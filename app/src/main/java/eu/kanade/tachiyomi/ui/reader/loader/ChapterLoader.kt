@@ -70,6 +70,7 @@ class ChapterLoader(
                     page != null // <-- EH
                 ) {
                     chapter.requestedPage = /* SY --> */ page ?: /* SY <-- */ chapter.chapter.last_page_read
+                        .takeIf { it > 0 } ?: app.tachiredo.TitleChoices.skip(manga.id).coerceAtMost(pages.lastIndex)
                 }
 
                 chapter.state = ReaderChapter.State.Loaded(pages)

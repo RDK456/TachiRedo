@@ -30,7 +30,9 @@ import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.RemoveDone
 import androidx.compose.material.icons.outlined.SwapCalls
@@ -83,6 +85,7 @@ fun MangaBottomActionMenu(
     onMarkPreviousAsReadClicked: (() -> Unit)? = null,
     onDownloadClicked: (() -> Unit)? = null,
     onDeleteClicked: (() -> Unit)? = null,
+    onRenameClicked: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -168,6 +171,15 @@ fun MangaBottomActionMenu(
                         toConfirm = confirm[5],
                         onLongClick = { onLongClickItem(5) },
                         onClick = onDownloadClicked,
+                    )
+                }
+                if (onRenameClicked != null) {
+                    Button(
+                        title = stringResource(MR.strings.action_edit),
+                        icon = Icons.Outlined.Edit,
+                        toConfirm = false,
+                        onLongClick = {},
+                        onClick = onRenameClicked,
                     )
                 }
                 if (onDeleteClicked != null) {
@@ -265,6 +277,7 @@ fun LibraryBottomActionMenu(
     onDeleteClicked: () -> Unit,
     onMigrateClicked: () -> Unit,
     onLibraryToolsClicked: () -> Unit,
+    onPinClicked: () -> Unit,
     // KMK -->
     onMergeClicked: () -> Unit,
     onSelectionUpdateClicked: () -> Unit,
@@ -308,6 +321,13 @@ fun LibraryBottomActionMenu(
                     )
                     .padding(horizontal = 8.dp, vertical = 12.dp),
             ) {
+                Button(
+                    title = stringResource(KMR.strings.tachiredo_pin),
+                    icon = Icons.Outlined.PushPin,
+                    toConfirm = false,
+                    onLongClick = {},
+                    onClick = onPinClicked,
+                )
                 Button(
                     title = stringResource(MR.strings.action_move_category),
                     icon = Icons.AutoMirrored.Outlined.Label,

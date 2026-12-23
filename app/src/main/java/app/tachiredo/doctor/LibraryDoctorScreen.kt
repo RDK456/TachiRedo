@@ -13,12 +13,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +52,7 @@ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.launch
 import mihon.feature.migration.config.MigrationConfigScreen
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
@@ -82,12 +87,12 @@ class LibraryDoctorScreen(
                     navigateUp = navigator::pop,
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        TextButton(onClick = { navigator.push(app.tachiredo.doctor.ActivityLogScreen()) }) {
-                            Text(stringResource(KMR.strings.tachiredo_log))
+                        IconButton(onClick = { navigator.push(app.tachiredo.doctor.ActivityLogScreen()) }) {
+                            Icon(Icons.Outlined.History, stringResource(KMR.strings.tachiredo_log))
                         }
                         if (!state.working && state.phase != LibraryTools.Phase.START) {
-                            TextButton(onClick = LibraryTools::reset) {
-                                Text(stringResource(KMR.strings.tachiredo_again))
+                            IconButton(onClick = LibraryTools::reset) {
+                                Icon(Icons.Outlined.Refresh, stringResource(KMR.strings.tachiredo_again))
                             }
                         }
                     },
@@ -156,6 +161,10 @@ class LibraryDoctorScreen(
                                 proposal != null && state.phase == LibraryTools.Phase.REPORT
                             },
                             onTick = { LibraryTools.toggle(id) },
+                            onSkip = {
+                                ScanSkip.add(listOf(entry.manga))
+                                LibraryTools.skip(id)
+                            }.takeIf { state.phase == LibraryTools.Phase.REPORT },
                         ) { navigator.push(MangaScreen(id)) }
                     }
                 }
@@ -254,6 +263,13 @@ class LibraryDoctorScreen(
                 )
             }
         }
+        val last = remember { LibraryTools.lastProblems.get().mapNotNull(String::toLongOrNull).toSet() }
+        if (ids.isEmpty() && last.isNotEmpty()) {
+            OutlinedButton(onClick = { LibraryTools.start(context, LibraryTools.Action.FULL_SCAN, last) }) {
+                Text(stringResource(KMR.strings.tachiredo_last_problems, last.size))
+            }
+        }
+        SkipList(ids)
         if (ids.isEmpty()) {
             Choice(Icons.Outlined.ContentCopy, KMR.strings.tachiredo_duplicates, KMR.strings.tachiredo_duplicates_about) {
                 OutlinedButton(onClick = { navigator.push(DuplicatesScreen()) }) {
@@ -266,6 +282,49 @@ class LibraryDoctorScreen(
                 }
             }
         }
+    }
+
+    /** Leaves the selected titles out of scans, and lets earlier ones back in. */
+    @Composable
+    private fun SkipList(ids: Set<Long>) {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val skip by remember { ScanSkip.entries.changes() }.collectFlow(ScanSkip.entries.get())
+        var open by remember { mutableStateOf(false) }
+        var titles by remember { mutableStateOf(emptyList<Manga>()) }
+        LaunchedEffect(skip) { titles = LibraryDoctor().library().filter { ScanSkip.key(it) in skip } }
+        if (ids.isNotEmpty()) {
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        ScanSkip.add(LibraryDoctor().library().filter { it.id in ids })
+                        context.toast(KMR.strings.tachiredo_skip_done)
+                    }
+                },
+            ) { Text(stringResource(KMR.strings.tachiredo_skip)) }
+        }
+        if (titles.isEmpty()) return
+        TextButton(onClick = { open = true }) { Text(stringResource(KMR.strings.tachiredo_skip_list, titles.size)) }
+        if (!open) return
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(stringResource(KMR.strings.tachiredo_skip_list, titles.size)) },
+            text = {
+                LazyColumn {
+                    items(titles, key = { it.id }) { manga ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(manga.title, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            TextButton(onClick = { ScanSkip.entries.set(ScanSkip.entries.get() - ScanSkip.key(manga)) }) {
+                                Text(stringResource(KMR.strings.tachiredo_skip_undo))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { open = false }) { Text(stringResource(MR.strings.action_ok)) }
+            },
+        )
     }
 
     @Composable
@@ -306,6 +365,9 @@ class LibraryDoctorScreen(
                     progress = { state.done.toFloat() / state.total.coerceAtLeast(1) },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (state.searching.isNotEmpty()) {
+                    Text(stringResource(KMR.strings.tachiredo_searching, state.searching), style = MaterialTheme.typography.labelMedium)
+                }
                 state.active.forEach { title ->
                     Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -366,6 +428,7 @@ class LibraryDoctorScreen(
         problem: String? = null,
         ticked: Boolean? = null,
         onTick: () -> Unit = {},
+        onSkip: (() -> Unit)? = null,
         onClick: () -> Unit,
     ) {
         OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -391,6 +454,9 @@ class LibraryDoctorScreen(
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
+                    if (onSkip != null) {
+                        TextButton(onClick = onSkip) { Text(stringResource(KMR.strings.tachiredo_skip)) }
+                    }
                 }
                 if (ticked != null) Checkbox(checked = ticked, onCheckedChange = { onTick() })
             }

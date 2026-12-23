@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.extension.model.isOutdatedComparedTo
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import exh.source.BlacklistedSources
 import exh.source.ExhPreferences
+import kotlinx.coroutines.withTimeoutOrNull
 import mihon.domain.extension.model.FetchedExtensions
 import mihon.domain.extension.repository.ExtensionStoreRepository
 import tachiyomi.core.common.util.lang.withIOContext
@@ -81,7 +82,12 @@ internal class ExtensionApi {
             }
         }
 
-        if (extensionsWithUpdate.isNotEmpty()) {
+        if (extensionsWithUpdate.isNotEmpty() && app.tachiredo.TitleChoices.autoUpdateExtensions.get()) {
+            // Android may still ask before each one, depending on the installer chosen
+            extensionsWithUpdate.forEach { extension ->
+                withTimeoutOrNull(120_000) { extensionManager.updateExtension(extension).collect {} }
+            }
+        } else if (extensionsWithUpdate.isNotEmpty()) {
             ExtensionUpdateNotifier(context).promptUpdates(extensionsWithUpdate.map { it.name })
         }
     }

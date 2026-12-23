@@ -109,6 +109,9 @@ Covers shown belong to their owners.
 - Categories, updates, history, statistics, downloads.
 - Scan and fix: repair covers, move dead entries to a working source, fix chapter numbering.
 - Find duplicates: by any name, keeps the working copy with the most chapters.
+- Leave titles out of scans; near-name matches are offered for you to approve.
+- Pin titles to the top; search matches from every category together (Android).
+- Rename chapters, prefer a scanlator, skip the first pages of new chapters (Android).
 - Hundreds of manga and novel sites built in; Mihon/Komikku extensions work, on the PC too.
 - Global search, source presets and filters, hide 18+ sources, local CBZ and OPDS.
 - Source migration, merged entries, home screen widgets.
@@ -132,6 +135,7 @@ Covers shown belong to their owners.
 - MyAnimeList, AniList, Kitsu, MangaUpdates, Shikimori, Bangumi, MDList, Komga, Kavita, Suwayomi.
 - ComicK, MangaBaka and Hardcover; import your library from tracker lists.
 - Matches titles by alternate names; automatic and whole-library tracking.
+- Optional volume tracking for AniList and MyAnimeList (Android).
 
 </details>
 
@@ -161,6 +165,7 @@ Covers shown belong to their owners.
 - Paper theme with white rounded panels and a red accent; dark and pure black themes.
 - App lock, incognito, screenshot protection, proxy, DNS over HTTPS, Cloudflare pass.
 - In-app updates on phone and PC: stable only, or betas too.
+- E-reader mode, incognito categories, automatic extension updates (Android).
 
 </details>
 

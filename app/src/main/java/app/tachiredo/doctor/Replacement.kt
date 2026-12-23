@@ -43,6 +43,18 @@ object Replacement {
         listOfNotNull(n, words.take(3).joinToString(" ").takeIf { words.size > 3 })
     }.distinctBy(::key).take(6)
 
+    /**
+     * Nearly the same name: a spelling apart, not another series. Only ever offered for the user to tick, never
+     * applied by itself.
+     */
+    fun looksLike(names: List<String>, other: List<String>): Boolean {
+        val close = com.aallam.similarity.NormalizedLevenshtein()
+        return names.any { n ->
+            val a = key(n)
+            a.length >= 8 && other.any { o -> key(o).let { b -> b.length >= 8 && close.similarity(a, b) >= 0.85 } }
+        }
+    }
+
     /** Spaces, punctuation and case differ between sites; letters and digits do not. */
     fun sameTitle(a: String, b: String): Boolean = key(a).let { it.isNotEmpty() && it == key(b) }
 

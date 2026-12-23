@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
@@ -77,8 +78,17 @@ object SettingsSecurityScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val securityPreferences = remember { Injekt.get<SecurityPreferences>() }
         val privacyPreferences = remember { Injekt.get<PrivacyPreferences>() }
-        return buildList(2) {
+        val categories by remember { Injekt.get<tachiyomi.domain.category.interactor.GetCategories>().subscribe() }
+            .collectAsStateWithLifecycle(initialValue = emptyList())
+        return buildList(3) {
             add(getSecurityGroup(securityPreferences))
+            add(
+                Preference.PreferenceItem.MultiSelectListPreference(
+                    preference = app.tachiredo.TitleChoices.incognitoCategories,
+                    entries = categories.filter { !it.isSystemCategory }.associate { "${it.id}" to it.name }.toImmutableMap(),
+                    title = stringResource(KMR.strings.tachiredo_incognito_categories),
+                ),
+            )
             if (!telemetryIncluded) return@buildList
             add(getFirebaseGroup(privacyPreferences))
         }

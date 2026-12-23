@@ -70,6 +70,8 @@ object LibraryTools {
         val imported: List<Manga> = emptyList(),
         /** Titles no source has. */
         val missing: List<String> = emptyList(),
+        /** The source asked last. */
+        val searching: String = "",
         /** Titles being worked on right now. */
         val active: List<String> = emptyList(),
     ) {
@@ -94,6 +96,11 @@ object LibraryTools {
             }
     }
 
+    /** Ids the last scan found broken: the report itself is lost if the app is closed. */
+    val lastProblems
+        get() = uy.kohesive.injekt.Injekt.get<tachiyomi.core.common.preference.PreferenceStore>()
+            .getStringSet(tachiyomi.core.common.preference.Preference.appStateKey("tachiredo_last_problems"), emptySet())
+
     private val mutable = MutableStateFlow(State())
     val state = mutable.asStateFlow()
 
@@ -114,6 +121,9 @@ object LibraryTools {
             .build()
         context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.REPLACE, request)
     }
+
+    /** Takes a title out of the report, once it has been excluded from scans. */
+    fun skip(id: Long) = update { it.copy(checked = it.checked.filter { c -> c.manga.id != id }, proposals = it.proposals - id) }
 
     fun toggle(id: Long) = update { it.copy(excluded = if (id in it.excluded) it.excluded - id else it.excluded + id) }
 
@@ -188,7 +198,8 @@ class LibraryJob(private val context: Context, params: WorkerParameters) : Corou
 
     private suspend fun scan(full: Boolean) {
         val doctor = LibraryDoctor()
-        val library = doctor.library().filter { chosen(it.id) }
+        val skip = ScanSkip.entries.get()
+        val library = doctor.library().filter { chosen(it.id) && ScanSkip.key(it) !in skip }
         LibraryTools.update { it.copy(total = library.size) }
         coroutineScope {
             val part = launch {
@@ -212,9 +223,11 @@ class LibraryJob(private val context: Context, params: WorkerParameters) : Corou
     /** Looks for a fix for each problem, so that the report has something to approve. */
     private suspend fun findFixes(doctor: LibraryDoctor) {
         val broken = LibraryTools.state.value.broken
+        LibraryTools.lastProblems.set(broken.map { "${it.manga.id}" }.toSet())
         LibraryTools.update {
             it.copy(phase = LibraryTools.Phase.FINDING, done = 0, total = broken.size, active = emptyList())
         }
+        doctor.onSearching = { name -> LibraryTools.update { it.copy(searching = name) } }
         val targets = if (broken.isEmpty()) emptyList() else doctor.searchSources(LibraryTools.state.value.checked)
         val slots = Semaphore(PARALLEL_FINDS)
         coroutineScope {
@@ -227,6 +240,8 @@ class LibraryJob(private val context: Context, params: WorkerParameters) : Corou
                             it.copy(
                                 done = it.done + 1,
                                 active = it.active - entry.manga.title,
+                                // A near name is offered unticked
+                                excluded = if (found?.sure == false) it.excluded + entry.manga.id else it.excluded,
                                 proposals = if (found == null) {
                                     it.proposals
                                 } else {
@@ -239,7 +254,7 @@ class LibraryJob(private val context: Context, params: WorkerParameters) : Corou
                 }
             }.awaitAll()
         }
-        LibraryTools.update { it.copy(phase = LibraryTools.Phase.REPORT) }
+        LibraryTools.update { it.copy(phase = LibraryTools.Phase.REPORT, searching = "") }
     }
 
     /** Does what was approved. */
@@ -257,6 +272,7 @@ class LibraryJob(private val context: Context, params: WorkerParameters) : Corou
                 (if (done) "" else "failed, ") + "from ${proposal.source}" + (proposal.chapters?.let { ", $it chapters" } ?: ""),
             )
             LibraryTools.update {
+                if (done) LibraryTools.lastProblems.set(LibraryTools.lastProblems.get() - "$id")
                 it.copy(done = it.done + 1, fixed = if (done) it.fixed + id else it.fixed, active = it.active - title)
             }
             showProgress()

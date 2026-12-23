@@ -1261,7 +1261,12 @@ private fun SharedMangaBottomActionMenu(
     fillFraction: Float,
     modifier: Modifier = Modifier,
 ) {
+    var renaming by remember { mutableStateOf<Chapter?>(null) }
+    renaming?.let { chapter ->
+        app.tachiredo.RenameChapterDialog(chapter) { renaming = null }
+    }
     MangaBottomActionMenu(
+        onRenameClicked = selected.singleOrNull()?.let { item -> { renaming = item.chapter } },
         visible = selected.isNotEmpty(),
         modifier = modifier.fillMaxWidth(fillFraction),
         onBookmarkClicked = {

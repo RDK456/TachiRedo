@@ -38,6 +38,12 @@ class TrackChapter(
             if (tracks.isEmpty()) return@withNonCancellableContext
             if (Injekt.get<GetManga>().await(mangaId)?.let(::skipsTracking) == true) return@withNonCancellableContext
 
+            if (app.tachiredo.Volumes.enabled.get()) {
+                val names = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(mangaId).map { it.name }
+                val volumes = app.tachiredo.Volumes.only(names)
+                tracks.forEach { app.tachiredo.Volumes.mark(it.trackerId, it.remoteId, volumes) }
+            }
+
             tracks.mapNotNull { track ->
                 val service = trackerManager.get(track.trackerId)
                 if (

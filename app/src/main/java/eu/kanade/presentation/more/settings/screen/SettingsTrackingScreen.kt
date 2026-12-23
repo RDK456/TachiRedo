@@ -134,6 +134,11 @@ object SettingsTrackingScreen : SearchableSettings {
 
         return listOf(
             Preference.PreferenceItem.SwitchPreference(
+                preference = app.tachiredo.Volumes.enabled,
+                title = stringResource(KMR.strings.tachiredo_volumes),
+                subtitle = stringResource(KMR.strings.tachiredo_volumes_about),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.autoTrackNewEntries,
                 title = stringResource(KMR.strings.tachiredo_auto_track),
                 subtitle = stringResource(KMR.strings.tachiredo_auto_track_summary),

@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.WebtoonScaleType
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerConfig
 import eu.kanade.tachiyomi.util.system.hasDisplayCutout
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -38,6 +39,7 @@ object SettingsReaderScreen : SearchableSettings {
     @Composable
     override fun getPreferences(): List<Preference> {
         val readerPref = remember { Injekt.get<ReaderPreferences>() }
+        val context = androidx.compose.ui.platform.LocalContext.current
         // SY -->
         val forceHorizontalSeekbar by readerPref.forceHorizontalSeekbar.collectAsState()
         // SY <--
@@ -94,6 +96,17 @@ object SettingsReaderScreen : SearchableSettings {
                 enabled = !forceHorizontalSeekbar,
             ),
             // SY <--
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(KMR.strings.tachiredo_ereader),
+                subtitle = stringResource(KMR.strings.tachiredo_ereader_about),
+                onClick = {
+                    readerPref.pageTransitionsPager.set(false)
+                    readerPref.pageTransitionsWebtoon.set(false)
+                    readerPref.doubleTapAnimSpeed.set(1)
+                    readerPref.flashOnPageChange.set(true)
+                    context.toast(KMR.strings.tachiredo_ereader_done)
+                },
+            ),
             /* SY -->
             Preference.PreferenceItem.SwitchPreference(
                 preference = readerPref.pageTransitions,

@@ -1,5 +1,6 @@
 package app.tachiredo.desktop
 
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,7 +66,8 @@ private val TOPICS = Icons.Rounded.run {
             GuideItem(SwapHoriz, "Source stopped working", "The title offers another source"),
         )),
         Topic("Library", LibraryBooks, "Keep titles working.", listOf(
-            GuideItem(Healing, "Scan and fix", "Library > Scan and fix. Quick checks one title per source, Full checks all. You approve each fix"),
+            GuideItem(Healing, "Scan and fix", "Library > Scan and fix. Quick checks one title per source, Full checks all. You approve each fix. A near-name match is left unticked"),
+            GuideItem(Block, "Don't scan", "Leave a title out of scans; bring it back under Excluded from scans"),
             GuideItem(ContentCopy, "Find duplicates", "Scan and fix > Find duplicates. Same series under any name or category; keeps the one with a working source and the most chapters"),
             GuideItem(History, "Log", "Scan and fix > Log of fixes and tracking"),
             GuideItem(Sync, "Track everything", "Settings > Scan, fix and track library"),

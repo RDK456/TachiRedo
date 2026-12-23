@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.track.anilist.dto
 
+import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -25,6 +26,7 @@ data class ALUserListItem(
     val status: String,
     val scoreRaw: Int,
     val progress: Int,
+    val progressVolumes: Int? = null,
     val startedAt: ALFuzzyDate,
     val completedAt: ALFuzzyDate,
     val media: ALSearchItem,
@@ -35,7 +37,7 @@ data class ALUserListItem(
             libraryId = this@ALUserListItem.id,
             listStatus = status,
             scoreRaw = scoreRaw,
-            chaptersRead = progress,
+            chaptersRead = if (app.tachiredo.Volumes.counts(TrackerManager.ANILIST, media.id)) progressVolumes ?: 0 else progress,
             startDateFuzzy = startedAt.toEpochMilli(),
             completedDateFuzzy = completedAt.toEpochMilli(),
             manga = media.toALManga(),
