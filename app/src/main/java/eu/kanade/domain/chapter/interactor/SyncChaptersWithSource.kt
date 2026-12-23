@@ -68,7 +68,7 @@ class SyncChaptersWithSource(
             .mapIndexed { i, sChapter ->
                 Chapter.create()
                     .copyFromSChapter(sChapter)
-                    .copy(name = renamed[sChapter.url] ?: with(ChapterSanitizer) { sChapter.name.sanitize(manga.title) })
+                    .copy(name = renamed[app.tachiredo.ChapterNames.key(manga.source, sChapter.url)] ?: with(ChapterSanitizer) { sChapter.name.sanitize(manga.title) })
                     .copy(mangaId = manga.id, sourceOrder = i.toLong())
             }
 
@@ -80,6 +80,15 @@ class SyncChaptersWithSource(
             sourceChapters.any { sourceChapter ->
                 dbChapter.url == sourceChapter.url
             }
+        }
+
+        // A downloaded chapter the source dropped stays readable, unless the source lists that number again
+        val listed = sourceChapters.mapTo(HashSet()) {
+            ChapterRecognition.parseChapterNumber(manga.ogTitle, it.name, it.chapterNumber)
+        }
+        val gone = removedChapters.filterNot {
+            it.chapterNumber !in listed &&
+                downloadManager.isChapterDownloaded(it.name, it.scanlator, it.url, manga.ogTitle, manga.source)
         }
 
         // Used to not set upload date of older chapters
@@ -151,7 +160,7 @@ class SyncChaptersWithSource(
         }
 
         // Return if there's nothing to add, delete, or update to avoid unnecessary db transactions.
-        if (newChapters.isEmpty() && removedChapters.isEmpty() && updatedChapters.isEmpty()) {
+        if (newChapters.isEmpty() && gone.isEmpty() && updatedChapters.isEmpty()) {
             if (manualFetch || manga.fetchInterval == 0 || manga.nextUpdate < fetchWindow.first) {
                 updateManga.awaitUpdateFetchInterval(
                     manga,
@@ -232,15 +241,6 @@ class SyncChaptersWithSource(
             }
         }
         // <-- EXH
-
-        // A downloaded chapter the source dropped stays readable, unless the source lists that number again
-        val listed = sourceChapters.mapTo(HashSet()) {
-            ChapterRecognition.parseChapterNumber(manga.ogTitle, it.name, it.chapterNumber)
-        }
-        val gone = removedChapters.filterNot {
-            it.chapterNumber !in listed &&
-                downloadManager.isChapterDownloaded(it.name, it.scanlator, it.url, manga.ogTitle, manga.source)
-        }
 
         if (gone.isNotEmpty()) {
             val toDeleteIds = gone.map { it.id }

@@ -30,6 +30,9 @@ import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.category.interactor.SetMangaCategories
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.interactor.UpdateChapter
+import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
@@ -105,6 +108,17 @@ object Duplicates {
         )
     }
 
+    /** Chapters read on a copy that goes are marked read, by number, on the one that stays. */
+    private suspend fun keepReads(keep: Long, gone: List<Long>) {
+        val chapters = Injekt.get<GetChaptersByMangaId>()
+        val read = gone.flatMap { chapters.await(it) }.filter { it.read && it.isRecognizedNumber }
+            .mapTo(HashSet()) { it.chapterNumber }
+        Injekt.get<UpdateChapter>().awaitAll(
+            chapters.await(keep).filter { !it.read && it.chapterNumber in read }
+                .map { ChapterUpdate(id = it.id, read = true) },
+        )
+    }
+
     /** Takes the extra titles out of the library (downloads stay); the one kept gets their categories. */
     suspend fun apply(groups: List<DuplicateGroup>, dropped: Set<Long>): Int {
         val update = Injekt.get<UpdateManga>()
@@ -115,6 +129,7 @@ object Duplicates {
             if (extra.isEmpty()) return@forEach
             val merged = group.keep.categories + extra.flatMap { it.categories }
             if (merged != group.keep.categories) setCategories.await(group.keep.id, merged.toList())
+            keepReads(group.keep.id, extra.map { it.id })
             extra.forEach { if (update.awaitUpdateFavorite(it.id, false)) removed++ }
         }
         return removed

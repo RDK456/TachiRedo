@@ -190,6 +190,7 @@ class MigrateMangaUseCase(
             )
 
             updateManga.awaitAll(listOfNotNull(currentMangaUpdate, targetMangaUpdate))
+            if (replace) app.tachiredo.TitleChoices.move(current.id, target.id)
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e

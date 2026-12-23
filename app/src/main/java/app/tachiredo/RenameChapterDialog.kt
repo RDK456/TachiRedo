@@ -21,11 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.data.download.DownloadManager
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -67,9 +70,6 @@ fun RenameChapterDialog(chapter: Chapter, onDone: () -> Unit) {
             TextButton(
                 enabled = name.isNotBlank(),
                 onClick = {
-                    if (name.trim() != chapter.name) {
-                        ChapterNames.entries.set(ChapterNames.with(ChapterNames.entries.get(), chapter.url, name))
-                    }
                     val groups = TitleChoices.groups
                     if (prefer) {
                         groups.set(TitleChoices.with(groups.get(), chapter.mangaId, group))
@@ -81,6 +81,16 @@ fun RenameChapterDialog(chapter: Chapter, onDone: () -> Unit) {
                     )
                     scope.launch {
                         withNonCancellableContext {
+                            val manga = Injekt.get<GetManga>().await(chapter.mangaId)
+                            if (manga != null && name.trim() != chapter.name) {
+                                ChapterNames.entries.set(
+                                    ChapterNames.with(ChapterNames.entries.get(), ChapterNames.key(manga.source, chapter.url), name),
+                                )
+                                // The download is found by the chapter's name, so its folder follows
+                                Injekt.get<SourceManager>().get(manga.source)?.let {
+                                    Injekt.get<DownloadManager>().renameChapter(it, manga, chapter, chapter.copy(name = name.trim()))
+                                }
+                            }
                             Injekt.get<UpdateChapter>().await(ChapterUpdate(id = chapter.id, name = name.trim()))
                         }
                         onDone()

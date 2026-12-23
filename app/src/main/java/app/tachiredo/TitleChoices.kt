@@ -7,19 +7,24 @@ import uy.kohesive.injekt.api.get
 
 /** Small choices kept per title or per category. */
 object TitleChoices {
+    const val INCOGNITO_CATEGORIES = "tachiredo_incognito_categories"
+
     private fun set(name: String): Preference<Set<String>> = Injekt.get<PreferenceStore>().getStringSet(name, emptySet())
 
+    /** Keyed by database id, which another device or a restore numbers differently: not backed up. */
+    private fun local(name: String) = set(Preference.appStateKey(name))
+
     /** "mangaId\tgroup": the scanlator group to read where a chapter has several releases. */
-    val groups get() = set("tachiredo_preferred_groups")
+    val groups get() = local("tachiredo_preferred_groups")
 
     /** "mangaId\tpages": how many pages at the start of a new chapter are passed over. */
-    val skips get() = set("tachiredo_skip_pages")
+    val skips get() = local("tachiredo_skip_pages")
 
     /** Ids of titles that stay at the top of the library. */
-    val pinned get() = set("tachiredo_pinned_titles")
+    val pinned get() = local("tachiredo_pinned_titles")
 
     /** Ids of categories whose titles are read without history or tracking. */
-    val incognitoCategories get() = set("tachiredo_incognito_categories")
+    val incognitoCategories get() = set(INCOGNITO_CATEGORIES)
 
     val autoUpdateExtensions
         get() = Injekt.get<PreferenceStore>().getBoolean("tachiredo_auto_update_extensions", false)
@@ -34,6 +39,14 @@ object TitleChoices {
     fun group(mangaId: Long) = valueFor(groups.get(), mangaId)
 
     fun skip(mangaId: Long) = valueFor(skips.get(), mangaId)?.toIntOrNull() ?: 0
+
+    /** A title moved to another source is a new database entry: its choices go along. */
+    fun move(from: Long, to: Long) {
+        listOf(groups, skips).forEach { pref ->
+            valueFor(pref.get(), from)?.let { pref.set(with(pref.get(), to, it)) }
+        }
+        if ("$from" in pinned.get()) pinned.set(pinned.get() - "$from" + "$to")
+    }
 
     /** Pins them all, or unpins them when every one already is. */
     fun togglePin(ids: List<Long>) {

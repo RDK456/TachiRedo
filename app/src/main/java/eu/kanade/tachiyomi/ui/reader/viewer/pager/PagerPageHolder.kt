@@ -194,7 +194,11 @@ class PagerPageHolder(
                     } else {
                         null
                     }.use { source2 ->
-                        val itemSource = if (viewer.config.dualPageSplit) {
+                        // Rotating a wide page needs no page splitting
+                        val itemSource = if (
+                            viewer.config.dualPageSplit ||
+                            (viewer.config.dualPageRotateToFit && extraPage == null)
+                        ) {
                             process(item.first, Buffer().readFrom(source))
                         } else {
                             mergePages(Buffer().readFrom(source), source2?.let { Buffer().readFrom(it) })

@@ -210,8 +210,11 @@ class LibraryDoctor {
             guarded {
                 val readNumbers = getChapters.await(manga.id).filter { it.read }.map { it.chapterNumber }
                 val offset = guarded { numberingOffset(manga, target) } ?: 0
-                migrate(manga, target, replace = true).also { if (offset != 0) shiftReads(target.id, readNumbers, offset) }
-            } != null
+                migrate(manga, target, replace = true)
+                val moved = getManga.await(target.id)?.favorite == true
+                if (moved && offset != 0) shiftReads(target.id, readNumbers, offset)
+                moved
+            } == true
         }
     }
 

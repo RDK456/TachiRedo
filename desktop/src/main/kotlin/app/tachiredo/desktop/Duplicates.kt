@@ -1,5 +1,9 @@
 package app.tachiredo.desktop
 
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -69,6 +73,25 @@ internal object Duplicates {
         )
     }
 
+    /** Chapters read on a copy that goes are marked read, by number, on the one that stays. */
+    suspend fun keepReads(store: Store, groups: List<DuplicateGroup>, dropped: Set<String>) {
+        groups.forEach { group ->
+            val byKey = store.entries.associateBy { it.key }
+            val gone = group.drop.filter { it.key in dropped }.mapNotNull { byKey[it.key] }.filter { it.read.isNotEmpty() }
+            val keep = byKey[group.keep.key] ?: return@forEach
+            val numbers = HashSet<Float>()
+            gone.forEach { old ->
+                runCatching { details(old).chapters.orEmpty() }.getOrDefault(emptyList())
+                    .filter { it.url in old.read && it.number > 0 }.forEach { numbers.add(it.number.toFloat()) }
+            }
+            if (numbers.isEmpty()) return@forEach
+            val read = runCatching { details(keep).chapters.orEmpty() }.getOrDefault(emptyList())
+                .filter { it.number.toFloat() in numbers }.map { it.url }
+            val now = store.get(keep)
+            store.put(now.copy(read = now.read + read))
+        }
+    }
+
     /** Takes the extra titles out of the library; the one kept gets their categories. Returns how many were removed. */
     fun apply(store: Store, groups: List<DuplicateGroup>, dropped: Set<String>): Int {
         val gone = groups.flatMap { g -> g.drop.filter { it.key in dropped } }
@@ -93,6 +116,7 @@ internal fun DuplicatesPage(store: Store) {
     val titles = remember { store.entries.associate { it.key to it } }
     val off = remember { mutableStateListOf<String>() }
     var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val dropKeys = groups.flatMap { g -> g.drop.map { it.key } }.filter { it !in off }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -101,8 +125,13 @@ internal fun DuplicatesPage(store: Store) {
                 Text("The same series twice, found by its own name, its other names and the names on tracking sites, in every category. The copy with a working source and the most chapters is kept; its categories gain those of the others.", style = MaterialTheme.typography.bodySmall)
                 if (groups.isEmpty()) Text("No duplicates among ${store.entries.count { it.saved }} titles.")
                 else Button(enabled = dropKeys.isNotEmpty() && message == null, onClick = {
-                    val n = Duplicates.apply(store, groups, dropKeys.toSet())
-                    message = "$n duplicate titles removed from the library. Sync with phone sends this there."
+                    val chosen = dropKeys.toSet()
+                    message = "Removing..."
+                    scope.launch {
+                        withContext(Dispatchers.IO) { Duplicates.keepReads(store, groups, chosen) }
+                        val n = Duplicates.apply(store, groups, chosen)
+                        message = "$n duplicate titles removed from the library. Sync with phone sends this there."
+                    }
                 }) { Text("Remove ${dropKeys.size} duplicates") }
                 message?.let { Text(it) }
             }

@@ -141,7 +141,8 @@ class PreferenceRestorer(
         backupCategoriesById: Map<String, BackupCategory>,
         categoriesByName: Map<String, Category>,
     ): Boolean {
-        val categoryPreferences = LibraryPreferences.categoryPreferenceKeys + DownloadPreferences.categoryPreferenceKeys
+        val categoryPreferences = LibraryPreferences.categoryPreferenceKeys + DownloadPreferences.categoryPreferenceKeys +
+            app.tachiredo.TitleChoices.INCOGNITO_CATEGORIES
         if (key !in categoryPreferences) return false
 
         val ids = value.mapNotNull {
