@@ -329,6 +329,8 @@
     <string name="tachiredo_skip_done">Excluded from scans</string>
     <string name="tachiredo_skip_list">Excluded from scans (%1$d)</string>
     <string name="tachiredo_skip_undo">Scan again</string>
+    <string name="tachiredo_one_per_chapter_all">One copy of each chapter in every title</string>
+    <string name="tachiredo_one_per_chapter">One copy of each chapter, mixing groups</string>
     <string name="tachiredo_last_problems">Check last scan\'s problems again (%1$d)</string>
     <string name="tachiredo_volumes">Track volumes as volumes</string>
     <string name="tachiredo_volumes_about">For titles released only as volumes, AniList and MyAnimeList get volumes read, not chapters</string>

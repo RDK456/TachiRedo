@@ -657,6 +657,8 @@ class MangaScreen(
                 excludedScanlators = successState.excludedScanlators,
                 onDismissRequest = { showScanlatorsDialog = false },
                 onConfirm = screenModel::setExcludedScanlators,
+                onePerChapter = successState.onePerChapter,
+                onOnePerChapter = { app.tachiredo.TitleChoices.setSingle(mangaId, it) },
             )
         }
     }

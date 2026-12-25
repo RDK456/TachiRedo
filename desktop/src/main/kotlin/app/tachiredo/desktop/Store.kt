@@ -129,6 +129,17 @@ fun inReadingOrder(chapters: List<MangaChapter>): List<Pair<String?, List<MangaC
             branch to if (numbered) list.sortedBy { it.number } else list
         }
 
+/**
+ * The chapters of [own] and, for the numbers it lacks, those of the other groups: one of each number. A list in one
+ * language is filled from that language only.
+ */
+fun mixGroups(own: List<MangaChapter>, branches: List<Pair<String?, List<MangaChapter>>>): List<MangaChapter> {
+    val english = own.firstOrNull()?.branch?.startsWith("English") == true
+    val others = branches.filter { !english || it.first?.startsWith("English") == true }.flatMap { it.second }
+    return withoutDuplicates((own + others.filter { it.number > 0f }).distinctBy { it.url })
+        .sortedBy { it.number }
+}
+
 // region the phone's sync file: only the parts read here, the rest is skipped over and never written back
 
 @Serializable

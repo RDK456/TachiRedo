@@ -2,10 +2,12 @@ package app.tachiredo
 
 import app.tachiredo.doctor.Replacement
 import eu.kanade.presentation.reader.components.pageWindow
+import eu.kanade.tachiyomi.util.chapter.oneEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.model.Chapter
 
 class MoreTest {
     @Test
@@ -47,5 +49,25 @@ class MoreTest {
         val two = ChapterNames.with(one, "/c/1", " Second ")
         assertEquals(mapOf("/c/1" to "Second"), ChapterNames.of(two))
         assertEquals(emptySet<String>(), ChapterNames.with(two, "/c/1", ""))
+    }
+
+    @Test
+    fun `one release of each chapter, mixing groups`() {
+        fun chapter(id: Long, number: Double, group: String, read: Boolean = false) =
+            Chapter.create().copy(id = id, chapterNumber = number, scanlator = group, read = read)
+        val all = listOf(
+            chapter(1, 1.0, "A"),
+            chapter(2, 1.0, "B"),
+            chapter(3, 2.0, "A"),
+            chapter(4, 2.0, "A"),
+            chapter(5, 3.0, "B"),
+            chapter(6, -1.0, "A"),
+            chapter(7, -1.0, "B"),
+        )
+        // Group A has the most; B fills chapter 3; numberless ones all stay
+        assertEquals(listOf(1L, 3L, 5L, 6L, 7L), all.oneEach().map { it.id }.map { if (it == 4L) 3L else it })
+        assertEquals(2L, all.oneEach(preferred = "B").first().id)
+        assertEquals(2L, listOf(all[0], chapter(2, 1.0, "B", read = true)).oneEach(preferred = "A").single().id)
+        assertEquals(1L, all.oneEach(preferred = "B", keep = 1L).first().id)
     }
 }

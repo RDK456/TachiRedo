@@ -1,5 +1,8 @@
 package app.tachiredo
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import uy.kohesive.injekt.Injekt
@@ -19,6 +22,18 @@ object TitleChoices {
 
     /** "mangaId\tpages": how many pages at the start of a new chapter are passed over. */
     val skips get() = local("tachiredo_skip_pages")
+
+    /** Every title lists each chapter number once. */
+    val singleAll
+        get() = Injekt.get<PreferenceStore>().getBoolean("tachiredo_one_per_chapter_all", false)
+
+    /** Ids of titles set the other way from [singleAll]. */
+    val singles get() = local("tachiredo_one_per_chapter")
+
+    fun single(mangaId: Long) = singleAll.get() != ("$mangaId" in singles.get())
+
+    fun setSingle(mangaId: Long, on: Boolean) =
+        singles.set(if (on != singleAll.get()) singles.get() + "$mangaId" else singles.get() - "$mangaId")
 
     /** Ids of titles that stay at the top of the library. */
     val pinned get() = local("tachiredo_pinned_titles")
@@ -45,8 +60,15 @@ object TitleChoices {
         listOf(groups, skips).forEach { pref ->
             valueFor(pref.get(), from)?.let { pref.set(with(pref.get(), to, it)) }
         }
+        setSingle(to, single(from))
         if ("$from" in pinned.get()) pinned.set(pinned.get() - "$from" + "$to")
     }
+
+    /** Says when any title's answer to [single] may have changed. */
+    fun singleChanges(): Flow<Unit> = combine(
+        singles.changes().onStart { emit(singles.get()) },
+        singleAll.changes().onStart { emit(singleAll.get()) },
+    ) { _, _ -> }
 
     /** Pins them all, or unpins them when every one already is. */
     fun togglePin(ids: List<Long>) {

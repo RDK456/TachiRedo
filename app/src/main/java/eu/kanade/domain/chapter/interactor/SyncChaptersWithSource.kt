@@ -194,7 +194,8 @@ class SyncChaptersWithSource(
             .associate { it.chapterNumber to it.dateFetch }
 
         val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead.get()
-            .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_NEW)
+            .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_NEW) ||
+            app.tachiredo.TitleChoices.single(manga.id)
 
         // Date fetch is set in such a way that the upper ones will have bigger value than the lower ones
         // Sources MUST return the chapters from most to less recent, which is common.

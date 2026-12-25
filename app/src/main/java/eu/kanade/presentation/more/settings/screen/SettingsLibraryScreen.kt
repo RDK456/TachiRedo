@@ -273,6 +273,10 @@ object SettingsLibraryScreen : SearchableSettings {
                     ),
                     title = stringResource(MR.strings.pref_chapter_swipe_end),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = app.tachiredo.TitleChoices.singleAll,
+                    title = stringResource(KMR.strings.tachiredo_one_per_chapter_all),
+                ),
                 Preference.PreferenceItem.MultiSelectListPreference(
                     preference = libraryPreferences.markDuplicateReadChapterAsRead,
                     entries = persistentMapOf(

@@ -16,3 +16,29 @@ fun List<Chapter>.removeDuplicates(currentChapter: Chapter, preferred: String? =
                 ?: chapters.maxBy { releases.getValue(it.scanlator) }
         }
 }
+
+/**
+ * One release of each chapter number, mixing scanlators so that one group's gaps are filled by another. A release
+ * already started or read wins, then the preferred group, then a downloaded one, then the group with the most.
+ */
+fun List<Chapter>.oneEach(
+    preferred: String? = null,
+    keep: Long? = null,
+    downloaded: (Chapter) -> Boolean = { false },
+): List<Chapter> {
+    val releases = groupingBy { it.scanlator }.eachCount()
+    val chosen = groupBy<Chapter, Any> { if (it.isRecognizedNumber) it.chapterNumber else "id ${it.id}" }
+        .values
+        .mapTo(HashSet()) { copies ->
+            copies.maxWith(
+                compareBy<Chapter>(
+                    { it.id == keep },
+                    { it.read || it.lastPageRead > 0 },
+                    { preferred != null && it.scanlator == preferred },
+                    { downloaded(it) },
+                    { releases.getValue(it.scanlator) },
+                ),
+            ).id
+        }
+    return filter { it.id in chosen }
+}

@@ -2,6 +2,7 @@ package eu.kanade.presentation.manga.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.DisabledByDefault
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.collections.immutable.ImmutableSet
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -40,6 +43,8 @@ fun ScanlatorFilterDialog(
     excludedScanlators: ImmutableSet<String>,
     onDismissRequest: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
+    onePerChapter: Boolean,
+    onOnePerChapter: (Boolean) -> Unit,
 ) {
     val sortedAvailableScanlators = remember(availableScanlators) {
         availableScanlators.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it })
@@ -48,60 +53,71 @@ fun ScanlatorFilterDialog(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(text = stringResource(MR.strings.exclude_scanlators)) },
-        text = textFunc@{
-            if (sortedAvailableScanlators.isEmpty()) {
-                Text(text = stringResource(MR.strings.no_scanlators_found))
-                return@textFunc
-            }
-            Box {
-                val state = rememberLazyListState()
-                LazyColumn(state = state) {
-                    // KMK -->
-                    items(
-                        items = sortedAvailableScanlators,
-                        contentType = { "item" },
-                        key = { it },
-                    ) { scanlator ->
-                        // KMK <--
-                        val isExcluded = mutableExcludedScanlators.contains(scanlator)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clickable {
-                                    if (isExcluded) {
-                                        mutableExcludedScanlators.remove(scanlator)
-                                    } else {
-                                        mutableExcludedScanlators.add(scanlator)
+        text = {
+            Column {
+                // Applied at once: it is its own switch, apart from the groups below
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable { onOnePerChapter(!onePerChapter) },
+                ) {
+                    Checkbox(checked = onePerChapter, onCheckedChange = onOnePerChapter)
+                    Text(stringResource(KMR.strings.tachiredo_one_per_chapter))
+                }
+                HorizontalDivider()
+                if (sortedAvailableScanlators.isEmpty()) {
+                    Text(text = stringResource(MR.strings.no_scanlators_found))
+                    return@Column
+                }
+                Box {
+                    val state = rememberLazyListState()
+                    LazyColumn(state = state) {
+                        // KMK -->
+                        items(
+                            items = sortedAvailableScanlators,
+                            contentType = { "item" },
+                            key = { it },
+                        ) { scanlator ->
+                            // KMK <--
+                            val isExcluded = mutableExcludedScanlators.contains(scanlator)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clickable {
+                                        if (isExcluded) {
+                                            mutableExcludedScanlators.remove(scanlator)
+                                        } else {
+                                            mutableExcludedScanlators.add(scanlator)
+                                        }
                                     }
-                                }
-                                .minimumInteractiveComponentSize()
-                                .clip(MaterialTheme.shapes.small)
-                                .fillMaxWidth()
-                                .padding(horizontal = MaterialTheme.padding.small),
-                        ) {
-                            Icon(
-                                imageVector = if (isExcluded) {
-                                    Icons.Rounded.DisabledByDefault
-                                } else {
-                                    Icons.Rounded.CheckBoxOutlineBlank
-                                },
-                                tint = if (isExcluded) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    LocalContentColor.current
-                                },
-                                contentDescription = null,
-                            )
-                            Text(
-                                text = scanlator,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(start = 24.dp),
-                            )
+                                    .minimumInteractiveComponentSize()
+                                    .clip(MaterialTheme.shapes.small)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = MaterialTheme.padding.small),
+                            ) {
+                                Icon(
+                                    imageVector = if (isExcluded) {
+                                        Icons.Rounded.DisabledByDefault
+                                    } else {
+                                        Icons.Rounded.CheckBoxOutlineBlank
+                                    },
+                                    tint = if (isExcluded) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        LocalContentColor.current
+                                    },
+                                    contentDescription = null,
+                                )
+                                Text(
+                                    text = scanlator,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(start = 24.dp),
+                                )
+                            }
                         }
                     }
+                    if (state.canScrollBackward) HorizontalDivider(modifier = Modifier.align(Alignment.TopCenter))
+                    if (state.canScrollForward) HorizontalDivider(modifier = Modifier.align(Alignment.BottomCenter))
                 }
-                if (state.canScrollBackward) HorizontalDivider(modifier = Modifier.align(Alignment.TopCenter))
-                if (state.canScrollForward) HorizontalDivider(modifier = Modifier.align(Alignment.BottomCenter))
             }
         },
         properties = DialogProperties(

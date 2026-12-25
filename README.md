@@ -109,6 +109,7 @@ Covers shown belong to their owners.
 - Categories, updates, history, statistics, downloads.
 - Scan and fix: repair covers, move dead entries to a working source, fix chapter numbering.
 - Find duplicates: by any name, keeps the working copy with the most chapters.
+- One copy of each chapter, mixing scanlators to fill gaps: per title, or for every title on Android.
 - Leave titles out of scans; near-name matches are offered for you to approve.
 - Pin titles to the top; search matches from every category together (Android).
 - Rename chapters, prefer a scanlator, skip the first pages of new chapters (Android).

@@ -35,6 +35,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.MergedSource
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
+import eu.kanade.tachiyomi.util.chapter.oneEach
 import eu.kanade.tachiyomi.util.removeCovers
 import eu.kanade.tachiyomi.util.system.toast
 import exh.favorites.FavoritesSyncHelper
@@ -790,7 +791,8 @@ class LibraryScreenModel(
         return combine(
             with(app.tachiredo.extras.Vault) { getLibraryManga.subscribe().withoutVault { it.manga.id } },
             getLibraryItemPreferencesFlow(),
-            downloadCache.changes,
+            // A title switched to one copy per chapter counts its unread again
+            combine(downloadCache.changes, app.tachiredo.TitleChoices.singleChanges()) { it, _ -> it },
         ) { libraryManga, preferences, _ ->
             libraryManga.map { manga ->
                 // Display mode based on user preference: take it from global library setting or category
@@ -817,6 +819,9 @@ class LibraryScreenModel(
                         if (manga.manga.source == MERGED_SOURCE_ID) {
                             getMergedChaptersByMangaId.await(manga.manga.id, applyFilter = true)
                                 .count { !it.read }.toLong()
+                        } else if (app.tachiredo.TitleChoices.single(manga.manga.id)) {
+                            getChaptersByMangaId.await(manga.manga.id, applyFilter = true)
+                                .oneEach().count { !it.read }.toLong()
                         } else {
                             manga.unreadCount
                         }
@@ -889,7 +894,11 @@ class LibraryScreenModel(
             getMergedChaptersByMangaId.await(manga.id, applyFilter = true)
         } else {
             getChaptersByMangaId.await(manga.id, applyFilter = true)
-        }.getNextUnread(manga, downloadManager, mergedManga)
+        }
+            .let {
+                if (app.tachiredo.TitleChoices.single(manga.id)) it.oneEach(app.tachiredo.TitleChoices.group(manga.id)) else it
+            }
+            .getNextUnread(manga, downloadManager, mergedManga)
         // SY <--
     }
 

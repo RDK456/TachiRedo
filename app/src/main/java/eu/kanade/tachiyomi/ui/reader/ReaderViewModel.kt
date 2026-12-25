@@ -45,6 +45,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.R2LPagerViewer
 import eu.kanade.tachiyomi.util.chapter.filterDownloaded
+import eu.kanade.tachiyomi.util.chapter.oneEach
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
 import eu.kanade.tachiyomi.util.editCover
 import eu.kanade.tachiyomi.util.lang.byteSize
@@ -328,7 +329,9 @@ class ReaderViewModel @JvmOverloads constructor(
         chaptersForReader
             .sortedWith(getChapterSort(manga, sortDescending = false))
             .run {
-                if (readerPreferences.skipDupe.get()) {
+                if (app.tachiredo.TitleChoices.single(manga.id)) {
+                    oneEach(app.tachiredo.TitleChoices.group(manga.id), keep = selectedChapter.id)
+                } else if (readerPreferences.skipDupe.get()) {
                     removeDuplicates(selectedChapter, app.tachiredo.TitleChoices.group(manga.id))
                 } else {
                     this
@@ -743,7 +746,9 @@ class ReaderViewModel @JvmOverloads constructor(
             if (!isNextChapterDownloaded) return@launchIO
 
             val chaptersToDownload = getNextChapters.await(manga.id, nextChapter.id!!).run {
-                if (readerPreferences.skipDupe.get()) {
+                if (app.tachiredo.TitleChoices.single(manga.id)) {
+                    oneEach(app.tachiredo.TitleChoices.group(manga.id))
+                } else if (readerPreferences.skipDupe.get()) {
                     removeDuplicates(nextChapter.toDomainChapter()!!, app.tachiredo.TitleChoices.group(manga.id))
                 } else {
                     this
@@ -889,7 +894,7 @@ class ReaderViewModel @JvmOverloads constructor(
 
         val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead.get()
             .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING)
-        if (!markDuplicateAsRead) return
+        if (!markDuplicateAsRead && manga?.id?.let(app.tachiredo.TitleChoices::single) != true) return
 
         val duplicateUnreadChapters = unfilteredChapterList
             .mapNotNull { chapter ->

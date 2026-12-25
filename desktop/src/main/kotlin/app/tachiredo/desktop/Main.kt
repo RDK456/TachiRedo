@@ -218,7 +218,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.10", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.11-beta.1", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -989,11 +989,12 @@ private fun SharedTransitionScope.DetailsPage(
                     val branches = remember(manga) { inReadingOrder(manga.chapters.orEmpty()) }
                     var branch by remember(manga) { mutableStateOf(0) }
                     var extra by remember(manga, branch) { mutableStateOf(emptyList<MangaChapter>()) }
-                    var oneEach by remember { mutableStateOf(false) }
+                    // Remembered for each title
+                    val oneEach = Options["one_${entry.key}", "0"] == "1"
                     val chapters = branches.getOrNull(branch)?.second.orEmpty().let { own ->
                         remember(own, extra, oneEach) {
                             val all = if (extra.isEmpty()) own else (own + extra).sortedBy { it.number }
-                            if (oneEach) withoutDuplicates(all) else all
+                            if (oneEach) mixGroups(all, branches) else all
                         }
                     }
                     val next = chapters.indexOfFirst { it.url !in current.read }
@@ -1046,7 +1047,9 @@ private fun SharedTransitionScope.DetailsPage(
                                     read(chapters, i)
                                 }
                                 FillGaps(store, current, chapters) { extra = it }
-                                if (oneEach || withoutDuplicates(chapters).size < chapters.size) FilterChip(oneEach, { oneEach = !oneEach }, { Text("Hide duplicate chapters") })
+                                if (oneEach || branches.size > 1 || withoutDuplicates(chapters).size < chapters.size) {
+                                    FilterChip(oneEach, { Options.set("one_${entry.key}", if (oneEach) "0" else "1") }, { Text("One of each chapter, mixing groups") })
+                                }
                                 WelcomeBack(current, chapters) { read(chapters, it) }
                                 if (next >= 0) {
                                     Button(onClick = { read(chapters, next) }) {

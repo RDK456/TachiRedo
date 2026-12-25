@@ -1,5 +1,6 @@
 package app.tachiredo.desktop
 
+import org.koitharu.kotatsu.parsers.model.MangaChapter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -16,5 +17,15 @@ class HealthTest {
     fun gaps() {
         assertEquals(listOf(3, 6), missingNumbers(listOf(1f, 2f, 4f, 4.5f, 5f, 7f)))
         assertEquals(emptyList(), missingNumbers(listOf(1f, 20240101f)))
+    }
+
+    @Test
+    fun groupsFillEachOthersGaps() {
+        fun chapter(number: Float, branch: String) =
+            MangaChapter((number * 10).toLong() + branch.length, null, number, 0, "/$branch/$number", null, 0, branch, Sources.all.first())
+        val a = listOf(chapter(1f, "Alpha"), chapter(2f, "Alpha"))
+        val b = listOf(chapter(2f, "Beta team"), chapter(3f, "Beta team"))
+        val mixed = mixGroups(a, listOf("Alpha" to a, "Beta team" to b))
+        assertEquals(listOf("/Alpha/1.0", "/Alpha/2.0", "/Beta team/3.0"), mixed.map { it.url })
     }
 }

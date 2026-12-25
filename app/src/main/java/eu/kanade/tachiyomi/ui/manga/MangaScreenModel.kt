@@ -67,6 +67,7 @@ import eu.kanade.tachiyomi.ui.manga.RelatedManga.Companion.removeDuplicates
 import eu.kanade.tachiyomi.ui.manga.RelatedManga.Companion.sorted
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
+import eu.kanade.tachiyomi.util.chapter.oneEach
 import eu.kanade.tachiyomi.util.removeCovers
 import eu.kanade.tachiyomi.util.system.getBitmapOrNull
 import eu.kanade.tachiyomi.util.system.toast
@@ -100,6 +101,7 @@ import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -403,6 +405,14 @@ class MangaScreenModel(
         }
 
         screenModelScope.launchIO {
+            app.tachiredo.TitleChoices.singleChanges()
+                .flowWithLifecycle(lifecycle)
+                .collectLatest {
+                    updateSuccessState { it.copy(onePerChapter = app.tachiredo.TitleChoices.single(mangaId)) }
+                }
+        }
+
+        screenModelScope.launchIO {
             getExcludedScanlators.subscribe(mangaId)
                 .flowWithLifecycle(lifecycle)
                 .distinctUntilChanged()
@@ -486,6 +496,7 @@ class MangaScreenModel(
                     }.toImmutableSet(),
                     // SY <--
                     excludedScanlators = getExcludedScanlators.await(mangaId).toImmutableSet(),
+                    onePerChapter = app.tachiredo.TitleChoices.single(mangaId),
                     isRefreshingData = needRefreshInfo || needRefreshChapter,
                     dialog = null,
                     hideMissingChapters = libraryPreferences.hideMissingChapters.get(),
@@ -1266,11 +1277,16 @@ class MangaScreenModel(
      */
     fun getNextUnreadChapter(): Chapter? {
         val successState = successState ?: return null
-        return successState.chapters.getNextUnread(successState.manga)
+        val chapters = if (successState.onePerChapter) successState.processedChapters else successState.chapters
+        return chapters.getNextUnread(successState.manga)
     }
 
     private fun getUnreadChapters(): List<Chapter> {
-        val chapterItems = if (skipFiltered) filteredChapters.orEmpty() else allChapters.orEmpty()
+        val chapterItems = if (skipFiltered || successState?.onePerChapter == true) {
+            filteredChapters.orEmpty()
+        } else {
+            allChapters.orEmpty()
+        }
         return chapterItems
             .filter { (chapter, dlStatus) -> !chapter.read && dlStatus == Download.State.NOT_DOWNLOADED }
             .map { it.chapter }
@@ -1288,7 +1304,11 @@ class MangaScreenModel(
     }
 
     private fun getBookmarkedChapters(): List<Chapter> {
-        val chapterItems = if (skipFiltered) filteredChapters.orEmpty() else allChapters.orEmpty()
+        val chapterItems = if (skipFiltered || successState?.onePerChapter == true) {
+            filteredChapters.orEmpty()
+        } else {
+            allChapters.orEmpty()
+        }
         return chapterItems
             .filter { (chapter, dlStatus) -> chapter.bookmark && dlStatus == Download.State.NOT_DOWNLOADED }
             .map { it.chapter }
@@ -2013,6 +2033,7 @@ class MangaScreenModel(
             val chapters: List<ChapterList.Item>,
             val availableScanlators: ImmutableSet<String>,
             val excludedScanlators: ImmutableSet<String>,
+            val onePerChapter: Boolean = false,
             val trackingCount: Int = 0,
             val hasLoggedInTrackers: Boolean = false,
             val isRefreshingData: Boolean = false,
@@ -2059,7 +2080,7 @@ class MangaScreenModel(
             // KMK <--
 
             val processedChapters by lazy {
-                chapters.applyFilters(manga).toList()
+                chapters.oneEachIfAsked().applyFilters(manga).toList()
                     // KMK -->
                     // safe-guard some edge-cases where chapters are duplicated some how on a merged entry
                     .distinctBy { it.id }
@@ -2106,6 +2127,15 @@ class MangaScreenModel(
 
             val filterActive: Boolean
                 get() = scanlatorFilterActive || manga.chaptersFiltered()
+
+            private fun List<ChapterList.Item>.oneEachIfAsked(): List<ChapterList.Item> {
+                if (!onePerChapter) return this
+                val downloaded = filter { it.isDownloaded }.mapTo(HashSet()) { it.chapter.id }
+                val kept = map { it.chapter }
+                    .oneEach(app.tachiredo.TitleChoices.group(manga.id)) { it.id in downloaded }
+                    .mapTo(HashSet()) { it.id }
+                return filter { it.chapter.id in kept }
+            }
 
             /**
              * Applies the view filters to the list of chapters obtained from the database.

@@ -608,6 +608,7 @@ private val GUIDE = Icons.Outlined.run {
                 GuideEntry(MusicNote, "Reading music", "Reading music on / off"),
                 GuideEntry(Watch, "Watch or headset", "Turn pages from a watch or headset on / off. A gamepad works too"),
                 GuideEntry(Edit, "Chapter options", "Long-press a chapter > Edit: rename it, prefer its scanlator, skip first pages"),
+                GuideEntry(Keyboard, "No duplicate chapters", "Filter > Scanlator > One copy of each chapter, or Settings > Library for every title"),
                 GuideEntry(Contrast, "E-reader mode", "Settings > Reader > E-reader mode"),
                 GuideEntry(Keyboard, "Keyboard", "Space and Shift+Space scroll a long strip"),
             ),
