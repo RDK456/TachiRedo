@@ -10,6 +10,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledForJreRange
+import org.junit.jupiter.api.condition.JRE
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.ObjectInputStream
@@ -29,6 +31,8 @@ class ScreenSerializationTest {
         restored.key shouldBe screen.key
     }
 
+    // Its screens load a library built for Java 21
+    @EnabledForJreRange(min = JRE.JAVA_21)
     @Test
     fun `object screens restore as the same instance`() {
         listOf(HomeScreen, DownloadQueueScreen, SettingsMainScreen, SettingsDataScreen).forEach {

@@ -18,7 +18,8 @@ fun adultSourceIds(): Set<Long> {
         .filter { it is KotatsuSource && it.isAdult }
         .map(HttpSource::id)
     val extensions = Injekt.get<ExtensionManager>().installedExtensionsFlow.value
-        .filter { it.isNsfw }
+        // A mixed source stays: its 18+ titles are still known by their genres
+        .filter { it.isNsfw && !it.isMixed }
         .flatMap { extension -> extension.sources.map { it.id } }
     return (builtIn + extensions).toSet()
 }

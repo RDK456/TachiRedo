@@ -327,7 +327,8 @@ internal object ExtensionLoader {
 
         val isNsfw = appInfo.metaData.getInt(METADATA_CONTENT_WARNING) > 0 ||
             appInfo.metaData.getInt(METADATA_NSFW) == 1
-        if (!loadNsfwSource && isNsfw) {
+        // A mixed extension still loads: only its 18+ titles are to be kept out
+        if (!loadNsfwSource && isNsfw && appInfo.metaData.getInt(METADATA_CONTENT_WARNING) != 1) {
             logcat(LogPriority.WARN) { "NSFW extension $pkgName not allowed" }
             return LoadResult.Error
         }
@@ -377,6 +378,7 @@ internal object ExtensionLoader {
             libVersion = libVersion,
             lang = lang,
             isNsfw = isNsfw,
+            isMixed = appInfo.metaData.getInt(METADATA_CONTENT_WARNING) == 1,
             sources = sources,
             pkgFactory = appInfo.metaData.getString(METADATA_SOURCE_FACTORY),
             icon = appInfo.loadIcon(pkgManager),

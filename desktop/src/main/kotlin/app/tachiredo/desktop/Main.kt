@@ -206,6 +206,8 @@ sealed interface Page {
 
 fun main(args: Array<String>) {
     Crash.watch()
+    // Made now: first made by another thread while a screen is being drawn, reading it closes the app
+    Options.scale
     // A sign-in page sends the browser to a tachiyomi:// address: Windows starts this app with it. A copy already running takes it.
     args.firstOrNull()?.takeIf { it.startsWith("tachiyomi://") }?.let { link ->
         if (Links.send(link)) return
@@ -218,7 +220,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.11-beta.3", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.11", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -667,6 +669,27 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
             item {
                 Shelf(Icons.Rounded.LocalFireDepartment, "Popular now") {
                     items(trending.orEmpty(), key = { "pop" + it.key }) { Box(Modifier.width(150.dp)) { PlainCover(it) { open(it) } } }
+                }
+            }
+        }
+        app.tachiredo.shared.Kitsu.KINDS.forEach { kind ->
+            item {
+                val found by produceState<List<app.tachiredo.shared.Kitsu.Title>>(emptyList(), kind) {
+                    value = withContext(Dispatchers.IO) {
+                        val genre = library.flatMap { it.genres }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+                        runCatching { app.tachiredo.shared.Kitsu.popular(Sources.httpClient, kind, genre) }.getOrDefault(emptyList())
+                    }
+                }
+                if (found.isNotEmpty()) {
+                    Shelf(Icons.Rounded.Explore, "Popular $kind") {
+                        items(found, key = { it.cover }) { title ->
+                            AsyncImage(
+                                title.cover, title.name,
+                                Modifier.width(150.dp).height(220.dp).clip(RoundedCornerShape(14.dp)).clickable { Nav.search = title.name; go(Page.Browse) },
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            )
+                        }
+                    }
                 }
             }
         }

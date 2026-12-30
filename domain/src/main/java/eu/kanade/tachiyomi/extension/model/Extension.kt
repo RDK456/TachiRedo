@@ -43,6 +43,8 @@ sealed class Extension {
         // SY -->
         val isRedundant: Boolean = false,
         // SY <--
+        /** Marked "mixed": mostly ordinary titles with some 18+ ones, like MangaDex. */
+        val isMixed: Boolean = false,
     ) : Extension()
 
     data class Available(
@@ -61,6 +63,8 @@ sealed class Extension {
         val apkUrl: String,
         val iconUrl: String,
         val store: ExtensionStore,
+        /** Marked "mixed": mostly ordinary titles with some 18+ ones, like MangaDex. */
+        val isMixed: Boolean = false,
     ) : Extension() {
 
         data class Source(

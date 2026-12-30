@@ -1,21 +1,28 @@
 package eu.kanade.domain.extension.interactor
 
-import app.tachiredo.source.hidesAdult
 import eu.kanade.domain.extension.model.Extensions
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 
 class GetExtensionsByType(
     private val preferences: SourcePreferences,
     private val extensionManager: ExtensionManager,
 ) {
 
-    fun subscribe(): Flow<Extensions> {
-        val showNsfwSources = !preferences.hidesAdult()
+    // Read again on every change of the 18+ switches, or the list stays as it was until the app restarts
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun subscribe(): Flow<Extensions> =
+        combine(preferences.hideAdultSources.changes(), preferences.showNsfwSource.changes()) { hide, show -> !hide && show }
+            .distinctUntilChanged()
+            .flatMapLatest(::subscribe)
 
+    private fun subscribe(showNsfwSources: Boolean): Flow<Extensions> {
         return combine(
             preferences.enabledLanguages.changes(),
             extensionManager.installedExtensionsFlow,
@@ -23,7 +30,7 @@ class GetExtensionsByType(
             extensionManager.availableExtensionsFlow,
         ) { enabledLanguages, _installed, _untrusted, _available ->
             val (updates, installed) = _installed
-                .filter { (showNsfwSources || !it.isNsfw) }
+                .filter { (showNsfwSources || !it.isNsfw || it.isMixed) }
                 .sortedWith(
                     compareBy<Extension.Installed> {
                         !it.isObsolete /* SY --> */ && !it.isRedundant /* SY <-- */
@@ -48,7 +55,7 @@ class GetExtensionsByType(
                                 // KMK <--
                                 it.pkgName == extension.pkgName
                         } &&
-                        (showNsfwSources || !extension.isNsfw)
+                        (showNsfwSources || !extension.isNsfw || extension.isMixed)
                 }
                 .flatMap { ext ->
                     ext.sources.filter { it.lang in enabledLanguages }

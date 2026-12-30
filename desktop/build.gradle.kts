@@ -26,6 +26,8 @@ dependencies {
 
 kotlin {
     jvmToolchain(17)
+    // Plain Kotlin the phone app has too
+    sourceSets["main"].kotlin.srcDir("../app/src/main/java/app/tachiredo/shared")
 }
 
 compose.desktop {

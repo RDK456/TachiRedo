@@ -249,6 +249,7 @@ data object HomeTab : Tab {
                 // Without the catalogue there is no list of sections to take its place in
                 if (!wanted && sections.any { it.first == HomeSection.FOR_YOU && it.second }) {
                     item { ForYou() }
+                    item { PopularRows() }
                 }
                 item {
                     Box(Modifier.riseIn(3)) {
@@ -299,7 +300,10 @@ data object HomeTab : Tab {
             sections.filter { it.second }.forEach { (section, _) ->
                 when (section) {
                     HomeSection.CONTINUE -> Unit
-                    HomeSection.FOR_YOU -> ForYou()
+                    HomeSection.FOR_YOU -> Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        ForYou()
+                        PopularRows()
+                    }
                     HomeSection.TOP_PICKS -> {
                         SectionTitle(stringResource(section.title)) { navigator.push(DiscoverScreen()) }
                         if (layout == HomeLayout.SHOWCASE) Showcase(picks, open) else SeriesLayout(picks, layout, open)
