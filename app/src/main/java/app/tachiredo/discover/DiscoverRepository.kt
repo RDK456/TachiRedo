@@ -5,6 +5,8 @@ import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.awaitSuccess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -98,10 +100,13 @@ object DiscoverRepository {
         }
     }
 
-    private suspend fun read(dir: File, manifest: Manifest): Catalog {
+    private suspend fun read(dir: File, manifest: Manifest): Catalog = coroutineScope {
         suspend fun texts(name: String) = manifest.datasets[name]?.chunks.orEmpty().map { chunk(dir, it) }
 
-        val series = texts("catalog").flatMap { json.decodeFromString(ListSerializer(Series.serializer()), it) }
+        // The two big parts are parsed side by side
+        val series = async {
+            texts("catalog").flatMap { json.decodeFromString(ListSerializer(Series.serializer()), it) }
+        }
         val tags = texts("tags").flatMap {
             json.decodeFromString(MapSerializer(String.serializer(), Tag.serializer()), it).values
         }
@@ -113,7 +118,7 @@ object DiscoverRepository {
             }
         }
         val updates = texts("updates").firstOrNull()?.let { json.decodeFromString<Updates>(it) } ?: Updates()
-        return Catalog(series, tags.associate { it.id to it.name }, growth, updates, manifest.generatedAt.take(10))
+        Catalog(series.await(), tags.associate { it.id to it.name }, growth, updates, manifest.generatedAt.take(10))
     }
 
     private suspend fun chunk(dir: File, chunk: Chunk): String {

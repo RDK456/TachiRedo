@@ -99,6 +99,7 @@ import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaScreenModel
 import eu.kanade.tachiyomi.ui.manga.MergedMangaData
 import eu.kanade.tachiyomi.ui.manga.PagePreviewState
+import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import exh.metadata.MetadataUtil
 import exh.source.MERGED_SOURCE_ID
@@ -540,7 +541,8 @@ private fun MangaScreenSmallImpl(
                         state.chapters.fastAny { it.chapter.read }
                     }
                     Text(
-                        text = stringResource(if (isReading) MR.strings.action_resume else MR.strings.action_start),
+                        text = stringResource(if (isReading) MR.strings.action_resume else MR.strings.action_start) +
+                            nextNumber(state),
                     )
                 },
                 icon = { Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null) },
@@ -1001,7 +1003,7 @@ private fun MangaScreenLargeImpl(
                     Text(
                         text = stringResource(
                             if (isReading) MR.strings.action_resume else MR.strings.action_start,
-                        ),
+                        ) + nextNumber(state),
                     )
                 },
                 icon = { Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null) },
@@ -1452,3 +1454,10 @@ fun metadataDescription(source: Source): MetadataDescriptionComposable? {
     }
 }
 // SY <--
+
+/** " 91" for the chapter the button would open; nothing when a source gives no numbers. */
+private fun nextNumber(state: MangaScreenModel.State.Success): String {
+    val chapters = if (state.onePerChapter) state.processedChapters else state.chapters
+    val next = chapters.getNextUnread(state.manga) ?: return ""
+    return if (next.isRecognizedNumber) " " + formatChapterNumber(next.chapterNumber) else ""
+}

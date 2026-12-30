@@ -41,6 +41,12 @@ object TitleChoices {
     /** Ids of categories whose titles are read without history or tracking. */
     val incognitoCategories get() = set(INCOGNITO_CATEGORIES)
 
+    val quickRemove
+        get() = Injekt.get<PreferenceStore>().getBoolean("tachiredo_quick_remove", false)
+
+    val edgeBrightness
+        get() = Injekt.get<PreferenceStore>().getBoolean("tachiredo_edge_brightness", false)
+
     val autoUpdateExtensions
         get() = Injekt.get<PreferenceStore>().getBoolean("tachiredo_auto_update_extensions", false)
 

@@ -329,6 +329,15 @@
     <string name="tachiredo_skip_done">Excluded from scans</string>
     <string name="tachiredo_skip_list">Excluded from scans (%1$d)</string>
     <string name="tachiredo_skip_undo">Scan again</string>
+    <string name="tachiredo_updates_blocked">Library updates are running late. This phone may be stopping the app in the background.</string>
+    <string name="tachiredo_updates_blocked_fix">Allow</string>
+    <string name="tachiredo_updates_blocked_ignore">Don\'t show again</string>
+    <string name="tachiredo_low_memory">Low-memory mode</string>
+    <string name="tachiredo_low_memory_about">Smaller image cache and a still Home. Applies after restarting the app.</string>
+    <string name="tachiredo_bookmark_note">Note</string>
+    <string name="tachiredo_download_webp">Save pages as WebP</string>
+    <string name="tachiredo_download_webp_about">Downloads take less space, with a slight loss of quality</string>
+    <string name="tachiredo_for_you">For you, from your sources</string>
     <string name="tachiredo_one_per_chapter_all">One copy of each chapter in every title</string>
     <string name="tachiredo_one_per_chapter">One copy of each chapter, mixing groups</string>
     <string name="tachiredo_last_problems">Check last scan\'s problems again (%1$d)</string>
@@ -337,6 +346,8 @@
     <string name="tachiredo_prefer_group">Prefer %1$s for this title</string>
     <string name="tachiredo_skip_pages">Start new chapters after page</string>
     <string name="tachiredo_pin">Pin to top</string>
+    <string name="tachiredo_quick_remove">Remove from library without asking (when browsing)</string>
+    <string name="tachiredo_edge_brightness">Slide on the left edge to change brightness</string>
     <string name="tachiredo_auto_extensions">Update extensions automatically</string>
     <string name="tachiredo_incognito_categories">Incognito categories</string>
     <string name="tachiredo_ereader">E-reader mode</string>

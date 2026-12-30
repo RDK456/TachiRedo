@@ -25,4 +25,10 @@ class TasteRankingTest {
         )
         ranked shouldBe listOf("action", "drama", "romance")
     }
+
+    @Test
+    fun `sources take turns`() {
+        val candidates = listOf("a1", "a2", "a3", "b1").map { Candidate(it, it[0].code.toLong(), it, listOf("Action")) }
+        TasteRanking.rank(candidates, mapOf("action" to 1.0), emptySet()) shouldBe listOf("a1", "b1", "a2", "a3")
+    }
 }

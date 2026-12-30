@@ -126,7 +126,7 @@ fun inReadingOrder(chapters: List<MangaChapter>): List<Pair<String?, List<MangaC
         )
         .map { (branch, list) ->
             val numbered = list.map { it.number }.distinct().size == list.size
-            branch to if (numbered) list.sortedBy { it.number } else list
+            branch to if (numbered) list.sortedBy { it.number } else endAtLatest(list) { it.number.toDouble() }
         }
 
 /**
@@ -138,6 +138,14 @@ fun mixGroups(own: List<MangaChapter>, branches: List<Pair<String?, List<MangaCh
     val others = branches.filter { !english || it.first?.startsWith("English") == true }.flatMap { it.second }
     return withoutDuplicates((own + others.filter { it.number > 0f }).distinctBy { it.url })
         .sortedBy { it.number }
+}
+
+/** Older chapters a source lists after its newest go before it, so that reading ends at the newest. */
+fun <T> endAtLatest(list: List<T>, number: (T) -> Double): List<T> {
+    val at = list.indices.maxByOrNull { number(list[it]) } ?: return list
+    val latest = number(list[at])
+    val (late, rest) = list.drop(at + 1).partition { number(it) > 0 && latest - number(it) in 0.001..3.0 }
+    return if (late.isEmpty()) list else list.take(at) + late.sortedBy(number) + list[at] + rest
 }
 
 // region the phone's sync file: only the parts read here, the rest is skipped over and never written back
@@ -227,7 +235,9 @@ fun importBackup(
             // Taken out of the library on another device, after this PC last saw it in there
             val known = all[Entry(source, manga.url, manga.title).key]
             val seenAt = known?.syncedFav
-            if (known != null && known.saved && seenAt != null && manga.favoriteModifiedAt > seenAt) all[known.key] = known.copy(saved = false, syncedFav = null)
+            // A title from a source only the phone has could not have been added here: the phone's word is final
+            val dropped = source.startsWith(PHONE_ONLY) || (seenAt != null && manga.favoriteModifiedAt > seenAt)
+            if (known != null && known.saved && dropped) all[known.key] = known.copy(saved = false, syncedFav = null)
             return@forEach
         }
         val incoming = Entry(source, manga.url, manga.title, manga.cover)

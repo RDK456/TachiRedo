@@ -16,6 +16,7 @@ data class PageBookmark(
     val title: String,
     val chapter: String,
     val createdAt: Long,
+    val note: String = "",
 ) {
     fun sameSpot(other: PageBookmark) =
         source == other.source && chapterUrl == other.chapterUrl && page == other.page
@@ -36,6 +37,10 @@ object PageBookmarks {
     fun all(): List<PageBookmark> = decode(preference().get())
 
     fun add(bookmarks: List<PageBookmark>) = preference().set(Json.encodeToString(merge(all(), bookmarks)))
+
+    fun note(bookmark: PageBookmark, text: String) = preference().set(
+        Json.encodeToString(all().map { if (bookmark.sameSpot(it)) it.copy(note = text.trim()) else it }),
+    )
 
     fun remove(bookmark: PageBookmark) =
         preference().set(Json.encodeToString(all().filterNot(bookmark::sameSpot)))

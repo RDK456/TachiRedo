@@ -49,7 +49,7 @@ object Engine {
     val home: File get() = System.getProperty("tachiredo.engine")?.let(::File) ?: File(Store.dataDir(), "engine")
     private val data: File get() = System.getProperty("tachiredo.enginedata")?.let(::File) ?: File(Store.dataDir(), "engine-data")
 
-    private fun installed() = File(home, "bin/Suwayomi-Server.jar").exists() && File(home, "jre/bin/javaw.exe").exists()
+    private fun installed() = File(home, "bin/Suwayomi-Server.jar").exists() && File(home, "jre/bin/java.exe").exists()
 
     var state by mutableStateOf(if (installed()) State.STOPPED else State.NOT_SET_UP)
         private set
@@ -168,11 +168,11 @@ object Engine {
             "server.ip = \"127.0.0.1\"\nserver.port = 4567\nserver.webUIEnabled = false\n" +
                 "server.initialOpenInBrowserEnabled = false\nserver.systemTrayEnabled = false\n",
         )
-        // A hidden console of its own: without one, the server's browser helpers each open a black console window
-        val conhost = File(System.getenv("WINDIR") ?: "C:\\Windows", "System32/conhost.exe")
+        // java.exe, not javaw: started from a window, Windows gives it a hidden console, which the server's browser
+        // helpers share instead of each opening a black one. (conhost --headless exits at once when started this way.)
         process = ProcessBuilder(
-            listOfNotNull(conhost.path, "--headless").takeIf { conhost.exists() }.orEmpty() + listOf(
-                File(home, "jre/bin/javaw.exe").path,
+            listOf(
+                File(home, "jre/bin/java.exe").path,
                 "-Dsuwayomi.tachidesk.config.server.rootDir=${data.path}",
                 "-jar", File(home, "bin/Suwayomi-Server.jar").path,
             ),

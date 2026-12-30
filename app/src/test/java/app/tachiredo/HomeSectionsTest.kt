@@ -14,6 +14,7 @@ class HomeSectionsTest {
             HomeSection.RISING to false,
             HomeSection.TOP_PICKS to true,
             HomeSection.CONTINUE to true,
+            HomeSection.FOR_YOU to true,
             HomeSection.COMPLETED to true,
         )
         HomeSections.decode(HomeSections.encode(sections)) shouldBe sections

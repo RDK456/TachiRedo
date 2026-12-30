@@ -22,17 +22,20 @@ object TasteRanking {
     }
 
     /**
-     * The best matches first, leaving out what is already owned (by [title][Candidate.title]) and keeping one
-     * source from filling the list.
+     * Each source's best match in turn, leaving out what is already owned (by [title][Candidate.title]).
      */
     fun <T> rank(candidates: List<Candidate<T>>, taste: Map<String, Double>, owned: Set<String>): List<T> {
         val ownedKeys = owned.mapTo(HashSet(), ::key)
-        val taken = HashMap<Long, Int>()
-        return candidates
+        val perSource = candidates
             .filter { key(it.title) !in ownedKeys }
             .distinctBy { key(it.title) }
             .sortedByDescending { candidate -> candidate.genres.map(::key).distinct().sumOf { taste[it] ?: 0.0 } }
-            .filter { (taken.merge(it.source, 1, Int::plus) ?: 1) <= MAX_PER_SOURCE }
+            .groupBy { it.source }
+            .values
+            .map { it.take(MAX_PER_SOURCE) }
+        // One from each source in turn, so the first screenful is a mix: manga, manhwa, whatever each carries
+        return (0 until MAX_PER_SOURCE)
+            .flatMap { turn -> perSource.mapNotNull { it.getOrNull(turn) } }
             .take(MAX_RESULTS)
             .map { it.item }
     }

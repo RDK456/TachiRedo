@@ -44,6 +44,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.R2LPagerViewer
+import eu.kanade.tachiyomi.util.chapter.endAtLatest
 import eu.kanade.tachiyomi.util.chapter.filterDownloaded
 import eu.kanade.tachiyomi.util.chapter.oneEach
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
@@ -328,6 +329,7 @@ class ReaderViewModel @JvmOverloads constructor(
 
         chaptersForReader
             .sortedWith(getChapterSort(manga, sortDescending = false))
+            .endAtLatest()
             .run {
                 if (app.tachiredo.TitleChoices.single(manga.id)) {
                     oneEach(app.tachiredo.TitleChoices.group(manga.id), keep = selectedChapter.id)

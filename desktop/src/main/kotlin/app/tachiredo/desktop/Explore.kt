@@ -41,27 +41,28 @@ fun hiddenAsAdult(source: String, genres: Collection<String>, show: Boolean = Op
             genres.any { it.trim().lowercase() in ADULT_GENRES }
         )
 
-/** Best matches first, without what is owned, and one source never fills more than [perSource] places. */
+/** Each source's best match in turn, without what is owned, and never more than [perSource] from one. */
 fun rank(found: List<Pair<Entry, Set<String>>>, taste: Map<String, Double>, owned: Set<String>, perSource: Int = 12): List<Entry> {
     val ownedKeys = owned.mapTo(HashSet(), ::key)
-    val taken = HashMap<String, Int>()
-    return found
+    val bySource = found
         .filter { key(it.first.title) !in ownedKeys && !hiddenAsAdult(it.first.source, it.second) }
         .distinctBy { key(it.first.title) }
         .sortedByDescending { (_, genres) -> genres.map(::key).distinct().sumOf { taste[it] ?: 0.0 } }
-        .filter { (taken.merge(it.first.source, 1, Int::plus) ?: 1) <= perSource }
-        .take(60)
-        .map { it.first }
+        .groupBy { it.first.source }.values.map { it.take(perSource) }
+    // Taking turns mixes manga, manhwa and whatever else each source carries
+    return (0 until perSource).flatMap { turn -> bySource.mapNotNull { it.getOrNull(turn) } }.take(60).map { it.first }
 }
 
 /** Titles to read next: the sources the library comes from are asked for its favourite genres. */
 suspend fun suggestions(library: List<Entry>, excluded: Set<String>): List<Entry> = coroutineScope {
-    if (library.isEmpty()) return@coroutineScope emptyList()
     val taste = taste(library.map { it.genres })
     val sources = library.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }
         .mapNotNull { Sources.named(it.key) }
-        // Titles from phone-only sources have no source here: MangaDex and the well-stocked ones are asked instead
-        .let { own -> (own + listOfNotNull(Sources.named("MANGADEX"))).distinctBy { it.name } }.take(4)
+        // Then the big ones, so there is a mix even for a small library or phone-only sources
+        .let { own ->
+            val stocked = Doctor.WELL_STOCKED.mapNotNull { name -> Sources.all.firstOrNull { it.title.equals(name, true) } }
+            (own.take(3) + listOfNotNull(Sources.named("MANGADEX")) + stocked).distinctBy { it.name }.take(6)
+        }
     val found = sources.map { source ->
         async {
             runCatching {

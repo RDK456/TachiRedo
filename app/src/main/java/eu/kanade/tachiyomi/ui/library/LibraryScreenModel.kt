@@ -584,12 +584,10 @@ class LibraryScreenModel(
                         (showHiddenCategories || !it.hidden)
                     // KMK <--
                 }
-                    .associateWith {
-                        groupCache[it.id]?.toList()
-                            // KMK -->
-                            ?.distinct()
-                            // KMK <--
-                            .orEmpty()
+                    .associateWith { category ->
+                        // "Action/Isekai" is inside "Action", which shows its titles too
+                        val inside = categories.filter { it.name.startsWith("${category.name}/") }
+                        (listOf(category) + inside).flatMap { groupCache[it.id].orEmpty() }.distinct()
                     }
             }
             // KMK -->

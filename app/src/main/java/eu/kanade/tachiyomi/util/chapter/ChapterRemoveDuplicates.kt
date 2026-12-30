@@ -42,3 +42,14 @@ fun List<Chapter>.oneEach(
         }
     return filter { it.id in chosen }
 }
+
+/**
+ * For a list in reading order: a source that lists an older chapter after the newest one (a late re-upload) would
+ * have the reader carry on backwards, so those few are put before it. Seasons that start again at 1 are left alone.
+ */
+fun List<Chapter>.endAtLatest(): List<Chapter> {
+    val at = indices.maxByOrNull { this[it].chapterNumber } ?: return this
+    val latest = this[at].chapterNumber
+    val (late, rest) = drop(at + 1).partition { it.isRecognizedNumber && latest - it.chapterNumber in 0.001..3.0 }
+    return if (late.isEmpty()) this else take(at) + late.sortedBy { it.chapterNumber } + this[at] + rest
+}

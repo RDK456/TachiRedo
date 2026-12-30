@@ -96,6 +96,10 @@ object SettingsReaderScreen : SearchableSettings {
                 enabled = !forceHorizontalSeekbar,
             ),
             // SY <--
+            Preference.PreferenceItem.SwitchPreference(
+                preference = app.tachiredo.TitleChoices.edgeBrightness,
+                title = stringResource(KMR.strings.tachiredo_edge_brightness),
+            ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(KMR.strings.tachiredo_ereader),
                 subtitle = stringResource(KMR.strings.tachiredo_ereader_about),

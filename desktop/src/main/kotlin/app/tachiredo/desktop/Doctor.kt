@@ -177,7 +177,7 @@ object Doctor {
 
     /** The source asked last, shown while fixes are looked for. */
     var searching by androidx.compose.runtime.mutableStateOf("")
-    private val WELL_STOCKED = listOf("Weeb Central", "ComicK", "MangaBuddy", "MangaKatana")
+    internal val WELL_STOCKED = listOf("Weeb Central", "ComicK", "MangaBuddy", "MangaKatana")
 
     private suspend fun <T> guarded(block: suspend () -> T): T? = try {
         withTimeoutOrNull(TIMEOUT_MS) { block() }

@@ -694,7 +694,39 @@ class ReaderActivity : BaseActivity() {
      */
     private lateinit var erase: ReaderErase
 
+    private var edgeFrom: Float? = null
+    private var edgeStart = 0
+    private var edgeSliding = false
+
+    /** A finger slid up or down the left edge turns the brightness; taps and sideways swipes go on to the reader. */
+    private fun edgeBrightness(event: MotionEvent): Boolean {
+        if (!app.tachiredo.TitleChoices.edgeBrightness.get()) return false
+        val height = window.decorView.height.takeIf { it > 0 } ?: return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            edgeFrom = event.y.takeIf { event.x < window.decorView.width * 0.1f }
+            edgeStart = if (readerPreferences.customBrightness.get()) readerPreferences.customBrightnessValue.get() else 0
+            edgeSliding = false
+            return false
+        }
+        val from = edgeFrom ?: return false
+        val moved = from - event.y
+        if (!edgeSliding && kotlin.math.abs(moved) > height * 0.04f) {
+            edgeSliding = true
+            // The reader saw the finger go down: tell it to forget that
+            val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+            super.dispatchTouchEvent(cancel)
+            cancel.recycle()
+        }
+        if (edgeSliding) {
+            readerPreferences.customBrightness.set(true)
+            readerPreferences.customBrightnessValue.set((edgeStart + moved / height * 150).toInt().coerceIn(-75, 100))
+        }
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) edgeFrom = null
+        return edgeSliding
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (edgeBrightness(event)) return true
         // A scrub over an image is taken from the reader; everything else goes on as usual
         return when (erase.onTouch(event)) {
             EraseController.TouchResult.CONSUMED -> true

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.outlined.FlipToBack
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.VerticalAlignBottom
 import androidx.compose.material.icons.outlined.VerticalAlignTop
@@ -63,6 +64,7 @@ fun LibraryUpdateErrorScreen(
     onClick: (LibraryUpdateErrorItem) -> Unit,
     onClickCover: (LibraryUpdateErrorItem) -> Unit,
     onMultiMigrateClicked: () -> Unit,
+    onRetryAll: () -> Unit,
     onSelectAll: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
     onErrorsDelete: () -> Unit,
@@ -119,6 +121,7 @@ fun LibraryUpdateErrorScreen(
                 onClickSelectAll = { onSelectAll(true) },
                 onClickInvertSelection = onInvertSelection,
                 onClickDeleteErrors = onErrorsDelete,
+                onClickRetryAll = onRetryAll,
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -312,6 +315,7 @@ private fun LibraryUpdateErrorAppBar(
     onClickSelectAll: () -> Unit,
     onClickInvertSelection: () -> Unit,
     onClickDeleteErrors: () -> Unit,
+    onClickRetryAll: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     AppBar(
@@ -321,6 +325,11 @@ private fun LibraryUpdateErrorAppBar(
             if (itemCnt > 0) {
                 AppBarActions(
                     persistentListOf(
+                        AppBar.Action(
+                            title = stringResource(MR.strings.action_retry),
+                            icon = Icons.Outlined.Refresh,
+                            onClick = onClickRetryAll,
+                        ),
                         AppBar.Action(
                             title = stringResource(MR.strings.action_select_all),
                             icon = Icons.Outlined.SelectAll,

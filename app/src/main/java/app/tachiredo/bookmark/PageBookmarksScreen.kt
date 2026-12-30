@@ -8,10 +8,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +52,28 @@ class PageBookmarksScreen : Screen() {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         var bookmarks by remember { mutableStateOf(PageBookmarks.all()) }
+
+        var editing by remember { mutableStateOf<PageBookmark?>(null) }
+        editing?.let { bookmark ->
+            var text by remember(bookmark) { mutableStateOf(bookmark.note) }
+            AlertDialog(
+                onDismissRequest = { editing = null },
+                title = { Text(stringResource(KMR.strings.tachiredo_bookmark_note)) },
+                text = { OutlinedTextField(text, { text = it }) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            PageBookmarks.note(bookmark, text)
+                            bookmarks = PageBookmarks.all()
+                            editing = null
+                        },
+                    ) { Text(stringResource(MR.strings.action_ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editing = null }) { Text(stringResource(MR.strings.action_cancel)) }
+                },
+            )
+        }
 
         fun open(bookmark: PageBookmark) = scope.launch {
             val manga = Injekt.get<GetMangaByUrlAndSourceId>().await(bookmark.mangaUrl, bookmark.source)
@@ -87,6 +113,12 @@ class PageBookmarksScreen : Screen() {
                                 text = "${bookmark.chapter} · ${bookmark.page + 1}",
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            if (bookmark.note.isNotEmpty()) {
+                                Text(bookmark.note, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        IconButton(onClick = { editing = bookmark }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = stringResource(KMR.strings.tachiredo_bookmark_note))
                         }
                         IconButton(
                             onClick = {

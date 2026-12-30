@@ -113,7 +113,13 @@ internal object Suwayomi {
     /** Titles that came from phone-only sources move onto the server's, where it has the same extension: same address, so read marks stay. */
     fun adopt(entries: List<Entry>): List<Entry> = entries.map {
         val id = it.source.removePrefix(PHONE_ONLY).toLongOrNull()
-        if (it.source.startsWith(PHONE_ONLY) && id != null && sources.any { s -> s.id == id }) it.copy(source = "$SERVER_SOURCE$id") else it
+        val builtIn = id?.let { n -> Sources.byPhoneId[n]?.name }
+        when {
+            !it.source.startsWith(PHONE_ONLY) || id == null -> it
+            builtIn != null -> it.copy(source = builtIn)
+            sources.any { s -> s.id == id } -> it.copy(source = "$SERVER_SOURCE$id")
+            else -> it
+        }
     }
 
     /** Extensions in the repositories that carry the sources the library's phone-only titles come from, and how many titles each one covers. */

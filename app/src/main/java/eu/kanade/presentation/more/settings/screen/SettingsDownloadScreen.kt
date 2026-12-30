@@ -56,6 +56,11 @@ object SettingsDownloadScreen : SearchableSettings {
                 title = stringResource(MR.strings.save_chapter_as_cbz),
             ),
             Preference.PreferenceItem.SwitchPreference(
+                preference = downloadPreferences.webpPages,
+                title = stringResource(KMR.strings.tachiredo_download_webp),
+                subtitle = stringResource(KMR.strings.tachiredo_download_webp_about),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.splitTallImages,
                 title = stringResource(MR.strings.split_tall_images),
                 subtitle = stringResource(MR.strings.split_tall_images_summary),

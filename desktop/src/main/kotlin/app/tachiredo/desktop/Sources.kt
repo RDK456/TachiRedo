@@ -99,7 +99,11 @@ object Sources : MangaLoaderContext() {
             .sortedBy { it.title.lowercase() }
     }
 
-    fun named(name: String) = all.firstOrNull { it.name == name }
+    /** Also the sources marked broken: the phone still lists them, and its titles should open here too. */
+    fun named(name: String) = all.firstOrNull { it.name == name } ?: parsers.sources.firstOrNull { it.name == name }
+
+    /** By the number the phone gives a source. */
+    val byPhoneId by lazy { parsers.sources.associateBy { sourceId(it.name) } }
 
     /** Drops the parser kept for [name], so that the next use reads its settings again. */
     fun forget(name: String) { parserCache.remove(name) }

@@ -96,6 +96,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
@@ -165,6 +166,7 @@ data object HomeTab : Tab {
         }
 
         val theme by remember { Injekt.get<eu.kanade.domain.ui.UiPreferences>().appTheme }.collectAsState()
+        val blocked = updatesBlocked()
         Scaffold { padding ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -206,6 +208,9 @@ data object HomeTab : Tab {
                         }
                     }
                 }
+                if (blocked) {
+                    item { BackgroundWarning() }
+                }
                 if (theme == eu.kanade.domain.ui.model.AppTheme.PAPER) {
                     item {
                         Box(Modifier.riseIn(2)) {
@@ -240,6 +245,10 @@ data object HomeTab : Tab {
                             Icon(Icons.Outlined.History, stringResource(KMR.strings.tachiredo_history))
                         }
                     }
+                }
+                // Without the catalogue there is no list of sections to take its place in
+                if (!wanted && sections.any { it.first == HomeSection.FOR_YOU && it.second }) {
+                    item { ForYou() }
                 }
                 item {
                     Box(Modifier.riseIn(3)) {
@@ -290,6 +299,7 @@ data object HomeTab : Tab {
             sections.filter { it.second }.forEach { (section, _) ->
                 when (section) {
                     HomeSection.CONTINUE -> Unit
+                    HomeSection.FOR_YOU -> ForYou()
                     HomeSection.TOP_PICKS -> {
                         SectionTitle(stringResource(section.title)) { navigator.push(DiscoverScreen()) }
                         if (layout == HomeLayout.SHOWCASE) Showcase(picks, open) else SeriesLayout(picks, layout, open)
@@ -503,7 +513,8 @@ private fun Showcase(series: List<Series>, onOpen: (Series) -> Unit) {
     val touched by pager.interactionSource.collectIsDraggedAsState()
     // Restarts after a swipe, so it never pulls the card from under the finger
     LaunchedEffect(touched, series.size) {
-        if (touched || series.size < 2 || !context.animationsOn()) return@LaunchedEffect
+        val saving = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+        if (touched || series.size < 2 || saving || app.tachiredo.LowMemory.on || !context.animationsOn()) return@LaunchedEffect
         while (true) {
             delay(5_000)
             pager.animateScrollToPage(
@@ -515,16 +526,19 @@ private fun Showcase(series: List<Series>, onOpen: (Series) -> Unit) {
     val current = series[pager.currentPage.coerceIn(series.indices)]
     val background = MaterialTheme.colorScheme.background
     Box {
-        Crossfade(current.cover, animationSpec = tween(700), modifier = Modifier.matchParentSize(), label = "glow") {
-            AsyncImage(
-                model = it,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alpha = 0.45f,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(48.dp),
-            )
+        // The blurred glow is the dearest thing on this screen
+        if (!app.tachiredo.LowMemory.on) {
+            Crossfade(current.cover, animationSpec = tween(700), modifier = Modifier.matchParentSize(), label = "glow") {
+                AsyncImage(
+                    model = ImageRequest.Builder(context).data(it).size(128).build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.45f,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .blur(48.dp),
+                )
+            }
         }
         Box(
             Modifier

@@ -28,4 +28,10 @@ class HealthTest {
         val mixed = mixGroups(a, listOf("Alpha" to a, "Beta team" to b))
         assertEquals(listOf("/Alpha/1.0", "/Alpha/2.0", "/Beta team/3.0"), mixed.map { it.url })
     }
+
+    @Test
+    fun readingEndsAtTheNewestChapter() {
+        assertEquals(listOf(89.0, 90.0, 91.0), endAtLatest(listOf(89.0, 91.0, 90.0)) { it })
+        assertEquals(listOf(90.0, 1.0, 2.0), endAtLatest(listOf(90.0, 1.0, 2.0)) { it })
+    }
 }

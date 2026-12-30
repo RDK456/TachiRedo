@@ -27,6 +27,13 @@ fun RemoveMangaDialog(
     onConfirm: () -> Unit,
     mangaToRemove: Manga,
 ) {
+    if (app.tachiredo.TitleChoices.quickRemove.get()) {
+        androidx.compose.runtime.LaunchedEffect(mangaToRemove.id) {
+            onDismissRequest()
+            onConfirm()
+        }
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         dismissButton = {

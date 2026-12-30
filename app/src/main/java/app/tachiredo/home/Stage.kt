@@ -41,10 +41,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -71,7 +73,7 @@ fun Stage(
             val shown = history.firstOrNull { it.id == id } ?: current
             Box(Modifier.fillMaxSize()) {
                 AsyncImage(
-                    model = shown.coverData,
+                    model = ImageRequest.Builder(LocalContext.current).data(shown.coverData).size(128).build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().blur(28.dp).graphicsLayer {

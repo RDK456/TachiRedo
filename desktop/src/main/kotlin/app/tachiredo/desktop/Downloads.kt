@@ -1,5 +1,7 @@
 package app.tachiredo.desktop
 
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
 import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -37,6 +39,15 @@ object Downloads {
         return dir.listFiles { f -> f.name != "done" }.orEmpty().sortedBy { it.name }.map { it.toURI().toString() }
     }
 
+    /** [bytes] as WebP when that is smaller; anything moving or unreadable stays as it is. */
+    internal fun webp(bytes: ByteArray): ByteArray {
+        if (bytes.size < 4 || String(bytes, 0, 3) == "GIF") return bytes
+        val made = runCatching {
+            Image.makeFromEncoded(bytes).use { it.encodeToData(EncodedImageFormat.WEBP, 85)?.bytes }
+        }.getOrNull()
+        return if (made != null && made.size < bytes.size) made else bytes
+    }
+
     suspend fun save(entry: Entry, chapter: MangaChapter) {
         if (has(entry, chapter) || chapter.url in busy) return
         busy[chapter.url] = "starting"
@@ -57,7 +68,8 @@ object Downloads {
                                 else Request.Builder().url(parser!!.getPageUrl(page)).header(SOURCE_HEADER, source!!.name).build()
                                 Sources.httpClient.newCall(request).execute().use { r ->
                                     check(r.isSuccessful) { "Page ${n + 1}: ${r.code}" }
-                                    File(dir, "%04d".format(n)).writeBytes(r.body.bytes())
+                                    val bytes = r.body.bytes()
+                                    File(dir, "%04d".format(n)).writeBytes(if (Options["dl_webp", "off"] == "on") webp(bytes) else bytes)
                                 }
                                 busy[chapter.url] = "${++done}/${pages.size}"
                             }

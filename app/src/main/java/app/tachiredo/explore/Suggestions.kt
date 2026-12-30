@@ -11,7 +11,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.domain.manga.model.toDomainManga
+import tachiyomi.core.common.preference.Preference
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.manga.interactor.GetFavorites
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
@@ -25,12 +28,34 @@ object Suggestions {
     private const val SOURCES = 6
     private const val TIMEOUT_MS = 30_000L
 
-    /** Empty when the library is empty. Nothing but the genre requests leaves the device. */
+    private const val KEEP_MS = 12 * 60 * 60 * 1000L
+
+    /** What this run of the app has already shown, so scrolling Home never asks the sources again. */
+    @Volatile
+    private var shown: List<Manga>? = null
+
+    private val kept by lazy {
+        Injekt.get<PreferenceStore>().getString(Preference.appStateKey("tachiredo_for_you"), "")
+    }
+
+    /** The last answer while it is under half a day old: instant, and no requests. */
+    suspend fun recent(): List<Manga> {
+        shown?.let { return it }
+        val (at, ids) = kept.get().split('|').let { (it[0].toLongOrNull() ?: 0L) to it.getOrElse(1) { "" } }
+        val saved = if (System.currentTimeMillis() - at > KEEP_MS) {
+            emptyList()
+        } else {
+            val get = Injekt.get<GetManga>()
+            ids.split(',').mapNotNull { id -> id.toLongOrNull()?.let { get.await(it) } }
+                .filterNot { it.favorite || it.hiddenAsAdult() }
+        }
+        return saved.ifEmpty { load() }.also { shown = it }
+    }
+
+    /** Asks the sources now. Nothing but the genre requests leaves the device. */
     suspend fun load(): List<Manga> = coroutineScope {
         val library = Injekt.get<GetFavorites>().await()
         val taste = TasteRanking.taste(library.map { it.genre.orEmpty() })
-        if (library.isEmpty()) return@coroutineScope emptyList()
-
         val candidates = sources(library).map { source ->
             async {
                 val found = try {
@@ -57,9 +82,15 @@ object Suggestions {
             .split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         Injekt.get<NetworkToLocalManga>()(best.map { it.toDomainManga(sourceOf.getValue(it)) })
             .filterNot { manga -> manga.favorite || manga.hiddenAsAdult() || manga.genre.orEmpty().any { it.trim().lowercase() in excluded } }
+            .also { found ->
+                if (found.isNotEmpty()) {
+                    kept.set("${System.currentTimeMillis()}|${found.joinToString(",") { it.id.toString() }}")
+                    shown = found
+                }
+            }
     }
 
-    /** The sources the library comes from, then the pinned ones, then the most reliable. */
+    /** The sources the library comes from, then pinned, then most reliable, then the big English ones. */
     private fun sources(library: List<Manga>): List<CatalogueSource> {
         val manager = Injekt.get<SourceManager>()
         val preferences = Injekt.get<SourcePreferences>()
@@ -68,7 +99,11 @@ object Suggestions {
         val used = library.groupingBy { it.source }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
         val pinned = preferences.pinnedSources.get().mapNotNull { it.toLongOrNull() }
         val reliable = ranks.keys.sortedByDescending { SourceRank.score(ranks[it]) }
-        return (used + pinned + reliable)
+        // With an empty library and nothing pinned there is still something to show
+        val stocked = manager.getVisibleOnlineSources()
+            .filter { it.lang == "en" && it.name in SourceRank.WELL_STOCKED }
+            .map { it.id }
+        return (used + pinned + reliable + stocked)
             .distinct()
             .filter { it.toString() !in disabled }
             .mapNotNull { manager.get(it) as? CatalogueSource }

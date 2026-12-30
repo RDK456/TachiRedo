@@ -63,6 +63,10 @@ object SettingsBrowseScreen : SearchableSettings {
                 preferenceItems = persistentListOf(
                     // KMK -->
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = app.tachiredo.TitleChoices.quickRemove,
+                        title = stringResource(KMR.strings.tachiredo_quick_remove),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = app.tachiredo.TitleChoices.autoUpdateExtensions,
                         title = stringResource(KMR.strings.tachiredo_auto_extensions),
                     ),

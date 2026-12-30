@@ -296,18 +296,18 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
             memoryCache(
                 MemoryCache.Builder()
-                    .maxSizePercent(context)
+                    .apply { if (app.tachiredo.LowMemory.on) maxSizePercent(context, 0.1) else maxSizePercent(context) }
                     .build(),
             )
 
             crossfade((300 * this@App.animatorDurationScale).toInt())
-            allowRgb565(DeviceUtil.isLowRamDevice(this@App))
+            allowRgb565(app.tachiredo.LowMemory.on)
             // KMK -->
             if (EHLogLevel.isExtraLogging()) logger(DebugLogger())
             // KMK <--
 
             // Coil spawns a new thread for every image load by default
-            fetcherCoroutineContext(Dispatchers.IO.limitedParallelism(8))
+            fetcherCoroutineContext(Dispatchers.IO.limitedParallelism(if (app.tachiredo.LowMemory.on) 3 else 8))
             decoderCoroutineContext(Dispatchers.IO.limitedParallelism(3))
         }
             .build()

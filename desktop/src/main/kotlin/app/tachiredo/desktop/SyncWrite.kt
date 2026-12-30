@@ -89,6 +89,8 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
     val plain = if (gzipped) GZIPInputStream(bytes.inputStream()).readBytes() else bytes
     val top = parse(plain)
     val byKey = entries.mapNotNull { e -> idOf(e.source)?.let { (it to e.url) to e } }.toMap()
+    // Titles of phone-only sources only ever came from the phone: one it no longer keeps is not handed back to it
+    fun fromPhone(e: Entry) = e.source.startsWith(PHONE_ONLY)
     val seen = mutableSetOf<Pair<Long, String>>()
     var changed = 0
 
@@ -154,7 +156,7 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
                 }
             }
         }
-        if (entry.saved && !entry.moved && manga.num(100) == 0L) {
+        if (entry.saved && !entry.moved && !fromPhone(entry) && manga.num(100) == 0L) {
             manga.set(100, 1)
             manga.set(107, nowSeconds)
             touched = true
@@ -167,7 +169,7 @@ fun writeBack(bytes: ByteArray, entries: List<Entry>, idOf: (String) -> Long?, n
         }
     }
     // Saved here, never seen by the phone. Its chapters come with the phone's next library update.
-    byKey.filter { (k, e) -> e.saved && k !in seen }.forEach { (k, e) ->
+    byKey.filter { (k, e) -> e.saved && !fromPhone(e) && k !in seen }.forEach { (k, e) ->
         val manga = mutableListOf<Field>()
         manga.set(1, k.first)
         manga.text(2, e.url)

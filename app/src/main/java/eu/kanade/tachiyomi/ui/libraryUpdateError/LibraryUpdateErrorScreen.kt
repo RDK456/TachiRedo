@@ -8,8 +8,11 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.libraryUpdateError.LibraryUpdateErrorScreen
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.util.system.toast
 import mihon.feature.migration.config.MigrationConfigScreen
+import tachiyomi.i18n.MR
 
 class LibraryUpdateErrorScreen : Screen() {
 
@@ -19,6 +22,7 @@ class LibraryUpdateErrorScreen : Screen() {
         val screenModel = rememberScreenModel { LibraryUpdateErrorScreenModel() }
         val state by screenModel.state.collectAsState()
 
+        val context = androidx.compose.ui.platform.LocalContext.current
         LibraryUpdateErrorScreen(
             state = state,
             onClick = { item ->
@@ -27,6 +31,10 @@ class LibraryUpdateErrorScreen : Screen() {
             onClickCover = { item -> navigator.push(MangaScreen(item.error.mangaId)) },
             onMultiMigrateClicked = {
                 navigator.push(MigrationConfigScreen(state.selected.map { it.error.mangaId }))
+            },
+            onRetryAll = {
+                val started = LibraryUpdateJob.startNow(context, mangaIds = state.items.map { it.error.mangaId })
+                context.toast(if (started) MR.strings.updating_library else MR.strings.update_already_running)
             },
             onSelectAll = screenModel::toggleAllSelection,
             onInvertSelection = screenModel::invertSelection,

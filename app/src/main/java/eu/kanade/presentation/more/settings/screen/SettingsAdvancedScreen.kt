@@ -230,6 +230,11 @@ object SettingsAdvancedScreen : SearchableSettings {
                         }
                     },
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = app.tachiredo.LowMemory.preference(),
+                    title = stringResource(KMR.strings.tachiredo_low_memory),
+                    subtitle = stringResource(KMR.strings.tachiredo_low_memory_about),
+                ),
                 Preference.PreferenceItem.TextPreference(
                     title = "Don't kill my app!",
                     subtitle = stringResource(MR.strings.about_dont_kill_my_app),

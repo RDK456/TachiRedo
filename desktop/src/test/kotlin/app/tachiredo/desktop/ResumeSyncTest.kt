@@ -46,4 +46,12 @@ class ResumeSyncTest {
         val out = withDiscover(withDiscover(file(0, 0), "{}"), "{\"saved\":[5]}")
         assertEquals("{\"saved\":[5]}", discoverIn(out))
     }
+
+    @Test
+    fun aTitleThePhoneMovedAwayIsNotHandedBack() {
+        val old = Entry("phone:1", "/old", "Moved", saved = true)
+        // Not in the phone's file at all: the PC must not add it
+        val out = writeBack(file(7, 500), listOf(old), { 1L }, 1).first
+        assertEquals(1, importBackup(out, emptyList(), { "ONE" }).first.size)
+    }
 }

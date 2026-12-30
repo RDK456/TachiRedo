@@ -2,6 +2,7 @@ package app.tachiredo
 
 import app.tachiredo.doctor.Replacement
 import eu.kanade.presentation.reader.components.pageWindow
+import eu.kanade.tachiyomi.util.chapter.endAtLatest
 import eu.kanade.tachiyomi.util.chapter.oneEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -69,5 +70,13 @@ class MoreTest {
         assertEquals(2L, all.oneEach(preferred = "B").first().id)
         assertEquals(2L, listOf(all[0], chapter(2, 1.0, "B", read = true)).oneEach(preferred = "A").single().id)
         assertEquals(1L, all.oneEach(preferred = "B", keep = 1L).first().id)
+    }
+
+    @Test
+    fun `the newest chapter is where reading ends`() {
+        fun list(vararg n: Double) = n.mapIndexed { i, number -> Chapter.create().copy(id = i.toLong(), chapterNumber = number) }
+        assertEquals(listOf(89.0, 90.0, 91.0), list(89.0, 91.0, 90.0).endAtLatest().map { it.chapterNumber })
+        // A second season that counts from 1 again stays where it is
+        assertEquals(listOf(89.0, 90.0, 1.0, 2.0), list(89.0, 90.0, 1.0, 2.0).endAtLatest().map { it.chapterNumber })
     }
 }

@@ -430,6 +430,8 @@ class Downloader(
                 return
             }
 
+            if (downloadPreferences.webpPages.get()) app.tachiredo.WebpPages.convert(tmpDir)
+
             createComicInfoFile(
                 tmpDir,
                 download.manga,

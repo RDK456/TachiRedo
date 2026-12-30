@@ -105,13 +105,16 @@ object LibraryView {
 
     private fun Tri.keeps(has: Boolean) = when (this) { Tri.OFF -> true; Tri.ON -> has; Tri.NOT -> !has }
 
+    /** "Action/Isekai" counts as "Action" too. */
+    fun inCategory(of: Set<String>, category: String) = of.any { it == category || it.startsWith("$category/") }
+
     /** [all] narrowed by the search, the category tab and the filters, in the chosen order. */
     fun apply(
         all: List<Entry>, query: String = "", category: String? = null, seed: Int = 0,
         sort: LibSort = this.sort, ascending: Boolean = this.ascending, started: Tri = this.started, bookmarked: Tri = this.bookmarked, tracked: Tri = this.tracked,
     ): List<Entry> {
         val kept = all.filter {
-            it.title.contains(query, ignoreCase = true) && (category == null || category in it.categories) &&
+            it.title.contains(query, ignoreCase = true) && (category == null || inCategory(it.categories, category)) &&
                 started.keeps(it.lastReadAt > 0) && bookmarked.keeps(it.bookmarks.isNotEmpty() || it.info?.bookmarked == true) && tracked.keeps(it.tracks.isNotEmpty()) && passes(it)
         }
         val ordered = when (sort) {

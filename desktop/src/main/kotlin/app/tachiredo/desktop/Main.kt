@@ -218,7 +218,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.11-beta.1", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.11-beta.2", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -780,7 +780,7 @@ internal fun applySync(store: Store, bytes: ByteArray, pull: Boolean = true, pus
     }
     val discoverJson = kotlinx.serialization.json.Json.encodeToString(DiscoverLibrary.serializer(), DiscoverStore.library)
     val save: (ByteArray) -> Unit = { out -> save(if (push && DiscoverStore.library != DiscoverLibrary()) withDiscover(out, discoverJson) else out) }
-    val byId = Sources.all.associateBy { sourceId(it.name) }
+    val byId = Sources.byPhoneId
     val before = store.entries.count { it.saved }
     val (all, skipped) = if (pull) importBackup(bytes, store.entries) { byId[it]?.name ?: Suwayomi.nameFor(it) } else store.entries to 0
     if (pull) store.replace(Suwayomi.adopt(all))
@@ -1426,7 +1426,9 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
 private fun SharedTransitionScope.LibraryPage(store: Store, visibility: AnimatedVisibilityScope, stack: MutableList<Page>, open: (Entry) -> Unit) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(Options["start_category", ""].ifBlank { null }) }
-    val names = store.entries.filter { it.saved }.flatMap { it.categories }.distinct().sorted()
+    // The parents of "Action/Isekai" get a tab of their own too
+    val names = store.entries.filter { it.saved }.flatMap { it.categories }
+        .flatMap { name -> name.split('/').runningReduce { path, part -> "$path/$part" } }.distinct().sorted()
     var options by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Set<String>?>(null) }
     val seed = remember { kotlin.random.Random.nextInt() }
@@ -1469,7 +1471,7 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
         // Category tabs, as on the phone: the first is everything, then one per category with its number of titles
         if (names.isNotEmpty()) {
             val tabs = listOf<String?>(null) + names
-            fun label(c: String?) = (c ?: "All") + if (LibraryView.tabCounts) " (${everything.count { c == null || c in it.categories }})" else ""
+            fun label(c: String?) = (c ?: "All") + if (LibraryView.tabCounts) " (${everything.count { c == null || LibraryView.inCategory(it.categories, c) }})" else ""
             androidx.compose.material3.ScrollableTabRow(selectedTabIndex = tabs.indexOf(category).coerceAtLeast(0), edgePadding = 0.dp, divider = {}) {
                 tabs.forEach { c -> androidx.compose.material3.Tab(category == c, { category = c }, text = { Text(label(c)) }) }
             }

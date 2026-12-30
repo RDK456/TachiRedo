@@ -145,6 +145,7 @@ internal fun LibraryOptionsCard() {
 @Composable
 internal fun DownloadOptionsCard() {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OptionToggle("Save pages as WebP", "Takes less space. Pages that would grow stay as they are.", "dl_webp")
         OptionChoice("Pages saved at the same time", "dl_pages", "3", listOf("1" to "1", "3" to "3", "5" to "5", "8" to "8"))
     }
 }

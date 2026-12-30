@@ -8,6 +8,7 @@ import uy.kohesive.injekt.api.get
 
 enum class HomeSection(val title: StringResource) {
     CONTINUE(KMR.strings.tachiredo_continue),
+    FOR_YOU(KMR.strings.tachiredo_for_you),
     TOP_PICKS(KMR.strings.tachiredo_top_picks),
     RISING(KMR.strings.tachiredo_rising),
     COMPLETED(KMR.strings.tachiredo_completed),
