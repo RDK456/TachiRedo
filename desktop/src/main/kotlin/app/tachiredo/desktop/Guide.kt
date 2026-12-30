@@ -75,6 +75,9 @@ private val TOPICS = Icons.Rounded.run {
             GuideItem(Refresh, "Update library", "Library > Update library"),
             GuideItem(CalendarMonth, "Coming up", "When followed titles are due"),
             GuideItem(Download, "Downloads", "Title page > download chapters"),
+            GuideItem(Compress, "Save pages as WebP", "Settings > Downloads > Speed: smaller downloads"),
+            GuideItem(LibraryBooks, "Sub-categories", "Name a category Parent/Child: Parent shows both"),
+            GuideItem(AutoAwesome, "Recommended for you", "Home mixes picks from several sources"),
             GuideItem(Delete, "Start over", "Settings > Data and storage > Remove all titles from this PC"),
         )),
         Topic("Sync and backup", Sync, "Same library on phone and PC.", listOf(

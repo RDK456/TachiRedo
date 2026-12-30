@@ -171,6 +171,7 @@ Covers shown belong to their owners.
 - App lock, incognito, screenshot protection, proxy, DNS over HTTPS, Cloudflare pass.
 - In-app updates on phone and PC: stable only, or betas too.
 - E-reader mode, incognito categories, automatic extension updates (Android).
+- Retry all failed updates, chapter number on Resume, left-edge brightness, remove without asking (Android).
 
 </details>
 

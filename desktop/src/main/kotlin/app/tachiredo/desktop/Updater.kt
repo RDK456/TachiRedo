@@ -15,7 +15,7 @@ import java.nio.ByteOrder
 import java.util.zip.CRC32
 import java.util.zip.Inflater
 
-const val VERSION = "0.0.11-beta.2"
+const val VERSION = "0.0.11-beta.3"
 
 /** Where bytes of the release zip come from: the web, asking only for the parts wanted, or a file. */
 interface ZipBytes {
@@ -217,7 +217,7 @@ object Updater {
                 )
             }
             status = "Restarting"
-            ProcessBuilder(quiet("cmd", "/c", File(stage, "update.cmd").absolutePath)).start()
+            ProcessBuilder("cmd", "/c", File(stage, "update.cmd").absolutePath).start()
             exit()
         } catch (e: Exception) {
             status = "Update failed: ${e.message}"

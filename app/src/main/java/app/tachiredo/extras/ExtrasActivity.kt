@@ -625,6 +625,7 @@ private val GUIDE = Icons.Outlined.run {
             listOf(
                 GuideEntry(AutoFixHigh, "Upscaler", "Reader settings > Custom filter > Sharpen blurry pages (Android 13+)"),
                 GuideEntry(Swipe, "Hide a banner", "Rub side to side over it"),
+                GuideEntry(Contrast, "Brightness", "Slide up or down the left edge. Turn on in Settings > Reader"),
             ),
         ),
         GuideSection(
@@ -648,6 +649,7 @@ private val GUIDE = Icons.Outlined.run {
                 GuideEntry(Healing, "Scan and fix", "Failed titles are scanned. You approve each fix"),
                 GuideEntry(Info, "Missing source", "Tap the line under the Library title bar"),
                 GuideEntry(Build, "Fix one title", "Title > menu > Scan and fix this entry"),
+                GuideEntry(Update, "Retry failed updates", "More > Library update errors > Retry"),
             ),
         ),
         GuideSection(
@@ -670,6 +672,8 @@ private val GUIDE = Icons.Outlined.run {
             PushPin,
             listOf(
                 GuideEntry(PushPin, "Pin to top", "Long-press covers > Pin to top"),
+                GuideEntry(Book, "Resume", "The button on a title shows the chapter it opens"),
+                GuideEntry(Block, "Remove without asking", "Turn on in Settings > Browse, then long-press a title in a source"),
                 GuideEntry(Search, "Search", "Matches from every category show together"),
                 GuideEntry(VisibilityOff, "Incognito categories", "Settings > Security and privacy"),
                 GuideEntry(Update, "Extensions", "Settings > Browse > Update extensions automatically"),
