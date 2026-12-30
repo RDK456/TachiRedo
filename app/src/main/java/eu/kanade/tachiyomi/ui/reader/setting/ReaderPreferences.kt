@@ -19,6 +19,8 @@ class ReaderPreferences(
     // region General
 
     // SY -->
+    val pageFlip: Preference<Boolean> = preferenceStore.getBoolean("tachiredo_page_flip", true)
+
     val pageTransitionsPager: Preference<Boolean> = preferenceStore.getBoolean("pref_enable_transitions_pager_key", true)
 
     val pageTransitionsWebtoon: Preference<Boolean> = preferenceStore.getBoolean("pref_enable_transitions_webtoon_key", true)

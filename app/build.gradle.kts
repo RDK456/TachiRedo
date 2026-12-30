@@ -30,8 +30,8 @@ android {
     defaultConfig {
         applicationId = "app.tachiredo"
 
-        versionCode = 112
-        versionName = "0.0.12"
+        versionCode = 113
+        versionName = "0.0.13"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getLatestCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getLatestCommitSha()}\"")

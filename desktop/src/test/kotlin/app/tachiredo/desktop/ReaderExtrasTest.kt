@@ -16,6 +16,9 @@ class ReaderExtrasTest {
             fillRect(0, 0, 800, 1200)
             color = Color.WHITE
             fillOval(200, 300, 300, 200)
+            // Lettering: a bubble with nothing in it is not one
+            color = Color.BLACK
+            fillRect(300, 380, 100, 30)
             dispose()
         }
         val bubble = bubbleAt(page, 350f, 400f)!!

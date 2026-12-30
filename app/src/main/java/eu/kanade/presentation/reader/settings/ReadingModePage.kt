@@ -175,6 +175,11 @@ private fun PagerViewerSettings(screenModel: ReaderSettingsScreenModel) {
     )
 
     CheckboxItem(
+        label = stringResource(KMR.strings.tachiredo_page_flip),
+        pref = screenModel.preferences.pageFlip,
+    )
+
+    CheckboxItem(
         label = stringResource(SYMR.strings.invert_double_pages),
         pref = screenModel.preferences.invertDoublePages,
     )

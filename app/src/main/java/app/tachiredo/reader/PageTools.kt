@@ -25,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.L2RPagerViewer
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.toast
 import java.io.File
@@ -59,7 +61,9 @@ object PageTools {
     }
 
     fun bubbles(activity: Activity, page: ReaderPage) = copy(activity, page, "bubbles.img") { file ->
-        activity.startActivity(Intent(activity, BubbleActivity::class.java).putExtra("file", file.path))
+        // Bubbles are stepped through in the order the reader reads
+        val rtl = (activity as? ReaderActivity)?.viewModel?.state?.value?.viewer !is L2RPagerViewer
+        activity.startActivity(Intent(activity, BubbleActivity::class.java).putExtra("file", file.path).putExtra("rtl", rtl))
     }
 
     fun quote(activity: Activity, page: ReaderPage, title: String) = copy(activity, page, "quote.img") { file ->

@@ -36,7 +36,7 @@ object Downloads {
     fun files(entry: Entry, chapter: MangaChapter): List<String>? {
         val dir = folder(entry, chapter)
         if (!File(dir, "done").exists()) return null
-        return dir.listFiles { f -> f.name != "done" }.orEmpty().sortedBy { it.name }.map { it.toURI().toString() }
+        return dir.listFiles { f -> f.name != "done" }.orEmpty().sortedBy { it.name }.map { it.toPath().toUri().toString() }
     }
 
     /** [bytes] as WebP when that is smaller; anything moving or unreadable stays as it is. */

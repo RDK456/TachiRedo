@@ -596,7 +596,8 @@ private val GUIDE = Icons.Outlined.run {
             listOf(
                 GuideEntry(Translate, "Translate", "Translate this page"),
                 GuideEntry(ViewComfy, "Panel by panel", "Read panel by panel"),
-                GuideEntry(ZoomIn, "Speech bubbles", "Zoom speech bubbles"),
+                GuideEntry(ZoomIn, "Speech bubbles", "Zoom speech bubbles: tap one and it pops out; tap it again for the next"),
+                GuideEntry(ZoomIn, "Book mode", "Reading mode settings, Page layout: two pages side by side, with a page turn"),
                 GuideEntry(GridView, "All pages", "All pages of this chapter"),
                 GuideEntry(RecordVoiceOver, "Read aloud", "Read aloud / stop"),
                 GuideEntry(BookmarkBorder, "Bookmark", "Bookmark this page"),

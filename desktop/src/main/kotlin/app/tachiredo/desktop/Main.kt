@@ -2,6 +2,14 @@
 
 package app.tachiredo.desktop
 
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import org.koitharu.kotatsu.parsers.model.MangaPage
+import androidx.compose.material.icons.rounded.ImportContacts
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -220,7 +228,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.12", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.13", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -364,6 +372,13 @@ private fun check(name: String) = runBlocking {
     println("fix: ${fix?.source} ${fix?.chapters}")
 }
 
+/** Names a page for the transition and its saved state: two pages on screen at once must never share one. */
+internal fun pageKey(page: Page): String = when (page) {
+    is Page.Details -> "details ${page.entry.key}"
+    is Page.Reader -> "reader ${page.entry.key}"
+    else -> page.toString()
+}
+
 @Composable
 internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fullscreen: () -> Unit) {
     val saved = rememberSaveableStateHolder()
@@ -386,9 +401,10 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
                         fadeOut(tween(150))
                 },
                 label = "page",
+                contentKey = ::pageKey,
             ) { shown ->
                 val open: (Entry) -> Unit = { stack.add(Page.Details(it)) }
-                saved.SaveableStateProvider(shown.toString().take(200)) {
+                saved.SaveableStateProvider(pageKey(shown)) {
                     // Every page sits in one centred column, so that the content never hugs the left on a big screen;
                     // list pages are narrower, like Settings, and the reader keeps the whole width
                     val width = when (shown) {
@@ -498,7 +514,7 @@ private fun SharedTransitionScope.Cover(
 
 @Composable
 /** [small] decodes the picture tiny: for backdrops, stretching a few pixels looks blurred and costs far less than a blur filter. */
-internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop, small: Boolean = false, crisp: Boolean = false, shape: (Float) -> Unit = {}) {
+internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop, small: Boolean = false, crisp: Boolean = false, alignment: Alignment = Alignment.Center, shape: (Float) -> Unit = {}) {
     val context = LocalPlatformContext.current
     // The extension engine starts after the window: what it was asked too early is asked again
     var attempt by remember(url) { mutableStateOf(0) }
@@ -530,6 +546,7 @@ internal fun Picture(url: String?, source: String, modifier: Modifier, scale: Co
         onError = { failed = true },
         onSuccess = { shape(it.result.image.height.toFloat() / it.result.image.width.coerceAtLeast(1)) },
         contentScale = scale,
+        alignment = alignment,
         // Pages the source sent small are stretched with a cubic filter, which keeps edges and letters sharper than the default
         filterQuality = if (crisp) FilterQuality.High else FilterQuality.Low,
         modifier = modifier,
@@ -1218,6 +1235,9 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
     val hideBar = Options["reader_fullscreen", "off"] == "on"
     // Incognito for the whole app, or only for 18+ sources when that is chosen in Settings
     val incognito = Reading.incognito || (Options["incognito_adult", "off"] == "on" && Sources.named(page.entry.source)?.contentType == ContentType.HENTAI)
+    val tools = remember { ReaderTools() }
+    var continuous by remember { mutableStateOf(Options["continuous", "on"] == "on") }
+    var bookFill by remember { mutableStateOf(Options["book_fill", "on"] == "on") }
     Column(Modifier.fillMaxSize().background(Options.readerBackground)) {
         if (!hideBar) Row(
             Modifier.fillMaxWidth().padding(8.dp),
@@ -1226,6 +1246,26 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
         ) {
             IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text("${page.entry.title} · ${chapter.name()}", Modifier.weight(1f), maxLines = 1)
+            val paged = Reading.mode != ReadingMode.WEBTOON
+            if (paged) {
+                Tip("Book mode: two facing pages (D)") {
+                IconButton(onClick = tools::book) { Icon(Icons.Rounded.ImportContacts, "Book mode", tint = if (tools.double) MaterialTheme.colorScheme.primary else LocalContentColor.current) }
+                }
+                if (tools.double) Tip(if (bookFill) "Filling the width: scroll for the rest" else "Whole pages on screen") {
+                    IconButton(onClick = { bookFill = !bookFill; Options.set("book_fill", if (bookFill) "on" else "off") }) {
+                        Icon(Icons.Rounded.OpenInFull, "Fill the screen", tint = if (bookFill) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                    }
+                }
+            } else {
+                Tip(if (continuous) "Continuous: the next chapter follows on" else "One chapter at a time") {
+                    IconButton(onClick = { continuous = !continuous; Options.set("continuous", if (continuous) "on" else "off") }) {
+                        Icon(Icons.Rounded.AllInclusive, "Continuous chapters", tint = if (continuous) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                    }
+                }
+                Tip("Book mode: two facing pages") {
+                    IconButton(onClick = { Reading.mode = ReadingMode.LEFT_TO_RIGHT; if (!tools.double) tools.book() }) { Icon(Icons.Rounded.ImportContacts, "Book mode") }
+                }
+            }
             Tip("Reading mode: ${Reading.mode.label}") {
                 IconButton(onClick = { Reading.mode = Reading.mode.next() }) { Icon(Reading.mode.icon, Reading.mode.label) }
             }
@@ -1234,8 +1274,8 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
             OutlinedButton(onClick = { goTo(page.index - 1) }, enabled = page.index > 0) { Label("Previous") }
             OutlinedButton(onClick = { goTo(nextIndex()) }, enabled = hasNext) { Label("Next") }
         }
-        val tools = remember { ReaderTools() }
         if (isText(page.entry.source)) NovelChapter(store, page, chapter, incognito, if (hasNext) ({ goTo(nextIndex()) }) else null)
+        else if (continuous && Reading.mode == ReadingMode.WEBTOON) ContinuousStrip(store, page, incognito, goTo)
         else Load(chapter.url, block = {
             val saved = Downloads.files(page.entry, chapter)
             saved to if (saved != null) emptyList() else Prefetch.take(chapter.url) ?: pagesOf(chapter)
@@ -1262,25 +1302,11 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 }
             }
             // Read once the end has been reached: scrolled to, or the last page turned to
-            val atEnd = if (paged) shown >= count - 1 else list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == count
+            val atEnd = if (paged) (if (tools.double) spread(shown, count).last else shown) >= count - 1 else list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == count
             LaunchedEffect(atEnd) {
                 if (atEnd && count > 0 && !incognito) {
                     delay(1_000)
-                    val current = store.get(page.entry)
-                    store.put(current.copy(read = current.read + chapter.url))
-                    if (Options["delete_after_read", "off"] == "on") Downloads.remove(page.entry, chapter)
-                    AutoSync.kick()
-                    if (chapter.number >= 1f && Options["track_auto", "on"] == "on") {
-                        allTrackers.filter { it.signedIn }.forEach { t ->
-                            current.tracked[t.name]?.let { id ->
-                                val result = runCatching { t.save(id, chapter.number.toInt()) }
-                                Log.add(
-                                    if (result.isSuccess) "Tracked" else "Tracking failed", current.title,
-                                    "${t.name}: chapter ${chapter.number.toInt()}" + (result.exceptionOrNull()?.message?.let { " ($it)" } ?: ""),
-                                )
-                            }
-                        }
-                    }
+                    finishChapter(store, page.entry, chapter)
                 }
             }
             val scope = rememberCoroutineScope()
@@ -1338,11 +1364,12 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                 }
                 if (tools.pages) PageStrip(count, shown, chapter.source.name, { pictureUrl(it) }, { shown = it }) { tools.pages = false }
                 val step = { turn: Int ->
-                    val delta = if (tools.double) turn * 2 else turn
+                    val now = if (tools.double) spread(shown, count) else shown..shown
+                    val target = if (turn > 0) now.last + 1 else if (tools.double) spread(now.first - 1, count).first else shown - 1
                     // At the last page, forward goes on to the next chapter when asked to
-                    if (delta > 0 && shown >= count - 1 && hasNext && Options["auto_next", "off"] == "on") goTo(nextIndex())
-                    else if (delta < 0 && shown == 0 && page.index > 0 && Options["auto_next", "off"] == "on") goTo(page.index - 1)
-                    else shown = (shown + delta).coerceIn(0, count - 1)
+                    if (turn > 0 && now.last >= count - 1 && hasNext && Options["auto_next", "off"] == "on") goTo(nextIndex())
+                    else if (turn < 0 && now.first == 0 && page.index > 0 && Options["auto_next", "off"] == "on") goTo(page.index - 1)
+                    else shown = target.coerceIn(0, count - 1)
                 }
                 // The next picture is asked for while this one is read
                 if (shown + 1 < count) pictureUrl(shown + 1).let { }
@@ -1364,74 +1391,70 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
                     if (tools.bubbles) Box(Modifier.fillMaxSize().zIndex(2f)) { BubbleZoom(pictureUrl(shown), chapter.source.name) { tools.bubbles = false } }
                     if (tools.inPlace) Box(Modifier.fillMaxSize().zIndex(2f)) { InPlaceTranslation(pictureUrl(shown), page.entry, chapter.source.name) { tools.inPlace = false } }
                     if (tools.versions) Box(Modifier.fillMaxSize().zIndex(2f)) { OtherVersion(store.entries, page.entry, chapter, pictureUrl(shown), shown) { tools.versions = false } }
-                    // The page turns like a leaf of a book: it swings in and out around its edge
+                    // The page turns like a leaf of a book: it swings off the spine over the next one
+                    val leaf = Options["page_turn", "on"] == "on"
+                    var forward by remember(chapter.url) { mutableStateOf(true) }
                     AnimatedContent(
                         shown,
                         Modifier.fillMaxSize(),
-                        transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(320)) },
+                        transitionSpec = {
+                            forward = targetState > initialState
+                            if (leaf) {
+                                (EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished).apply { targetContentZIndex = if (forward) -1f else 1f }
+                            } else {
+                                fadeIn(tween(320)) togetherWith fadeOut(tween(320))
+                            }
+                        },
                         label = "leaf",
                     ) { n ->
-                        val turn by transition.animateFloat({ tween(360) }, "turn") {
+                        val turn by transition.animateFloat({ tween(450) }, "turn") {
                             when (it) {
-                                androidx.compose.animation.EnterExitState.PreEnter -> -55f
+                                androidx.compose.animation.EnterExitState.PreEnter -> if (forward) 0f else 1f
                                 androidx.compose.animation.EnterExitState.Visible -> 0f
-                                androidx.compose.animation.EnterExitState.PostExit -> 55f
+                                androidx.compose.animation.EnterExitState.PostExit -> if (forward) 1f else 0f
                             }
                         }
                         Box(
                             Modifier.fillMaxSize().graphicsLayer {
-                                rotationY = if (Options["page_turn", "on"] != "on") 0f else if (rtl) -turn else turn
-                                cameraDistance = 16f * density
-                            },
+                                if (leaf) {
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (rtl) 1f else 0f, 0.5f)
+                                    rotationY = turn * if (rtl) 90f else -90f
+                                    cameraDistance = 16f * density
+                                }
+                            }.background(Options.readerBackground),
                         ) {
-                            if (tools.double && n + 1 < count) Row(Modifier.fillMaxSize().sharpened().magnifier(tools.magnify)) {
-                                val pair = if (rtl) listOf(n + 1, n) else listOf(n, n + 1)
-                                pair.forEach { Picture(pictureUrl(it), page.entry.source, Modifier.weight(1f).fillMaxHeight(), ContentScale.Fit, crisp = true) }
+                            if (tools.double && bookFill && spread(n, count).let { it.first < it.last }) Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).sharpened()) {
+                                val pair = spread(n, count).toList().let { if (rtl) it.reversed() else it }
+                                // The click layer would swallow the mouse wheel, so each page turns on its own side
+                                pair.forEachIndexed { side, it ->
+                                    Box(Modifier.weight(1f).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if ((side == 0) != (rtl != (Options["tap_invert", "off"] == "on"))) -1 else 1) }) {
+                                        Picture(pictureUrl(it), page.entry.source, Modifier.fillMaxWidth().heightIn(min = 300.dp), ContentScale.FillWidth, crisp = true)
+                                    }
+                                }
+                            } else if (tools.double) Row(Modifier.fillMaxSize().sharpened().magnifier(tools.magnify)) {
+                                val pair = spread(n, count).toList().let { if (rtl) it.reversed() else it }
+                                pair.forEachIndexed { side, it ->
+                                    val toSpine = if (pair.size < 2) Alignment.Center else if (side == 0) Alignment.CenterEnd else Alignment.CenterStart
+                                    Picture(pictureUrl(it), page.entry.source, Modifier.weight(1f).fillMaxHeight(), ContentScale.Fit, crisp = true, alignment = toSpine)
+                                }
                             } else if (strips[n] == true) Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
                                 Picture(pictureUrl(n), page.entry.source, Modifier.widthIn(max = Reading.width.dp).fillMaxWidth().sharpened(), ContentScale.FillWidth, crisp = true)
                             } else Picture(pictureUrl(n), page.entry.source, Modifier.fillMaxSize().widthIn(max = Reading.width.dp).align(Alignment.Center).sharpened().magnifier(tools.magnify), if (Options["fit", "screen"] == "width") ContentScale.FillWidth else ContentScale.Fit, crisp = true) { if (it > 3f) strips[n] = true }
                         }
                     }
                     // Not over a strip: the layer would swallow the mouse wheel. Arrow keys still turn
-                    if (strips[shown] != true || tools.double) Row(Modifier.fillMaxSize()) {
+                    if (if (tools.double) !(bookFill && spread(shown, count).let { it.first < it.last }) else strips[shown] != true) Row(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl != (Options["tap_invert", "off"] == "on")) 1 else -1) })
                         Box(Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { step(if (rtl != (Options["tap_invert", "off"] == "on")) -1 else 1) })
                     }
                     tools.from?.let { back ->
                         OutlinedButton(onClick = { tools.from = null; shown = back }, Modifier.align(Alignment.TopCenter).padding(10.dp)) { Text("Back to page ${back + 1}") }
                     }
-                    if (Options.pageCount) Text("${shown + 1} / $count", Modifier.align(Alignment.BottomCenter).padding(10.dp).clickable { tools.asking = true }.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
+                    val facing = if (tools.double) spread(shown, count) else shown..shown
+                    if (Options.pageCount) Text((if (facing.first == facing.last) "${shown + 1}" else "${facing.first + 1}–${facing.last + 1}") + " / $count", Modifier.align(Alignment.BottomCenter).padding(10.dp).clickable { tools.asking = true }.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge)
                 }
             } else {
-            val speedKey = "autoscroll:" + page.entry.key
-            var speed by remember(chapter.url) { mutableStateOf(0) }
-            val scrollFocus = remember { FocusRequester() }
-            LaunchedEffect(chapter.url) { runCatching { scrollFocus.requestFocus() } }
-            LaunchedEffect(speed) {
-                var last = androidx.compose.runtime.withFrameNanos { it }
-                var carry = 0f
-                while (speed > 0) {
-                    val now = androidx.compose.runtime.withFrameNanos { it }
-                    carry += speed * (now - last) / 1e9f
-                    last = now
-                    if (carry >= 1f) {
-                        list.dispatchRawDelta(carry.toInt().toFloat())
-                        carry -= carry.toInt()
-                    }
-                }
-            }
-            Box(Modifier.fillMaxSize().focusRequester(scrollFocus).focusable().onKeyEvent {
-                if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
-                val key = when (it.key) {
-                    Key.A -> 'a'
-                    Key.Plus, Key.Equals, Key.NumPadAdd -> '+'
-                    Key.Minus, Key.NumPadSubtract -> '-'
-                    else -> return@onKeyEvent false
-                }
-                speed = AutoScroll.next(speed, key, Options[speedKey, "0"].toIntOrNull() ?: 0)
-                if (speed > 0) Options.set(speedKey, speed.toString())
-                true
-            }) {
+            AutoScrolled(page.entry, chapter.url, list) {
             LazyColumn(Modifier.fillMaxSize().sharpened(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                 items(count) { n ->
                     Picture(
@@ -2011,4 +2034,167 @@ private fun InstallSourceButton(store: Store, entry: Entry, back: () -> Unit) {
         },
     ) { Text(if (busy) "Installing…" else "Install this source") }
     if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** A chapter read to its end: the mark, the download clean-up and the trackers. */
+private suspend fun finishChapter(store: Store, entry: Entry, chapter: MangaChapter) {
+    val current = store.get(entry)
+    store.put(current.copy(read = current.read + chapter.url))
+    if (Options["delete_after_read", "off"] == "on") Downloads.remove(entry, chapter)
+    AutoSync.kick()
+    if (chapter.number >= 1f && Options["track_auto", "on"] == "on") {
+        allTrackers.filter { it.signedIn }.forEach { t ->
+            current.tracked[t.name]?.let { id ->
+                val result = runCatching { t.save(id, chapter.number.toInt()) }
+                Log.add(
+                    if (result.isSuccess) "Tracked" else "Tracking failed", current.title,
+                    "${t.name}: chapter ${chapter.number.toInt()}" + (result.exceptionOrNull()?.message?.let { " ($it)" } ?: ""),
+                )
+            }
+        }
+    }
+}
+
+/** A scrolling chapter with the auto-scroll keys: A starts and stops, plus and minus change the speed. */
+@Composable
+private fun AutoScrolled(entry: Entry, restart: Any, list: LazyListState, content: @Composable BoxScope.() -> Unit) {
+    val speedKey = "autoscroll:" + entry.key
+    var speed by remember(restart) { mutableStateOf(0) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(restart) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(speed) {
+        var last = androidx.compose.runtime.withFrameNanos { it }
+        var carry = 0f
+        while (speed > 0) {
+            val now = androidx.compose.runtime.withFrameNanos { it }
+            carry += speed * (now - last) / 1e9f
+            last = now
+            if (carry >= 1f) {
+                list.dispatchRawDelta(carry.toInt().toFloat())
+                carry -= carry.toInt()
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().focusRequester(focus).focusable().onKeyEvent {
+        if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
+        val key = when (it.key) {
+            Key.A -> 'a'
+            Key.Plus, Key.Equals, Key.NumPadAdd -> '+'
+            Key.Minus, Key.NumPadSubtract -> '-'
+            else -> return@onKeyEvent false
+        }
+        speed = AutoScroll.next(speed, key, Options[speedKey, "0"].toIntOrNull() ?: 0)
+        if (speed > 0) Options.set(speedKey, speed.toString())
+        true
+    }, content = content)
+}
+
+private class Part(val index: Int, val saved: List<String>?, val pages: List<MangaPage>) {
+    val count get() = saved?.size ?: pages.size
+}
+
+/** Vertical scroll where the next chapter follows the last page, loaded shortly before it is reached. */
+@Composable
+private fun ContinuousStrip(store: Store, page: Page.Reader, incognito: Boolean, goTo: (Int) -> Unit) {
+    // [reading] is the chapter on screen; the strip begins again only when another one is picked from outside
+    var reading by remember { mutableStateOf(page.index) }
+    var start by remember { mutableStateOf(page.index) }
+    if (page.index != reading) {
+        reading = page.index
+        start = page.index
+    }
+    androidx.compose.runtime.key(start) {
+        val parts = remember { mutableStateListOf<Part>() }
+        var wanted by remember { mutableStateOf(start) }
+        var attempt by remember { mutableStateOf(0) }
+        var error by remember { mutableStateOf<String?>(null) }
+        val list = rememberLazyListState()
+        fun following(index: Int): Int? {
+            val read = if (Options["skip_read", "off"] == "on") store.get(page.entry).read else emptySet()
+            return (index + 1..page.chapters.lastIndex).firstOrNull { page.chapters[it].url !in read }
+                ?: (index + 1).takeIf { it <= page.chapters.lastIndex }
+        }
+        LaunchedEffect(wanted, attempt) {
+            if (parts.any { it.index == wanted }) return@LaunchedEffect
+            error = null
+            val chapter = page.chapters[wanted]
+            try {
+                val saved = Downloads.files(page.entry, chapter)
+                val pages = if (saved != null) emptyList() else Prefetch.take(chapter.url) ?: pagesOf(chapter)
+                parts += Part(wanted, saved, pages)
+                if (parts.size == 1) {
+                    val kept = store.get(page.entry)
+                    // Item 0 is the chapter's name
+                    if (kept.lastChapter == chapter.url && kept.page > 0) list.scrollToItem(kept.page + 1)
+                }
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "The chapter did not load"
+            }
+        }
+        // Items are named "chapter:page"; the chapter's own name is page -1
+        fun place(key: Any?) = (key as? String)?.split(':')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }
+        val visible = list.layoutInfo.visibleItemsInfo
+        val top = place(visible.firstOrNull()?.key)
+        val near = parts.isNotEmpty() && (visible.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - 4
+        LaunchedEffect(near, parts.size) {
+            if (near) following(parts.last().index)?.let { wanted = it }
+        }
+        LaunchedEffect(top) {
+            val (chapterIndex, n) = top ?: return@LaunchedEffect
+            if (chapterIndex != reading) {
+                reading = chapterIndex
+                goTo(chapterIndex)
+            }
+            if (incognito) return@LaunchedEffect
+            delay(1_500)
+            val chapter = page.chapters[chapterIndex]
+            val current = store.get(page.entry)
+            store.put(current.copy(lastChapter = chapter.url, page = n.coerceAtLeast(0), lastReadAt = System.currentTimeMillis()))
+            AutoSync.kick()
+        }
+        // Read once its last page has been on screen
+        val done = remember { mutableSetOf<Int>() }
+        val scope = rememberCoroutineScope()
+        val ended = visible.mapNotNull { place(it.key) }.filter { (i, n) -> parts.any { it.index == i && n == it.count - 1 } }.map { it[0] }
+        LaunchedEffect(ended) {
+            // On the screen's own scope: scrolling on must not cancel the mark
+            if (!incognito) ended.filter { done.add(it) }.forEach { scope.launch { finishChapter(store, page.entry, page.chapters[it]) } }
+        }
+        AutoScrolled(page.entry, start, list) {
+            LazyColumn(Modifier.fillMaxSize().sharpened(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
+                parts.forEach { part ->
+                    val chapter = page.chapters[part.index]
+                    item(key = "${part.index}:-1") { Text(chapter.name(), Modifier.padding(20.dp), style = MaterialTheme.typography.titleMedium) }
+                    items(part.count, key = { "${part.index}:$it" }) { n ->
+                        val source = Sources.named(chapter.source.name)
+                        val mangaPage = part.pages.getOrNull(n)
+                        val url by produceState(part.saved?.get(n), mangaPage) {
+                            if (mangaPage != null) {
+                                value = if (source == null) mangaPage.url else withContext(Dispatchers.IO) { runCatching { Sources.parser(source).getPageUrl(mangaPage) }.getOrNull() }
+                            }
+                        }
+                        var loaded by remember(url) { mutableStateOf(false) }
+                        Picture(
+                            url,
+                            page.entry.source,
+                            Modifier.widthIn(max = Reading.width.dp).fillMaxWidth().heightIn(min = if (loaded) 0.dp else 900.dp).padding(horizontal = (Options["side_padding", "0"].toIntOrNull() ?: 0).dp),
+                            ContentScale.FillWidth,
+                            crisp = true,
+                        ) { loaded = true }
+                    }
+                }
+                item(key = "end") {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) {
+                        when {
+                            error != null -> Button(onClick = { attempt++ }) { Label("Try again: $error") }
+                            parts.isEmpty() || following(parts.last().index) != null -> CircularProgressIndicator()
+                            else -> Text("No more chapters")
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

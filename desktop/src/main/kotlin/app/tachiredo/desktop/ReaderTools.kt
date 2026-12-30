@@ -53,6 +53,11 @@ internal class ReaderTools {
     var asking by mutableStateOf(false)
     var from by mutableStateOf<Int?>(null)
     var double by mutableStateOf(Options["double_page", "off"] == "on")
+
+    fun book() {
+        double = !double
+        Options.set("double_page", if (double) "on" else "off")
+    }
     var magnify by mutableStateOf(false)
     var text by mutableStateOf(false)
     var copyLink: () -> Unit = {}
@@ -86,7 +91,7 @@ internal class ReaderTools {
             e.isCtrlPressed && e.key == Key.Z -> from?.let { from = null; undo(it) } ?: return false
             e.isCtrlPressed -> return false
             e.key == Key.G -> asking = true
-            e.key == Key.D -> { double = !double; Options.set("double_page", if (double) "on" else "off") }
+            e.key == Key.D -> book()
             e.key == Key.M -> magnify = !magnify
             e.key == Key.T -> text = true
             e.key == Key.L -> copyLink()

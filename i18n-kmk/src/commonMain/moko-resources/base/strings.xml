@@ -337,6 +337,7 @@
     <string name="tachiredo_bookmark_note">Note</string>
     <string name="tachiredo_download_webp">Save pages as WebP</string>
     <string name="tachiredo_download_webp_about">Downloads take less space, with a slight loss of quality</string>
+    <string name="tachiredo_page_flip">Book page turn</string>
     <string name="tachiredo_popular_manga">Popular manga</string>
     <string name="tachiredo_popular_manhwa">Popular manhwa</string>
     <string name="tachiredo_popular_manhua">Popular manhua</string>

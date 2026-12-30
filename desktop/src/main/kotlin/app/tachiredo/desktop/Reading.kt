@@ -60,3 +60,10 @@ object Reading {
         get() = widthState
         set(value) { widthState = value; save() }
 }
+
+/** Book mode: the pages facing each other where page [n] is. The cover stands alone, then pairs. */
+internal fun spread(n: Int, count: Int): IntRange {
+    if (n <= 0 || count <= 1) return 0..0
+    val first = (n - 1) / 2 * 2 + 1
+    return first..minOf(first + 1, count - 1)
+}
