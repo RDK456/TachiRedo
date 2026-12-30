@@ -130,22 +130,80 @@ internal object Suwayomi {
             .groupingBy { it }.eachCount()
         if (want.isEmpty()) return@withContext emptyMap()
         val pkgOf = mutableMapOf<Long, String>()
-        repos().forEach { r ->
+        listed().forEach { o ->
+            val pkg = (o["pkg"] ?: o["packageName"])?.jsonPrimitive?.contentOrNull ?: return@forEach
+            o["sources"]?.jsonArray?.forEach { s -> s.jsonObject["id"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()?.let { pkgOf.putIfAbsent(it, pkg) } }
+        }
+        val out = linkedMapOf<String, Int>()
+        want.forEach { (id, n) -> pkgOf[id]?.let { out.merge(it, n, Int::plus) } }
+        out
+    }
+
+    /** Every extension the repositories list. A repository that cannot be read adds nothing. */
+    private suspend fun listed(): List<JsonObject> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        repos().flatMap { r ->
             runCatching {
                 val address = if (r.endsWith("/index.pb")) r.removeSuffix("pb") + "json" else r
                 val text = Sources.httpClient.newCall(Request.Builder().url(address).build()).execute().use { it.body.string() }
                 val root = json.parseToJsonElement(text)
                 val list = if (root is JsonArray) root else root.jsonObject["extensionList"]!!.jsonObject["extensions"]!!.jsonArray
-                list.forEach { e ->
-                    val o = e.jsonObject
-                    val pkg = (o["pkg"] ?: o["packageName"])?.jsonPrimitive?.contentOrNull ?: return@forEach
-                    o["sources"]?.jsonArray?.forEach { s -> s.jsonObject["id"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()?.let { pkgOf.putIfAbsent(it, pkg) } }
-                }
+                list.map { it.jsonObject }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    private var mixedRead = false
+
+    /**
+     * Packages and source ids marked as mixed: mostly ordinary titles with some 18+ ones. The engine calls them 18+,
+     * which hid MangaDex and the like; the phone shows them, so the PC does too.
+     */
+    private suspend fun mixed(): Set<String> {
+        if (!mixedRead) runCatching {
+            val marked = listed().filter { it["contentWarning"]?.jsonPrimitive?.contentOrNull == "CONTENT_WARNING_MIXED" }
+            val ids = marked.flatMap { o ->
+                listOfNotNull((o["pkg"] ?: o["packageName"])?.jsonPrimitive?.contentOrNull) +
+                    o["sources"]?.jsonArray?.mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.contentOrNull }.orEmpty()
+            }
+            if (ids.isNotEmpty()) {
+                Options.set("mixed_sources", ids.joinToString(" "))
+                mixedRead = true
             }
         }
-        val out = linkedMapOf<String, Int>()
-        want.forEach { (id, n) -> pkgOf[id]?.let { out.merge(it, n, Int::plus) } }
-        out
+        return Options["mixed_sources", ""].split(' ').toSet()
+    }
+
+    private val deadKnown = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /**
+     * Sources of installed extensions no repository lists any more that also fail to open a page: many dropped ones
+     * still work. Each is asked once a run, and nothing is concluded while offline.
+     */
+    suspend fun deadSources(entries: List<Entry>): Set<String> {
+        val dropped = gql("{ extensions { nodes { isInstalled isObsolete source { nodes { id } } } } }")["extensions"]!!.jsonObject["nodes"]!!.jsonArray
+            .map { it.jsonObject }
+            .filter { it["isInstalled"]?.str() == "true" && it["isObsolete"]?.str() == "true" }
+            .flatMap { o -> o["source"]!!.jsonObject["nodes"]!!.jsonArray.mapNotNull { it.jsonObject["id"]?.str() } }
+            .mapTo(HashSet()) { SERVER_SOURCE + it }
+        return entries.filter { it.saved && it.source in dropped }.groupBy { it.source }.filter { (source, titles) ->
+            deadKnown[source] ?: if (!answers("https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json")) {
+                false
+            } else {
+                // Up to three titles, so that one the site removed does not condemn the whole source
+                titles.take(3).none { opens(it) }.also { deadKnown[source] = it }
+            }
+        }.keys
+    }
+
+    private suspend fun opens(entry: Entry): Boolean = try {
+        kotlinx.coroutines.withTimeoutOrNull(30_000) {
+            val chapter = details(entry).chapters.orEmpty().firstOrNull()
+            chapter != null && pages(chapter).isNotEmpty()
+        } == true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
     }
 
     /** Installs each of [pkgs] on the engine (one that fails does not stop the others), then reloads the sources. Returns how many went in. */
@@ -221,9 +279,10 @@ internal object Suwayomi {
 
     suspend fun loadSources(): List<ServerSource> {
         val d = gql("{ sources { nodes { id displayName lang isNsfw supportsLatest } } }")
+        val mixed = mixed()
         val found = d["sources"]!!.jsonObject["nodes"]!!.jsonArray.map {
             val o = it.jsonObject
-            ServerSource(o["id"]!!.str()!!.toLong(), o["displayName"]?.str() ?: "", o["lang"]?.str() ?: "", o["isNsfw"]?.str() == "true", o["supportsLatest"]?.str() != "false")
+            ServerSource(o["id"]!!.str()!!.toLong(), o["displayName"]?.str() ?: "", o["lang"]?.str() ?: "", o["isNsfw"]?.str() == "true" && o["id"]!!.str()!! !in mixed, o["supportsLatest"]?.str() != "false")
         }.filter { it.id != 0L }.sortedBy { it.name.lowercase() }
         sources.clear()
         sources.addAll(found)
@@ -235,13 +294,13 @@ internal object Suwayomi {
     }
 
     suspend fun extensions(): List<ServerExtension> =
-        gql("{ extensions { nodes { pkgName name lang versionName isInstalled hasUpdate isNsfw } } }")["extensions"]!!.jsonObject["nodes"]!!.jsonArray.map {
+        mixed().let { mixed -> gql("{ extensions { nodes { pkgName name lang versionName isInstalled hasUpdate isNsfw } } }")["extensions"]!!.jsonObject["nodes"]!!.jsonArray.map {
             val o = it.jsonObject
             ServerExtension(
                 o["pkgName"]!!.str()!!, o["name"]?.str() ?: "", o["lang"]?.str() ?: "", o["versionName"]?.str() ?: "",
-                o["isInstalled"]?.str() == "true", o["hasUpdate"]?.str() == "true", o["isNsfw"]?.str() == "true",
+                o["isInstalled"]?.str() == "true", o["hasUpdate"]?.str() == "true", o["isNsfw"]?.str() == "true" && o["pkgName"]!!.str()!! !in mixed,
             )
-        }
+        } }
             // Repositories that moved on answer old apps with these two in place of their list
             .filterNot { it.name == "Outdated App" || it.name.startsWith("Update to Mihon") }
 
@@ -372,9 +431,15 @@ internal object Suwayomi {
         serverIds[key]?.let { return it }
         val known = gql("{ mangas(condition: {sourceId: ${q(sourceId)}, url: ${q(entry.url)}}) { nodes { id } } }")["mangas"]!!.jsonObject["nodes"]!!.jsonArray
         known.firstOrNull()?.jsonObject?.get("id")?.str()?.toInt()?.let { serverIds[key] = it; return it }
-        // Not on the server yet: a search for its name brings it in
-        list(entry.source, latest = false, query = entry.title)
-        return serverIds[key] ?: throw IOException("The server's source does not list \"${entry.title}\" any more")
+        // Not on the server yet: a search for its name brings it in. A long name may only be found by part of it,
+        // and a site that changed the title's address still lists it under the same name
+        val names = Replacement.names(entry.title, emptySet())
+        for (query in Replacement.queries(names)) {
+            val found = list(entry.source, latest = false, query = query)
+            serverIds[key]?.let { return it }
+            found.firstOrNull { Replacement.shareName(names, Replacement.names(it.title, it.altTitles)) }?.let { return it.id.toInt() }
+        }
+        throw IOException("The server's source does not list \"${entry.title}\" any more")
     }
 
     private val coverTried = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -511,7 +576,7 @@ internal fun ExtensionsPanel(store: Store, back: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(repo, { repo = it }, label = { Text("Extension repository address") }, singleLine = true, modifier = Modifier.weight(1f))
             OutlinedButton(enabled = !busy && repo.isNotBlank(), onClick = {
-                run("Adding…") { Suwayomi.setRepos((repos + repo.trim()).distinct()); repo = ""; Suwayomi.refreshExtensions(); reload() }
+                run("Adding…") { Suwayomi.setRepos((repos + repo.trim()).distinct()); Options.set("repos", Suwayomi.repos().joinToString(" ")); repo = ""; Suwayomi.refreshExtensions(); reload() }
             }) { Icon(Icons.Rounded.Add, null, Modifier.padding(end = 6.dp)); Text("Add") }
             OutlinedButton(enabled = !busy, onClick = { run("Refreshing…") { Suwayomi.refreshExtensions(); reload() } }) {
                 Icon(Icons.Rounded.Refresh, null, Modifier.padding(end = 6.dp)); Text("Refresh")
@@ -520,7 +585,7 @@ internal fun ExtensionsPanel(store: Store, back: () -> Unit) {
         repos.forEach { r ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(r, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                IconButton(enabled = !busy, onClick = { run("Removing…") { Suwayomi.setRepos(repos - r); reload() } }) { Icon(Icons.Rounded.Delete, "Remove repository") }
+                IconButton(enabled = !busy, onClick = { run("Removing…") { Suwayomi.setRepos(repos - r); Options.set("repos", (repos - r).joinToString(" ")); reload() } }) { Icon(Icons.Rounded.Delete, "Remove repository") }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

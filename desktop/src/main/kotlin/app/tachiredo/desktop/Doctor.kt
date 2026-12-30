@@ -173,6 +173,12 @@ class Proposal(val source: String, val chapters: Int?, val sure: Boolean = true,
 
 /** Finds library titles that no longer work, and offers to put them right. */
 object Doctor {
+    private var serverUp = false
+    private var deadServer = emptySet<String>()
+
+    /** The titles the next scan is limited to, set by a message that names them. */
+    var only: Set<String>? = null
+
     private const val TIMEOUT_MS = 30_000L
 
     /** The source asked last, shown while fixes are looked for. */
@@ -203,8 +209,13 @@ object Doctor {
     }
 
     private suspend fun check(entry: Entry): Checked {
-        if (Suwayomi.isServerSource(entry.source)) return Checked(entry, Health.FINE)
-        if (Sources.named(entry.source) == null) return Checked(entry, Health.NO_SOURCE)
+        if (Suwayomi.isServerSource(entry.source)) {
+            // Without its engine nothing can be said about an extension title
+            if (!serverUp) return Checked(entry, Health.FINE)
+            if (entry.source in deadServer) return Checked(entry, Health.NOT_LOADING, Replacement.names(entry.title, entry.tracks.map { it.title }))
+        } else if (Sources.named(entry.source) == null) {
+            return Checked(entry, Health.NO_SOURCE)
+        }
         var manga = guarded { details(entry) }
         if (manga == null && Heal.tryHeal(entry.source) != null) manga = guarded { details(entry) }
         val names = Replacement.names(entry.title, manga?.altTitles.orEmpty() + entry.tracks.map { it.title })
@@ -221,6 +232,8 @@ object Doctor {
      */
     suspend fun scan(library: List<Entry>, full: Boolean, onChecked: (Checked) -> Unit) = coroutineScope {
         val sites = Semaphore(3)
+        serverUp = library.any { Suwayomi.isServerSource(it.source) } && guarded { Suwayomi.loadSources() } != null
+        deadServer = if (serverUp) guarded { Suwayomi.deadSources(library) }.orEmpty() else emptySet()
         library.groupBy { it.source }.values.map { entries ->
             async {
                 sites.withPermit {
@@ -376,6 +389,21 @@ object Doctor {
         )
         // The old one stays, marked, so that the phone's file does not bring it back
         store.replace(store.entries.filter { it.key != old.key && it.key != fresh.key } + old.copy(saved = false, moved = true) + fresh)
+    }
+
+    private val mended = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** A cover that would not load on screen is looked for at once. */
+    suspend fun mendCover(store: Store, entry: Entry) {
+        if (mended.merge(entry.key, 1, Int::plus)!! > 2) return
+        val old = store.get(entry)
+        val fresh = guarded { details(old) }
+        val cover = if (fresh != null) {
+            repairCover(old, fresh, targetsFor(store.entries)).cover
+        } else {
+            guarded { WebCover.find(Replacement.names(old.title, emptySet())) }
+        }
+        if (cover != null && cover != old.cover) withContext(Dispatchers.Main) { store.put(store.get(entry).copy(cover = cover)) }
     }
 
     /**

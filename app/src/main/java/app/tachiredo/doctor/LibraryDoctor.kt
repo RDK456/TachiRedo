@@ -12,6 +12,7 @@ import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.cache.CoverCache
+import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.source.CatalogueSource
@@ -62,6 +63,15 @@ class LibraryDoctor {
     private val coverCache = Injekt.get<CoverCache>()
     private val getTracks = Injekt.get<tachiyomi.domain.track.interactor.GetTracks>()
 
+    private var dropped = emptySet<Long>()
+
+    /** A dropped extension can still list chapters whose pages no longer open. */
+    private suspend fun opens(manga: Manga): Boolean {
+        val source = sources.get(manga.source) as? HttpSource ?: return true
+        val chapter = getChapters.await(manga.id).firstOrNull() ?: return false
+        return guarded { source.getPageList(chapter.toSChapter()).isNotEmpty() } == true
+    }
+
     /** Local files and merged entries have no site of their own to fail. */
     suspend fun library(): List<Manga> = getFavorites.await()
         .filter { it.source != LocalSource.ID && it.source != exh.source.MERGED_SOURCE_ID }
@@ -78,13 +88,14 @@ class LibraryDoctor {
         onChecked: (Checked) -> Unit,
     ) = coroutineScope {
         val sites = Semaphore(PARALLEL_SOURCES)
+        dropped = Injekt.get<ExtensionManager>().installedExtensionsFlow.value.droppedSources()
         library.groupBy { it.source }.values.map { entries ->
             async {
                 sites.withPermit {
                     var answers = false
                     entries.forEach { manga ->
                         onStart(manga)
-                        val checked = if (answers && looksFine(manga)) Checked(manga, Health.FINE) else check(manga)
+                        val checked = if (answers && manga.source !in dropped && looksFine(manga)) Checked(manga, Health.FINE) else check(manga)
                         if (!full && checked.health == Health.FINE) answers = true
                         onChecked(checked)
                     }
@@ -102,6 +113,7 @@ class LibraryDoctor {
         val fresh = getManga.await(manga.id) ?: manga
         return when {
             !loaded || getChapters.await(manga.id).isEmpty() -> Checked(fresh, Health.NOT_LOADING)
+            manga.source in dropped && !opens(fresh) -> Checked(fresh, Health.NOT_LOADING)
             !coverLoads(fresh) -> Checked(fresh, Health.NO_COVER)
             else -> Checked(fresh, Health.FINE)
         }

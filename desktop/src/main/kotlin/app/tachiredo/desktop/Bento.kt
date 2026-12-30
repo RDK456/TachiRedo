@@ -1,5 +1,7 @@
 package app.tachiredo.desktop
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -73,6 +75,9 @@ internal class BentoActions(
     val push: () -> Unit,
 )
 
+/** Asks for another picture for a title whose cover would not load. */
+internal val LocalMendCover = staticCompositionLocalOf<(Entry) -> Unit> { {} }
+
 /** Home in the Paper look: one big cover in the middle, a column of white cards on each side. */
 @Composable
 internal fun Bento(items: List<Entry>, library: List<Entry>, message: String?, act: BentoActions, modifier: Modifier = Modifier) {
@@ -84,8 +89,10 @@ internal fun Bento(items: List<Entry>, library: List<Entry>, message: String?, a
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val left = maxWidth >= 980.dp
         val right = maxWidth >= 1180.dp
+        // Side columns grow with the window, or a tall window squeezes their covers into slivers
+        val side = (maxWidth * 0.21f).coerceIn(250.dp, 380.dp)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (left) Column(Modifier.width(250.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (left) Column(Modifier.width(side).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Panel(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Rounded.MenuBook, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
@@ -93,7 +100,7 @@ internal fun Bento(items: List<Entry>, library: List<Entry>, message: String?, a
                     }
                     (at(1) ?: current)?.let { e ->
                         Text(e.title, style = MaterialTheme.typography.titleMedium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        CoverCard(e, Modifier.weight(1f).fillMaxWidth()) { act.open(e) }
+                        CoverCard(e, Modifier.weight(1f, fill = false).aspectRatio(0.55f)) { act.open(e) }
                         Text(e.genres.take(3).joinToString(" · ").ifEmpty { "In your library" }, style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2)
                         Text(chaptersRead(e), style = MaterialTheme.typography.labelLarge, color = ink)
                     }
@@ -112,8 +119,9 @@ internal fun Bento(items: List<Entry>, library: List<Entry>, message: String?, a
             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(34.dp)).background(MaterialTheme.colorScheme.surface)) {
                 if (current != null) {
                     Crossfade(current, animationSpec = tween(500), label = "cover") {
+                        val mend = LocalMendCover.current
                         NoCover(it.title)
-                        Picture(it.cover, it.source, Modifier.fillMaxSize())
+                        Picture(it.cover, it.source, Modifier.fillMaxSize(), onDead = { mend(it) })
                     }
                     Row(
                         Modifier.align(Alignment.BottomCenter).padding(18.dp).fillMaxWidth().clip(CircleShape)
@@ -165,7 +173,7 @@ internal fun Bento(items: List<Entry>, library: List<Entry>, message: String?, a
                     }
                 }
             }
-            if (right) Panel(Modifier.width(280.dp).fillMaxHeight()) {
+            if (right) Panel(Modifier.width(side).fillMaxHeight()) {
                 Text("Your reading", fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, color = ink)
                 val days = readsPerDay(library.map { it.lastReadAt }, LocalDate.now(), 14, ZoneId.systemDefault())
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -185,7 +193,7 @@ internal fun Bento(items: List<Entry>, library: List<Entry>, message: String?, a
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ink, maxLines = 3, overflow = TextOverflow.Ellipsis) }
                 val next = at(2)
                 if (next != null) {
-                    CoverCard(next, Modifier.weight(1f).fillMaxWidth()) { act.open(next) }
+                    CoverCard(next, Modifier.weight(1f, fill = false).aspectRatio(0.55f)) { act.open(next) }
                     Text(next.title, style = MaterialTheme.typography.titleMedium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(chaptersRead(next), style = MaterialTheme.typography.bodySmall, color = soft)
                 } else Spacer(Modifier.weight(1f))
@@ -251,8 +259,9 @@ private fun NoCover(title: String) {
 @Composable
 private fun CoverCard(entry: Entry, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.clip(RoundedCornerShape(28.dp)).clickable(onClick = onClick)) {
+        val mend = LocalMendCover.current
         NoCover(entry.title)
-        Picture(entry.cover, entry.source, Modifier.fillMaxSize())
+        Picture(entry.cover, entry.source, Modifier.fillMaxSize(), onDead = { mend(entry) })
         Box(
             Modifier.align(Alignment.TopEnd).padding(10.dp).size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
             Alignment.Center,

@@ -69,6 +69,12 @@ data class PhoneInfo(
     val fetched: Long = 0,
 )
 
+/** Keeps how many chapters the source has now, for the unread number on the cover. */
+internal fun Store.counted(entry: Entry, chapters: Int) {
+    val now = get(entry)
+    if (chapters > 0 && now.saved && now.info?.chapters != chapters) put(now.copy(info = (now.info ?: PhoneInfo()).copy(chapters = chapters)))
+}
+
 /** One entry per title: a sync can bring a title in under its phone source, and it is moved onto the same key later. */
 internal fun List<Entry>.merged(): List<Entry> = groupBy { it.key }.values.map { same ->
     same.reduce { a, b ->

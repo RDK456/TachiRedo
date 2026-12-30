@@ -189,7 +189,7 @@ internal fun LibraryOptionsDialog(onClose: () -> Unit) {
                         Text("Cover size", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
                         Slider(LibraryView.size, { LibraryView.set(size = it) }, valueRange = 110f..260f)
                         Text("Badges", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        CheckRow("Chapters read", LibraryView.badge) { LibraryView.set(badge = it) }
+                        CheckRow("Unread chapters", LibraryView.badge) { LibraryView.set(badge = it) }
                         CheckRow("Number of items in category tabs", LibraryView.tabCounts) { LibraryView.set(tabCounts = it) }
                     }
                 }

@@ -321,7 +321,7 @@
     <string name="tachiredo_tracking_done">Tracking</string>
     <string name="tachiredo_importing">Importing titles</string>
     <string name="tachiredo_import_finished">Import</string>
-    <string name="tachiredo_needs_fixing">Titles with a missing source: %1$d</string>
+    <string name="tachiredo_needs_fixing">Titles whose source is missing or not working: %1$d</string>
     <string name="tachiredo_tools_scan">Scan and fix</string>
     <string name="tachiredo_tools_track">Tracking</string>
     <string name="tachiredo_scan_selected">Scan selected</string>

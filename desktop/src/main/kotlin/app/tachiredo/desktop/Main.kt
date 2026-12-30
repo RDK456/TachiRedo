@@ -228,7 +228,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.13", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.14", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -385,7 +385,9 @@ internal fun App(store: Store, stack: MutableList<Page>, back: () -> Unit, fulls
     val page = stack.last()
     CrashNotice()
     Overlays(store) { target -> stack.clear(); if (target is Page.Details) stack.add(Page.Library); stack.add(target) }
-    androidx.compose.runtime.CompositionLocalProvider(LocalStore provides store) {
+    val mending = rememberCoroutineScope()
+    val mend: (Entry) -> Unit = remember(store) { { entry -> mending.launch(Dispatchers.IO) { Doctor.mendCover(store, entry) } } }
+    androidx.compose.runtime.CompositionLocalProvider(LocalStore provides store, LocalMendCover provides mend) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (page !is Page.Reader && !(page == Page.Home && Accent.paper)) {
             TopBar(page, { target ->
@@ -484,14 +486,16 @@ private fun SharedTransitionScope.Cover(
             .hoverable(interaction)
             .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)),
     ) {
-        Picture(entry.cover, entry.source, Modifier.fillMaxSize())
+        val mend = LocalMendCover.current
+        Picture(entry.cover, entry.source, Modifier.fillMaxSize(), onDead = { mend(entry) })
         if (badge != null) {
             Text(
                 badge,
                 color = MaterialTheme.colorScheme.onPrimary,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
             )
         }
         if (title) {
@@ -514,7 +518,7 @@ private fun SharedTransitionScope.Cover(
 
 @Composable
 /** [small] decodes the picture tiny: for backdrops, stretching a few pixels looks blurred and costs far less than a blur filter. */
-internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop, small: Boolean = false, crisp: Boolean = false, alignment: Alignment = Alignment.Center, shape: (Float) -> Unit = {}) {
+internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop, small: Boolean = false, crisp: Boolean = false, alignment: Alignment = Alignment.Center, onDead: () -> Unit = {}, shape: (Float) -> Unit = {}) {
     val context = LocalPlatformContext.current
     // The extension engine starts after the window: what it was asked too early is asked again
     var attempt by remember(url) { mutableStateOf(0) }
@@ -543,7 +547,11 @@ internal fun Picture(url: String?, source: String, modifier: Modifier, scale: Co
                 .build()
         },
         contentDescription = null,
-        onError = { failed = true },
+        onError = {
+            failed = true
+            // The engine's own addresses fail while it starts: those are only given up on after some tries
+            if (url?.startsWith("http://127.0.0.1") != true || attempt >= 5) onDead()
+        },
         onSuccess = { shape(it.result.image.height.toFloat() / it.result.image.width.coerceAtLeast(1)) },
         contentScale = scale,
         alignment = alignment,
@@ -629,10 +637,11 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
     }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     val screen = maxHeight
+    val across = maxWidth
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(if (paper) 16.dp else 28.dp), verticalArrangement = Arrangement.spacedBy(30.dp)) {
         if (paper) item {
             val act = BentoActions(go, open, fullscreen, { message = syncWithPhone(store, false) ?: message }, { telegram(pull = true, push = false) }, { telegram(pull = false, push = true) })
-            Bento(featured, library, message, act, Modifier.height((screen - 32.dp).coerceAtLeast(560.dp)))
+            Bento(featured, library, message, act, Modifier.height((screen - 32.dp).coerceAtMost(across * 0.62f).coerceAtLeast(560.dp)))
         }
         if (!paper) item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -739,7 +748,8 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
 internal fun PlainCover(entry: Entry, onClick: () -> Unit) {
     CoverMenu(entry, onClick) {
     Box(Modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
-        Picture(entry.cover, entry.source, Modifier.fillMaxSize())
+        val mend = LocalMendCover.current
+        Picture(entry.cover, entry.source, Modifier.fillMaxSize(), onDead = { mend(entry) })
         Text(
             entry.title,
             color = Color.White,
@@ -1039,6 +1049,8 @@ private fun SharedTransitionScope.DetailsPage(
                 Load(entry.key, block = { details(entry) }, failed = { Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { BrowserCheckButton(current.source); SourceDown(store, current, back) } }) { manga: Manga ->
                     // One language or group at a time, the one with the most chapters first
                     val branches = remember(manga) { inReadingOrder(manga.chapters.orEmpty()) }
+                    // The unread number on the cover counts against what the source has now
+                    LaunchedEffect(manga) { store.counted(entry, branches.firstOrNull()?.second?.size ?: 0) }
                     var branch by remember(manga) { mutableStateOf(0) }
                     var extra by remember(manga, branch) { mutableStateOf(emptyList<MangaChapter>()) }
                     // Remembered for each title
@@ -1237,7 +1249,7 @@ private fun ReaderPage(store: Store, page: Page.Reader, back: () -> Unit, goTo: 
     val incognito = Reading.incognito || (Options["incognito_adult", "off"] == "on" && Sources.named(page.entry.source)?.contentType == ContentType.HENTAI)
     val tools = remember { ReaderTools() }
     var continuous by remember { mutableStateOf(Options["continuous", "on"] == "on") }
-    var bookFill by remember { mutableStateOf(Options["book_fill", "on"] == "on") }
+    var bookFill by remember { mutableStateOf(Options["book_fill", "off"] == "on") }
     Column(Modifier.fillMaxSize().background(Options.readerBackground)) {
         if (!hideBar) Row(
             Modifier.fillMaxWidth().padding(8.dp),
@@ -1516,13 +1528,19 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
             OutlinedButton(onClick = { stack.add(Page.Doctor) }) { Label("Scan and fix") }
             OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search library") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, shape = RoundedCornerShape(24.dp), modifier = Modifier.widthIn(min = 240.dp, max = 320.dp))
         }
-        library.count { it.source.startsWith(PHONE_ONLY) }.takeIf { it > 0 }?.let { n ->
+        // Titles no source here can serve: ones only the phone has, and ones whose dropped extension no longer works
+        val dead by produceState(emptySet<String>(), Suwayomi.sources.size) { value = runCatching { Suwayomi.deadSources(store.entries) }.getOrDefault(emptySet()) }
+        val stuck = library.filter { it.source.startsWith(PHONE_ONLY) || it.source in dead }
+        stuck.size.takeIf { it > 0 }?.let { n ->
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Rounded.Info, null)
-                    Text("$n titles come from sources only your phone has. Scan and fix finds them on this PC's sources so you can read them here.", Modifier.weight(1f))
+                    Text("$n titles have a source that is missing or not working here. Scan and fix finds them on other sources.", Modifier.weight(1f))
                     EngineSetUp()
-                    Button(onClick = { stack.add(Page.Doctor) }) { Label("Scan and fix") }
+                    Button(onClick = {
+                        Doctor.only = stuck.mapTo(HashSet()) { it.key }
+                        stack.add(Page.Doctor)
+                    }) { Label("Scan and fix") }
                 }
             }
         }
@@ -1558,7 +1576,7 @@ private fun SharedTransitionScope.LibraryPage(store: Store, visibility: Animated
         }
         if (library.isEmpty() && everything.isNotEmpty()) OutlinedButton(onClick = { query = ""; category = null; LibraryView.reset() }) { Text("Show all titles") }
         fun choose(e: Entry) { if (picked == null) open(e) else picked = picked!!.let { now -> if (e.key in now) now - e.key else now + e.key } }
-        fun badgeOf(e: Entry) = if (picked?.contains(e.key) == true) "Selected" else e.read.size.takeIf { n -> n > 0 && LibraryView.badge }?.toString()
+        fun badgeOf(e: Entry) = if (picked?.contains(e.key) == true) "Selected" else e.info?.let { it.chapters - e.read.size }?.takeIf { n -> n > 0 && LibraryView.badge }?.toString()
         if (LibraryView.display == LibDisplay.LIST) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(library, key = { it.key }) { e ->
@@ -1653,6 +1671,7 @@ private fun UpdatesPage(store: Store, open: (Entry) -> Unit) {
                             val chapters = inReadingOrder(manga.chapters.orEmpty()).firstOrNull()?.second.orEmpty()
                             val kept = if (Options["repair_covers", "on"] == "on") Doctor.repairCover(store.get(entry), manga, repairTargets) else store.get(entry)
                             if (kept.cover != store.get(entry).cover) store.put(kept)
+                            store.counted(entry, chapters.size)
                             val unread = chapters.filter { it.url !in entry.read }
                             // A few at a time per title, so one big backlog does not fill the disk
                             if (Reading.autoDownload) unread.take(Options["auto_count", "3"].toIntOrNull() ?: AUTO_CHAPTERS).forEach { runCatching { Downloads.save(store.get(entry), it) } }

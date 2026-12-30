@@ -191,7 +191,8 @@ internal fun DoctorPage(store: Store, stack: MutableList<Page>) {
     val scope = rememberCoroutineScope()
     val saved = store.entries.filter { it.saved }
     val skip = Doctor.skipped()
-    val library = saved.filter { it.key !in skip }
+    val only = remember { Doctor.only.also { Doctor.only = null } }
+    val library = saved.filter { it.key !in skip && (only == null || it.key in only) }
     var showSkipped by remember { mutableStateOf(false) }
     var full by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }

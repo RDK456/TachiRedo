@@ -34,15 +34,29 @@ object Engine {
         "https://raw.githubusercontent.com/yuzono/manga-repo/repo/index.json",
     )
 
-    /** Adds each default extension repository once. One that could not be reached is tried at the next start; one the user deletes stays deleted. */
+    /**
+     * Puts back what should be there: the list as last set here, or else the defaults. The engine has lost its whole
+     * list before, which left every extension without updates and none to install.
+     */
     internal suspend fun addDefaultRepos() {
-        DEFAULT_REPOS.forEach { url ->
-            val done = Options["default_repos", ""].split(' ')
-            if (url !in done) runCatching {
+        val have = runCatching { Suwayomi.repos() }.getOrNull() ?: return
+        val saved = Options["repos", "-"]
+        val wanted = when {
+            saved != "-" -> saved.split(' ').filter { it.isNotEmpty() }
+            have.isEmpty() -> DEFAULT_REPOS
+            // One the user deleted before the list was kept stays deleted
+            else -> DEFAULT_REPOS.filter { it !in Options["default_repos", ""].split(' ') }
+        }
+        var added = false
+        wanted.filter { it !in have && Suwayomi.protobufRepo(it) !in have }.forEach { url ->
+            runCatching {
                 Suwayomi.setRepos(Suwayomi.repos() + url)
-                Options.set("default_repos", (done + url).joinToString(" ").trim())
+                Options.set("default_repos", (Options["default_repos", ""].split(' ') + url).distinct().joinToString(" ").trim())
+                added = true
             }
         }
+        if (added) runCatching { Suwayomi.refreshExtensions() }
+        if (saved == "-") runCatching { Suwayomi.repos() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { Options.set("repos", it.joinToString(" ")) }
     }
 
     /** Where the server's files are, and where its data (extensions, database, log) is. Properties let a test use other folders. */
