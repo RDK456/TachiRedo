@@ -1,5 +1,6 @@
 package app.tachiredo.desktop
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -111,6 +112,7 @@ internal fun Bento(items: List<Entry>, library: List<Entry>, message: String?, a
             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(34.dp)).background(MaterialTheme.colorScheme.surface)) {
                 if (current != null) {
                     Crossfade(current, animationSpec = tween(500), label = "cover") {
+                        NoCover(it.title)
                         Picture(it.cover, it.source, Modifier.fillMaxSize())
                     }
                     Row(
@@ -238,9 +240,18 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScop
     )
 }
 
+/** Under every Home cover, so that a title without a picture is not a blank sheet. */
+@Composable
+private fun NoCover(title: String) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).padding(20.dp), Alignment.Center) {
+        Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+    }
+}
+
 @Composable
 private fun CoverCard(entry: Entry, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.clip(RoundedCornerShape(28.dp)).clickable(onClick = onClick)) {
+        NoCover(entry.title)
         Picture(entry.cover, entry.source, Modifier.fillMaxSize())
         Box(
             Modifier.align(Alignment.TopEnd).padding(10.dp).size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),

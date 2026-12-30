@@ -220,7 +220,7 @@ fun main(args: Array<String>) {
         Updater.chooseBeta(true)
         Updater.check()
         println(Updater.status)
-        val release = Updater.available ?: Release("v0.0.11", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
+        val release = Updater.available ?: Release("v0.0.12", "https://github.com/RDK456/TachiRedo/releases/download/v0.0.1-beta.7/TachiRedo-v0.0.1-beta.7-windows.zip", 0)
         val size = Sources.httpClient.newCall(okhttp3.Request.Builder().url(release.zipUrl).head().build()).execute().use { it.header("Content-Length")?.toLong() ?: 0 }
         val zip = WebBytes(release.zipUrl, size)
         val (changed, removed) = ZipDelta.plan(ZipDelta.entries(zip), File(args[1]))
@@ -500,10 +500,21 @@ private fun SharedTransitionScope.Cover(
 /** [small] decodes the picture tiny: for backdrops, stretching a few pixels looks blurred and costs far less than a blur filter. */
 internal fun Picture(url: String?, source: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop, small: Boolean = false, crisp: Boolean = false, shape: (Float) -> Unit = {}) {
     val context = LocalPlatformContext.current
+    // The extension engine starts after the window: what it was asked too early is asked again
+    var attempt by remember(url) { mutableStateOf(0) }
+    var failed by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url, failed) {
+        if (failed && attempt < 20 && url?.startsWith("http://127.0.0.1") == true) {
+            delay(3_000)
+            failed = false
+            attempt++
+        }
+    }
     AsyncImage(
-        model = remember(url, source, small) {
+        model = remember(url, source, small, attempt) {
             ImageRequest.Builder(context)
                 .data(url)
+                .memoryCacheKeyExtra("attempt", "$attempt")
                 .apply { if (small) size(48, 72) }
                 // Pages are decoded whole: a strip decoded to fit the screen first would stay blurry from the cache
                 .apply { if (crisp) size(coil3.size.Size.ORIGINAL).maxBitmapSize(coil3.size.Size(4096, 32768)) }
@@ -516,6 +527,7 @@ internal fun Picture(url: String?, source: String, modifier: Modifier, scale: Co
                 .build()
         },
         contentDescription = null,
+        onError = { failed = true },
         onSuccess = { shape(it.result.image.height.toFloat() / it.result.image.width.coerceAtLeast(1)) },
         contentScale = scale,
         // Pages the source sent small are stretched with a cubic filter, which keeps edges and letters sharper than the default
