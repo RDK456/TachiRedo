@@ -46,8 +46,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import app.tachiredo.shared.Bubbles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import androidx.compose.ui.graphics.Color as UiColor
 
@@ -62,20 +66,14 @@ class BubbleActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val bitmap = decode(intent.getStringExtra("file")) ?: return finish()
         val rtl = intent.getBooleanExtra("rtl", true)
+        // Looked for right away and off the main thread, so the first tap finds them ready
+        val looked = lifecycleScope.async(Dispatchers.Default) {
+            Bubbles.of(bitmap.width, bitmap.height, rtl) { y, into -> bitmap.getPixels(into, 0, bitmap.width, 0, y, bitmap.width, 1) }.also { it.all }
+        }
         val width = bitmap.width.coerceAtMost(600)
         val factor = bitmap.width / width.toFloat()
-        val height = (bitmap.height / factor).toInt().coerceAtLeast(1)
-        val pixels = IntArray(width * height)
-        Bitmap.createScaledBitmap(bitmap, width, height, true).getPixels(pixels, 0, width, 0, 0, width, height)
-        fun light(x: Int, y: Int): Boolean {
-            val c = pixels[y * width + x]
-            return Color.red(c) + Color.green(c) + Color.blue(c) > 600
-        }
-        // Looked for once, on the first tap that needs the order
-        val ordered by lazy { Bubbles.all(width, height, rtl, ::light) }
-        fun popped(shape: Bubbles.Shape): Popped {
-            val index = ordered.indexOfFirst { it.box == shape.box }
-            return Popped(index, shape, cut(bitmap, shape, factor).asImageBitmap())
+        suspend fun popped(shape: Bubbles.Shape) = withContext(Dispatchers.Default) {
+            Popped(looked.await().all.indexOf(shape), shape, cut(bitmap, shape, factor).asImageBitmap())
         }
         setContent {
             var bubble by remember { mutableStateOf<Popped?>(null) }
@@ -94,7 +92,7 @@ class BubbleActivity : ComponentActivity() {
                     grown.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
                 }
             }
-            fun show(next: Popped) = scope.launch {
+            suspend fun show(next: Popped) {
                 grown.snapTo(0f)
                 closing = false
                 bubble = next
@@ -113,10 +111,9 @@ class BubbleActivity : ComponentActivity() {
                     "Page",
                     Modifier.align(Alignment.Center).width(with(androidx.compose.ui.platform.LocalDensity.current) { shown.toDp() }).verticalScroll(scroll).pointerInput(unit) {
                         detectTapGestures { tap ->
-                            val found = Bubbles.find(width, height, (tap.x / unit).toInt(), (tap.y / unit).toInt(), ::light)
-                            when {
-                                found == null || found.box == bubble?.shape?.box -> closing = true
-                                else -> show(popped(found))
+                            scope.launch {
+                                val found = withContext(Dispatchers.Default) { looked.await().find((tap.x / unit).toInt(), (tap.y / unit).toInt()) }
+                                if (found == null || found.box == bubble?.shape?.box) closing = true else show(popped(found))
                             }
                         }
                     },
@@ -149,12 +146,14 @@ class BubbleActivity : ComponentActivity() {
                             }
                             .pointerInput(now) {
                                 detectTapGestures {
-                                    val next = ordered.getOrNull(now.index + 1)?.takeIf { now.index >= 0 }
-                                    if (next == null) {
-                                        closing = true
-                                    } else {
-                                        scope.launch { scroll.animateScrollTo(((next.box.top + next.box.height / 2) * unit - viewHeight / 2).toInt()) }
-                                        show(popped(next))
+                                    scope.launch {
+                                        val next = looked.await().all.getOrNull(now.index + 1)?.takeIf { now.index >= 0 }
+                                        if (next == null) {
+                                            closing = true
+                                        } else {
+                                            launch { scroll.animateScrollTo(((next.box.top + next.box.height / 2) * unit - viewHeight / 2).toInt()) }
+                                            show(popped(next))
+                                        }
                                     }
                                 }
                             },
