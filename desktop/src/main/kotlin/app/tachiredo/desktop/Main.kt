@@ -271,6 +271,7 @@ fun main(args: Array<String>) {
         // Extensions: the engine starts with the app once it has been set up
         LaunchedEffect(Unit) { if (Engine.state == Engine.State.STOPPED) Engine.start() }
         LaunchedEffect(Unit) { AutoBackup.run(store) }
+        LaunchedEffect(Unit) { FastStart.prepare() }
         LaunchedEffect(Unit) { Lock.watch() }
         val stack = remember { mutableStateListOf<Page>(Page.Home) }
         fun back() {
@@ -710,26 +711,8 @@ private fun SharedTransitionScope.HomePage(store: Store, visibility: AnimatedVis
                 }
             }
         }
-        app.tachiredo.shared.Kitsu.KINDS.forEach { kind ->
-            item {
-                val found by produceState<List<app.tachiredo.shared.Kitsu.Title>>(emptyList(), kind) {
-                    value = withContext(Dispatchers.IO) {
-                        val genre = library.flatMap { it.genres }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-                        runCatching { app.tachiredo.shared.Kitsu.popular(Sources.httpClient, kind, genre) }.getOrDefault(emptyList())
-                    }
-                }
-                if (found.isNotEmpty()) {
-                    Shelf(Icons.Rounded.Explore, "Popular $kind") {
-                        items(found, key = { it.cover }) { title ->
-                            AsyncImage(
-                                title.cover, title.name,
-                                Modifier.width(150.dp).height(220.dp).clip(RoundedCornerShape(14.dp)).clickable { Nav.search = title.name; go(Page.Browse) },
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            )
-                        }
-                    }
-                }
-            }
+        app.tachiredo.shared.Charts.Kind.entries.forEach { kind ->
+            item(key = "chart-$kind") { ChartShelf(kind) { Nav.search = it; go(Page.Browse) } }
         }
         if (library.isNotEmpty()) {
             item {

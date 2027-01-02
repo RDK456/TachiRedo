@@ -60,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -101,8 +102,10 @@ import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.i18n.MR
@@ -249,7 +252,7 @@ data object HomeTab : Tab {
                 // Without the catalogue there is no list of sections to take its place in
                 if (!wanted && sections.any { it.first == HomeSection.FOR_YOU && it.second }) {
                     item { ForYou() }
-                    item { PopularRows() }
+                    item { ChartRows() }
                 }
                 item {
                     Box(Modifier.riseIn(3)) {
@@ -286,11 +289,11 @@ data object HomeTab : Tab {
         val base = Feed(officialOnly = officialOnly)
 
         val seed = HomeShuffle.seed
-        val picks = remember(catalog, officialOnly, hidden, seed) {
+        val picks by sorted(emptyList(), catalog, officialOnly, hidden, seed) {
             val year = catalog.date.take(4).toIntOrNull()
             CatalogQuery.apply(catalog.series, base, catalog.growth, hidden).filter { it.year == year }.let { HomeShuffle.draw(it, 12) }
         }
-        val completed = remember(catalog, officialOnly, hidden, seed) {
+        val completed by sorted(emptyList(), catalog, officialOnly, hidden, seed) {
             CatalogQuery.apply(catalog.series, base.copy(status = "completed"), catalog.growth, hidden)
                 .sortedByDescending { it.published?.endDate.orEmpty() }
                 .let { HomeShuffle.draw(it, 20) }
@@ -302,7 +305,7 @@ data object HomeTab : Tab {
                     HomeSection.CONTINUE -> Unit
                     HomeSection.FOR_YOU -> Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         ForYou()
-                        PopularRows()
+                        ChartRows()
                     }
                     HomeSection.TOP_PICKS -> {
                         SectionTitle(stringResource(section.title)) { navigator.push(DiscoverScreen()) }
@@ -336,6 +339,11 @@ data object HomeTab : Tab {
         }
     }
 }
+
+/** Some 20,000 series are filtered and sorted for each of these, which must not hold up the screen. */
+@Composable
+private fun <T> sorted(initial: T, vararg keys: Any?, block: () -> T) =
+    produceState(initial, *keys) { value = withContext(Dispatchers.Default) { block() } }
 
 private fun greeting() = when (java.time.LocalTime.now().hour) {
     in 5..11 -> KMR.strings.tachiredo_morning
@@ -616,7 +624,7 @@ private fun BandPanel(
 ) {
     var selected by rememberSaveable { mutableStateOf(Band.TOP) }
     val seed = HomeShuffle.seed
-    val leaders = remember(catalog, base, seed) {
+    val leaders by sorted(emptyMap(), catalog, base, seed) {
         Band.entries.filter { it != Band.ALL }.associateWith {
             val rising = CatalogQuery.apply(catalog.series, base.copy(band = it, sort = Sort.RISING), catalog.growth)
             HomeShuffle.draw(rising, 1, from = 8).firstOrNull()

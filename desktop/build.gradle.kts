@@ -33,11 +33,14 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "app.tachiredo.desktop.MainKt"
+        // Made by FastStart on the reader's own PC; Java carries on without it while it is missing
+        jvmArgs("-Xshare:auto", "-XX:SharedArchiveFile=\$APPDIR/app.jsa")
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "TachiRedo"
             windows { iconFile.set(project.file("src/main/resources/icon.ico")) }
             packageVersion = "1.0.0"
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             modules("java.instrument", "java.naming", "java.net.http", "jdk.crypto.ec", "jdk.httpserver", "jdk.unsupported")
         }
     }

@@ -113,7 +113,7 @@ Covers shown belong to their owners.
 - Notes on page bookmarks, and downloads saved as WebP.
 - Low-memory mode and a warning for blocked updates (Android).
 - Home "For you": picks mixed from several of your sources.
-- Home rows of popular manga, manhwa and manhua (from Kitsu).
+- Home charts for manga, manhwa and manhua: trending, popular, mainstream, top rated, new, ongoing, completed, underground (from AniList).
 - One copy of each chapter, mixing scanlators to fill gaps: per title, or for every title on Android.
 - Leave titles out of scans; near-name matches are offered for you to approve.
 - Pin titles to the top; search matches from every category together (Android).

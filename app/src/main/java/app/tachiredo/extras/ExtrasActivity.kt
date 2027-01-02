@@ -611,7 +611,7 @@ private val GUIDE = Icons.Outlined.run {
                 GuideEntry(Edit, "Chapter options", "Long-press a chapter > Edit: rename it, prefer its scanlator, skip first pages"),
                 GuideEntry(Keyboard, "No duplicate chapters", "Filter > Scanlator > One copy of each chapter, or Settings > Library for every title"),
                 GuideEntry(Keyboard, "For you", "Home shows picks from several of your sources, matched to your genres"),
-                GuideEntry(Keyboard, "Popular rows", "Manga, manhwa and manhua on Home. Tap one to search your sources"),
+                GuideEntry(Keyboard, "Charts", "Manga, manhwa and manhua on Home: trending, top rated, completed and more. Tap one to search your sources"),
                 GuideEntry(Edit, "Sub-categories", "Name a category Parent/Child: Parent shows both"),
                 GuideEntry(Edit, "Bookmark notes", "Page bookmarks > pencil"),
                 GuideEntry(Edit, "Smaller downloads", "Settings > Downloads > Save pages as WebP"),

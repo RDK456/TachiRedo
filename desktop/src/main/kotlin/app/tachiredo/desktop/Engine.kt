@@ -156,8 +156,8 @@ object Engine {
                 var waited = 0
                 while (!withContext(Dispatchers.IO) { reachable() }) {
                     check(process?.isAlive == true) { "The engine stopped by itself; its log is in ${data.path}" }
-                    check(waited++ < 90) { "The engine did not answer in three minutes" }
-                    delay(2_000)
+                    check(waited++ < 600) { "The engine did not answer in three minutes" }
+                    delay(300)
                 }
             }
             state = State.RUNNING

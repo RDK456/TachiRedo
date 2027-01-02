@@ -79,7 +79,7 @@ private val TOPICS = Icons.Rounded.run {
             GuideItem(LibraryBooks, "Sub-categories", "Name a category Parent/Child: Parent shows both"),
             GuideItem(AutoAwesome, "Continuous chapters", "Vertical scroll: the next chapter follows on. The loop button turns it off"),
             GuideItem(AutoAwesome, "Book mode", "Two facing pages with a page turn. Book button or D; the arrows button stretches them across the window"),
-            GuideItem(AutoAwesome, "Popular rows", "Home: manga, manhwa and manhua. Click one to search"),
+            GuideItem(AutoAwesome, "Charts", "Home: manga, manhwa and manhua by trending, top rated, completed and more. Click one to search"),
             GuideItem(AutoAwesome, "Recommended for you", "Home mixes picks from several sources"),
             GuideItem(Delete, "Start over", "Settings > Data and storage > Remove all titles from this PC"),
         )),

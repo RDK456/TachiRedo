@@ -4,17 +4,25 @@ import android.content.Context
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.awaitSuccess
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.protobuf.ProtoBuf
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
@@ -22,6 +30,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
+@Serializable
 class Catalog(
     val series: List<Series>,
     val tags: Map<Int, String>,
@@ -46,6 +55,7 @@ data class Change(val id: Long, val date: String = "", val from: String = "", va
  * The public catalogue Aeon (github.com/zerodox9000-eng/manhwa_db) publishes: downloaded once, kept on the device,
  * fetched again when a newer build appears.
  */
+@OptIn(ExperimentalSerializationApi::class)
 object DiscoverRepository {
 
     private const val BASE = "https://raw.githubusercontent.com/zerodox9000-eng/manhwa_db/main/db/exports/frontend"
@@ -68,7 +78,8 @@ object DiscoverRepository {
 
     private val mutex = Mutex()
 
-    private const val DAY_MS = 24 * 60 * 60 * 1000L
+    /** A newer build is a download of some 15 MB, so not every day on a phone. */
+    private const val WEEK_MS = 7 * 24 * 60 * 60 * 1000L
 
     @Volatile
     private var loaded: Catalog? = null
@@ -77,28 +88,59 @@ object DiscoverRepository {
 
     fun isDownloaded(context: Context) = File(dir(context), "manifest.json").exists()
 
+    private val later = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** @param refresh ask for a newer build first; the kept copy is used if that fails. */
-    suspend fun load(context: Context, refresh: Boolean = false): Catalog = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            val dir = dir(context).apply { mkdirs() }
-            val kept = File(dir, "manifest.json")
-            if (!refresh) loaded?.let { return@withContext it }
-            // A day old: see whether there is a newer build with new titles
-            val stale = System.currentTimeMillis() - kept.lastModified() > DAY_MS
-            val text = if (refresh || !kept.exists() || stale) {
-                runCatching { String(fetch("meta/data-manifest.json")) }
-                    .getOrElse { if (kept.exists()) kept.readText() else throw it }
-            } else {
-                kept.readText()
+    suspend fun load(context: Context, refresh: Boolean = false): Catalog {
+        if (!refresh) loaded?.let { return it }
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                if (!refresh) loaded?.let { return@withContext it }
+                val dir = dir(context).apply { mkdirs() }
+                val kept = File(dir, "manifest.json")
+                if (refresh || !kept.exists()) return@withContext update(dir).also { loaded = it }
+                // Home does not wait for the web: an old copy is shown, and the next start finds the newer one
+                if (System.currentTimeMillis() - kept.lastModified() > WEEK_MS) {
+                    later.launch {
+                        delay(20_000)
+                        mutex.withLock { runCatching { update(dir) } }
+                    }
+                }
+                open(dir, kept.readText()).also { loaded = it }
             }
-            val manifest = json.decodeFromString<Manifest>(text)
-            val catalog = read(dir, manifest)
-            kept.writeText(text)
-            val wanted = manifest.datasets.values.flatMap { it.chunks }.mapTo(HashSet()) { it.sha256 }
-            dir.listFiles()?.filter { it.name != kept.name && it.name !in wanted }?.forEach { it.delete() }
-            catalog.also { loaded = it }
         }
     }
+
+    private suspend fun update(dir: File): Catalog {
+        val kept = File(dir, "manifest.json")
+        val text = runCatching { String(fetch("meta/data-manifest.json")) }
+            .getOrElse { if (kept.exists()) kept.readText() else throw it }
+        val data = open(dir, text)
+        kept.writeText(text)
+        val wanted = json.decodeFromString<Manifest>(text).datasets.values.flatMap { it.chunks }.mapTo(HashSet()) { it.sha256 }
+        wanted += listOf(kept.name, ready(dir, text).name)
+        dir.listFiles()?.filter { it.name !in wanted }?.forEach { it.delete() }
+        return data
+    }
+
+    /** The number goes up when [Catalog] or [Series] changes. */
+    private fun ready(dir: File, manifest: String) = File(dir, "ready-1-" + sha256(manifest.toByteArray()))
+
+    /** The catalogue is some 64 MB of text, far too much to read at every start: what the screens use of it is kept in a small file. */
+    private suspend fun open(dir: File, manifest: String): Catalog {
+        val ready = ready(dir, manifest)
+        runCatching { ProtoBuf.decodeFromByteArray<Catalog>(ready.readBytes()) }.onSuccess { return it }
+        return read(dir, json.decodeFromString<Manifest>(manifest)).also {
+            // Without room for it the catalogue still shows, only slower
+            runCatching {
+                val next = File(dir, ready.name + ".tmp")
+                next.writeBytes(ProtoBuf.encodeToByteArray(it))
+                next.renameTo(ready)
+            }
+        }
+    }
+
+    private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private suspend fun read(dir: File, manifest: Manifest): Catalog = coroutineScope {
         suspend fun texts(name: String) = manifest.datasets[name]?.chunks.orEmpty().map { chunk(dir, it) }
@@ -126,8 +168,7 @@ object DiscoverRepository {
         val file = File(dir, chunk.sha256)
         if (!file.exists()) {
             val bytes = fetch(chunk.path)
-            val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-            if (hash != chunk.sha256) throw IOException("Catalogue download is damaged")
+            if (sha256(bytes) != chunk.sha256) throw IOException("Catalogue download is damaged")
             file.writeBytes(bytes)
         }
         val raw = file.inputStream().buffered()
